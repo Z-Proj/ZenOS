@@ -1,0 +1,14 @@
+# ZenOS build: copy to .cargo/config.toml (or pass the flags with RUSTFLAGS, see the ZenOS makefile).
+#
+# Use a HARDWARE-FLOAT target (x86_64-unknown-linux-gnu). x86_64-unknown-none is soft-float: f32 math is emulated
+# and SIMD cannot be compiled. `--cfg zenos` removes every Linux-only call (mmap, sched_getaffinity, threads).
+[build]
+target = "x86_64-unknown-linux-gnu"
+rustflags = [
+    "--cfg", "zenos",
+    "-C", "no-redzone=yes",
+    "-C", "linker=ld.lld",
+    "-C", "linker-flavor=ld.lld",
+    "-C", "relocation-model=pic",
+    # ... plus your mlibc sysroot link args: -pie, -e _start, --dynamic-linker, crti.o/crt0.o/crtn.o, -l:libc.so, -l:libm.so
+]

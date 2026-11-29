@@ -1267,15 +1267,21 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if (size == 0)
             return 0;
         uint8_t *ubuf = (uint8_t *)buffer;
-        uint8_t *kbuf = (uint8_t *)kmalloc(4096);
+        uint32_t kcap = size > 4096 ? (uint32_t)(254 * 512) : 4096;
+        uint8_t *kbuf = (uint8_t *)kmalloc(kcap);
+        if (!kbuf && kcap > 4096)
+        {
+            kcap = 4096;
+            kbuf = (uint8_t *)kmalloc(kcap);
+        }
         if (!kbuf)
             return -12;
         uint32_t total = 0;
         while (total < size)
         {
             uint32_t chunk = size - total;
-            if (chunk > 4096)
-                chunk = 4096;
+            if (chunk > kcap)
+                chunk = kcap;
             uint32_t bytes_read = 0;
             int ret = vfs_read_entry(e, kbuf, chunk, &bytes_read);
             if (ret < 0)

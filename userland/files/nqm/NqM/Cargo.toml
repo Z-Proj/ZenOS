@@ -1,0 +1,38 @@
+[package]
+name = "nqm"
+version = "0.2.0"
+edition = "2021"
+description = "Tiny freestanding LLM inference: Llama / Qwen on CPU, only libc + libm underneath"
+license = "MIT"
+build = "build.rs"
+
+[features]
+default = ["threads"]
+# Bake a .nqm model into the executable: NQM_EMBED=/path/to/model.nqm cargo build --release --features embed
+embed = []
+# Embedded model only: drop every file-system call (open/lseek/close) from the binary.
+no-fs = ["embed"]
+# Worker threads (pthread_create/sched_yield/nanosleep/sched_getaffinity). Enabled on Linux only.
+# Build with --no-default-features for a binary that needs no pthread symbols at all.
+threads = []
+# Also enable the worker threads on ZenOS (needs working pthreads in mlibc: clone + futex).
+zenos-threads = ["threads"]
+
+[lib]
+name = "nqm"
+path = "src/lib.rs"
+
+[[bin]]
+name = "nqm-run"
+path = "src/bin/nqm-run.rs"
+
+[profile.dev]
+panic = "abort"
+opt-level = 1
+
+[profile.release]
+panic = "abort"
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
