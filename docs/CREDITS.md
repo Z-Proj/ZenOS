@@ -2,8 +2,8 @@
 
 ## Kernel Level:
 
-- [Limine](https://codeberg.org/Limine/Limine) — bootloader
-- [Flanterm](https://codeberg.org/mintsuki/flanterm) — early kernel terminal renderer
+- [Limine](https://codeberg.org/Limine/Limine) — Bootloader
+- [Flanterm](https://codeberg.org/mintsuki/flanterm) — Early kernel terminal renderer
 - [FatFs](https://elm-chan.org/fsw/ff/) — FAT32 library by CHAN
 
 ## Userspace Level:
@@ -31,3 +31,4 @@
 - [BusyBox](https://busybox.net/) — The Swiss Army Knife of Embedded Linux
 - [DOOM](https://github.com/id-Software/DOOM), and the [generic platform layer](https://github.com/ozkl/doomgeneric) — 3D FPS action game.
 - [ClassiCube](https://classicube.net) — A clean-room remake of 2009 Minecraft Alpha.
+- [NqM](https://github.com/Rishies2010/NqM) — CPU Inference engine for LLMs

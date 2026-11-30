@@ -742,7 +742,7 @@ static void render_power(nk_harp_t *nh)
 
 static void about_row(struct nk_context *ctx, const char *k, const char *v)
 {
-    nk_layout_row_static(ctx, 22, 130, 2);
+    nk_layout_row_static(ctx, 22, 160, 2);
     nk_label(ctx, k, NK_TEXT_LEFT);
     nk_label(ctx, v, NK_TEXT_LEFT);
 }
@@ -776,11 +776,14 @@ static void render_about(nk_harp_t *nh)
     unsigned long used_mb = total_mb > free_mb ? total_mb - free_mb : 0;
 
     char line_ram[64];
-    snprintf(line_ram, sizeof(line_ram), "%lu MB used / %lu MB total", used_mb, total_mb);
+    snprintf(line_ram, sizeof(line_ram), "%lu MB / %lu MB", used_mb, total_mb);
     char line_cpu[24];
     snprintf(line_cpu, sizeof(line_cpu), "%d", ncpu);
     char line_procs[24];
     snprintf(line_procs, sizeof(line_procs), "%u", si.procs);
+    char line_load[48];
+    snprintf(line_load, sizeof(line_load), "%lu%% (0 %lu%%, 1 %lu%%)",
+             (unsigned long)si.loads[0], (unsigned long)si.loads[1], (unsigned long)si.loads[2]);
 
     nk_layout_row_dynamic(ctx, 20, 1);
     nk_label(ctx, "About This PC", NK_TEXT_LEFT);
@@ -800,6 +803,7 @@ static void render_about(nk_harp_t *nh)
         about_row(ctx, "Memory", line_ram);
         about_row(ctx, "Uptime", line_up);
         about_row(ctx, "Processes", line_procs);
+        about_row(ctx, "CPU busy", line_load);
         nk_group_end(ctx);
     }
 }

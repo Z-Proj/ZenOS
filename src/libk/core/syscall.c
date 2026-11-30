@@ -40,54 +40,57 @@
 extern void syscall_entry(void);
 
 #define SHM_VIRT_BASE 0x0000500000000000ULL
-#define FB_VIRT_BASE  0x0000600000000000ULL
+#define FB_VIRT_BASE 0x0000600000000000ULL
 #define USER_MMAP_START 0x0000200000000000ULL
-#define USER_MMAP_END   SHM_VIRT_BASE
+#define USER_MMAP_END SHM_VIRT_BASE
 
-#define ZEN_PR_SET_NAME          15
-#define ZEN_PR_GET_NAME          16
-#define ZEN_PR_CAPBSET_READ      23
-#define ZEN_PR_CAPBSET_DROP      24
-#define ZEN_PR_SET_NO_NEW_PRIVS  38
-#define ZEN_PR_GET_NO_NEW_PRIVS  39
-#define ZEN_PR_CAP_AMBIENT       47
+#define ZEN_PR_SET_NAME 15
+#define ZEN_PR_GET_NAME 16
+#define ZEN_PR_CAPBSET_READ 23
+#define ZEN_PR_CAPBSET_DROP 24
+#define ZEN_PR_SET_NO_NEW_PRIVS 38
+#define ZEN_PR_GET_NO_NEW_PRIVS 39
+#define ZEN_PR_CAP_AMBIENT 47
 
-typedef struct {
-    char     name[SHM_NAME_MAX];
+typedef struct
+{
+    char name[SHM_NAME_MAX];
     uint64_t phys;
-    size_t   pages;
+    size_t pages;
     uint32_t refs;
-    bool     in_use;
+    bool in_use;
 } shm_region_t;
 
 static shm_region_t shm_table[SHM_MAX];
 
-#define MSR_EFER            0xC0000080
-#define MSR_STAR            0xC0000081
-#define MSR_LSTAR           0xC0000082
-#define MSR_FMASK           0xC0000084
-#define MSR_FS_BASE         0xC0000100
-#define MSR_KERNEL_GS_BASE  0xC0000101
-#define MSR_GS_BASE         0xC0000102
+#define MSR_EFER 0xC0000080
+#define MSR_STAR 0xC0000081
+#define MSR_LSTAR 0xC0000082
+#define MSR_FMASK 0xC0000084
+#define MSR_FS_BASE 0xC0000100
+#define MSR_KERNEL_GS_BASE 0xC0000101
+#define MSR_GS_BASE 0xC0000102
 
-#define UNIX_AF_LOCAL       1
-#define UNIX_SOCK_STREAM    1
-#define UNIX_SOCK_DGRAM     2
-#define UNIX_SOCK_NONBLOCK  04000
-#define UNIX_SOCK_CLOEXEC   02000000
+#define UNIX_AF_LOCAL 1
+#define UNIX_SOCK_STREAM 1
+#define UNIX_SOCK_DGRAM 2
+#define UNIX_SOCK_NONBLOCK 04000
+#define UNIX_SOCK_CLOEXEC 02000000
 
-#define ZEN_POLLIN          0x0001
-#define ZEN_POLLOUT         0x0004
-#define ZEN_POLLERR         0x0008
-#define ZEN_POLLHUP         0x0010
-#define ZEN_POLLNVAL        0x0020
+#define ZEN_POLLIN 0x0001
+#define ZEN_POLLOUT 0x0004
+#define ZEN_POLLERR 0x0008
+#define ZEN_POLLHUP 0x0010
+#define ZEN_POLLNVAL 0x0020
 
-typedef struct {
+typedef struct
+{
     uint16_t family;
     char path[108];
 } sa_un_t;
 
-typedef struct {
+typedef struct
+{
     int fd;
     int16_t events;
     int16_t revents;
@@ -103,7 +106,8 @@ void syscall_retain_special_user_mappings(page_table_t *pml4)
     if (!pml4)
         return;
 
-    for (int i = 0; i < SHM_MAX; i++) {
+    for (int i = 0; i < SHM_MAX; i++)
+    {
         if (!shm_table[i].in_use)
             continue;
         uint64_t virt = SHM_VIRT_BASE + (uint64_t)i * 0x10000000ULL;
@@ -117,7 +121,8 @@ void syscall_release_special_user_mappings(page_table_t *pml4)
     if (!pml4)
         return;
 
-    for (int i = 0; i < SHM_MAX; i++) {
+    for (int i = 0; i < SHM_MAX; i++)
+    {
         if (!shm_table[i].in_use)
             continue;
         uint64_t virt = SHM_VIRT_BASE + (uint64_t)i * 0x10000000ULL;
@@ -125,7 +130,8 @@ void syscall_release_special_user_mappings(page_table_t *pml4)
             continue;
         if (shm_table[i].refs > 0)
             shm_table[i].refs--;
-        if (shm_table[i].refs == 0) {
+        if (shm_table[i].refs == 0)
+        {
             free_pages(shm_table[i].phys, shm_table[i].pages);
             memset(&shm_table[i], 0, sizeof(shm_table[i]));
         }
@@ -277,19 +283,22 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
     if (pfd->fd < 0)
         return 0;
 
-    if (pfd->fd < 3) {
+    if (pfd->fd < 3)
+    {
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
         return pfd->revents != 0;
     }
 
     if (!task || !task->fd_table || pfd->fd >= TASK_MAX_FDS ||
-        !task->fd_table->entries[pfd->fd].used) {
+        !task->fd_table->entries[pfd->fd].used)
+    {
         pfd->revents = ZEN_POLLNVAL;
         return 1;
     }
 
     fd_entry_t *e = &task->fd_table->entries[pfd->fd];
-    switch (e->type) {
+    switch (e->type)
+    {
     case FD_FILE:
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
         break;
@@ -302,7 +311,8 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
     case FD_STDIO:
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
         break;
-    case FD_PIPE_READ: {
+    case FD_PIPE_READ:
+    {
         uint64_t flags = spinlock_acquire_irqsave(&e->pipe->lock);
         if ((pfd->events & ZEN_POLLIN) && (e->pipe->count > 0 || e->pipe->write_closed))
             pfd->revents |= ZEN_POLLIN;
@@ -311,7 +321,8 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
         spinlock_release_irqrestore(&e->pipe->lock, flags);
         break;
     }
-    case FD_PIPE_WRITE: {
+    case FD_PIPE_WRITE:
+    {
         uint64_t flags = spinlock_acquire_irqsave(&e->pipe->lock);
         if (e->pipe->read_closed)
             pfd->revents |= ZEN_POLLERR;
@@ -320,7 +331,8 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
         spinlock_release_irqrestore(&e->pipe->lock, flags);
         break;
     }
-    case FD_PTY_MASTER: {
+    case FD_PTY_MASTER:
+    {
         uint64_t flags = spinlock_acquire_irqsave(&e->pty->lock);
         if ((pfd->events & ZEN_POLLIN) && e->pty->s2m_count > 0)
             pfd->revents |= ZEN_POLLIN;
@@ -331,7 +343,8 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
         spinlock_release_irqrestore(&e->pty->lock, flags);
         break;
     }
-    case FD_PTY_SLAVE: {
+    case FD_PTY_SLAVE:
+    {
         uint64_t flags = spinlock_acquire_irqsave(&e->pty->lock);
         if ((pfd->events & ZEN_POLLIN) && (e->pty->m2s_count > 0 || e->pty->eof_pending))
             pfd->revents |= ZEN_POLLIN;
@@ -342,7 +355,8 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
         spinlock_release_irqrestore(&e->pty->lock, flags);
         break;
     }
-    case FD_UNIX_SOCK: {
+    case FD_UNIX_SOCK:
+    {
         uint64_t flags = spinlock_acquire_irqsave(&e->usock->lock);
         if ((pfd->events & ZEN_POLLIN) && (e->usock->rcount > 0 || e->usock->read_closed))
             pfd->revents |= ZEN_POLLIN;
@@ -426,9 +440,11 @@ void syscall_prepare_sysret_return(uint64_t gs_base)
     write_msr64(MSR_GS_BASE, gs_base);
 }
 
-static void dispatch_pending_signals(task_t *task)
+#define SIGFRAME_SIZE 64
+
+static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *retval)
 {
-    if (!task || !task->sig_pending)
+    if (!task || !frame || !task->sig_pending)
         return;
 
     for (int sig = 1; sig < NSIG; sig++)
@@ -443,7 +459,7 @@ static void dispatch_pending_signals(task_t *task)
 
         if (sa->handler == SIG_DFL || sa->handler == 0)
         {
-            if (sig == SIGCHLD || sig == SIGCONT)
+            if (sig == SIGCHLD || sig == SIGCONT || sig == SIGURG || sig == SIGWINCH)
                 continue;
             task->exit_code = sig;
             task->state = TASK_DEAD;
@@ -454,22 +470,37 @@ static void dispatch_pending_signals(task_t *task)
         if (sa->handler == SIG_IGN)
             continue;
 
-        uint64_t usp = task->regs.userrsp;
-        usp -= sizeof(uint64_t);
-        uint64_t page_base = usp & ~(uint64_t)(PAGE_SIZE - 1);
-        uint64_t page_off = usp & (PAGE_SIZE - 1);
-        uint64_t phys = virt_to_phys(task->pml4, page_base);
-        if (phys)
+        uint64_t user_rsp = frame[8];
+        uint64_t S = ((user_rsp - 128 - SIGFRAME_SIZE) & ~(uint64_t)0xF) - 8;
+        if (user_rsp >= USER_SPACE_END || S < USER_SPACE_START || S + SIGFRAME_SIZE >= USER_SPACE_END)
         {
-            uint64_t *slot = (uint64_t *)(phys + KERNEL_VIRT_OFFSET + page_off);
-            *slot = task->regs.rip;
+            task->exit_code = SIGSEGV;
+            task->state = TASK_DEAD;
+            sched_yield();
+            return;
         }
-        task->regs.userrsp = usp;
-        task->regs.rdi = (uint64_t)sig;
-        task->regs.rip = sa->handler;
-        if (task->sig_trampoline)
-            task->regs.userrsp -= sizeof(uint64_t);
-        break;
+
+        uint64_t *sf = (uint64_t *)S;
+        uint8_t *tramp = (uint8_t *)(S + 48);
+        sf[0] = S + 48;
+        sf[1] = *retval;
+        sf[2] = frame[7];
+        sf[3] = frame[6];
+        sf[4] = task->sig_mask;
+        sf[5] = user_rsp;
+        tramp[0] = 0xB8;
+        tramp[1] = (uint8_t)(SYSCALL_SIGRETURN & 0xFF);
+        tramp[2] = (uint8_t)((SYSCALL_SIGRETURN >> 8) & 0xFF);
+        tramp[3] = 0;
+        tramp[4] = 0;
+        tramp[5] = 0x0F;
+        tramp[6] = 0x05;
+
+        task->sig_mask |= sa->mask | (1ull << sig);
+        frame[7] = sa->handler;
+        frame[8] = S;
+        frame[9] = (uint64_t)sig;
+        return;
     }
 }
 
@@ -485,11 +516,12 @@ static int64_t console_read_fallback(void *buffer, uint32_t size)
     while (total < size)
     {
         char c = 0;
+        int spins = 0;
         while (!c)
         {
             c = get_key();
             if (!c)
-                sched_yield();
+                sched_backoff(&spins);
         }
         cbuf[total++] = c;
         if (c == '\n' || kbd_pending_chars() == 0)
@@ -619,6 +651,7 @@ static int pty_push_s2m_nowait(pty_buf_t *pty, uint8_t ch)
 
 static int pty_push_s2m_wait(pty_buf_t *pty, uint8_t ch)
 {
+    int spins = 0;
     while (1)
     {
         uint64_t rflags = spinlock_acquire_irqsave(&pty->lock);
@@ -634,7 +667,7 @@ static int pty_push_s2m_wait(pty_buf_t *pty, uint8_t ch)
             return 0;
         }
         spinlock_release_irqrestore(&pty->lock, rflags);
-        sched_yield();
+        sched_backoff(&spins);
     }
 }
 
@@ -718,6 +751,7 @@ static void pty_import_termios(pty_buf_t *pty, const zen_termios_t *t, int flush
 static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
 {
     uint32_t n = 0;
+    int spins = 0;
     if (size == 0)
         return 0;
 
@@ -750,7 +784,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
                     return (int64_t)n;
                 }
                 spinlock_release_irqrestore(&pty->lock, rflags);
-                sched_yield();
+                sched_backoff(&spins);
             }
             uint8_t ch = 0;
             rflags = spinlock_acquire_irqsave(&pty->lock);
@@ -801,7 +835,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
             break;
         }
         spinlock_release_irqrestore(&pty->lock, rflags);
-        sched_yield();
+        sched_backoff(&spins);
     }
 
     while (n < size)
@@ -927,7 +961,9 @@ static int64_t pty_master_write(pty_buf_t *pty, const uint8_t *src, uint32_t siz
 
             if (ch == vkill)
             {
-                while (pty_pop_m2s_tail_unready(pty)) {}
+                while (pty_pop_m2s_tail_unready(pty))
+                {
+                }
                 if ((pty->lflag & ZEN_ECHO) && (pty->lflag & ZEN_ECHOK))
                     pty_write_echo(pty, '\n');
                 spinlock_release_irqrestore(&pty->lock, rflags);
@@ -1013,7 +1049,21 @@ static int64_t pty_slave_write(pty_buf_t *pty, const uint8_t *src, uint32_t size
     return (int64_t)written;
 }
 
+static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5);
+
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5)
+{
+    uint64_t ret = syscall_dispatch(num, arg1, arg2, arg3, arg4, arg5);
+    if (num != SYSCALL_SIGRETURN && arg5)
+    {
+        task_t *cur = sched_current_task();
+        if (cur && cur->sig_pending)
+            signal_deliver_on_return(cur, (uint64_t *)arg5, &ret);
+    }
+    return ret;
+}
+
+static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5)
 {
     switch (num)
     {
@@ -1089,9 +1139,9 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         uint32_t len = arg2;
         if (!str || len > 4096)
             return -1;
-        for (uint32_t i = 0; i < len && str[i]; i++){
+        for (uint32_t i = 0; i < len && str[i]; i++)
+        {
             printc(str[i]);
-            //serial_write_char(str[i]);
         }
         return 0;
     }
@@ -1163,10 +1213,12 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if (fd < 0)
             return -24;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (vfs_open_entry(filename, write_mode, e) < 0) {
+        if (vfs_open_entry(filename, write_mode, e) < 0)
+        {
             fd_entry_t dir_tmp;
             memset(&dir_tmp, 0, sizeof(dir_tmp));
-            if (vfs_opendir_entry(filename, &dir_tmp) == 0) {
+            if (vfs_opendir_entry(filename, &dir_tmp) == 0)
+            {
                 vfs_closedir_entry(&dir_tmp);
                 return -21;
             }
@@ -1217,6 +1269,7 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         {
             uint8_t *cbuf = (uint8_t *)buffer;
             uint32_t n = 0;
+            int spins = 0;
             while (n < size)
             {
                 uint64_t rflags = spinlock_acquire_irqsave(&e->pipe->lock);
@@ -1224,11 +1277,12 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
                 {
                     int write_closed = e->pipe->write_closed;
                     spinlock_release_irqrestore(&e->pipe->lock, rflags);
-                    if (write_closed)
+                    if (write_closed || n > 0)
                         break;
-                    sched_yield();
+                    sched_backoff(&spins);
                     continue;
                 }
+                spins = 0;
                 uint32_t chunk = size - n;
                 if (chunk > e->pipe->count)
                     chunk = e->pipe->count;
@@ -1267,6 +1321,7 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if (size == 0)
             return 0;
         uint8_t *ubuf = (uint8_t *)buffer;
+
         uint32_t kcap = size > 4096 ? (uint32_t)(254 * 512) : 4096;
         uint8_t *kbuf = (uint8_t *)kmalloc(kcap);
         if (!kbuf && kcap > 4096)
@@ -1320,7 +1375,8 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if ((fd == 1 || fd == 2) && !e)
         {
             const char *p = (const char *)buffer;
-            for (uint32_t i = 0; i < size; i++){
+            for (uint32_t i = 0; i < size; i++)
+            {
                 printc(p[i]);
                 //serial_write_char(p[i]);
             }
@@ -1356,11 +1412,17 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         {
             const uint8_t *cbuf = (const uint8_t *)buffer;
             uint32_t total = 0;
+            int spins = 0;
             while (total < size)
             {
                 while (1)
                 {
                     uint64_t rflags = spinlock_acquire_irqsave(&e->pipe->lock);
+                    if (e->pipe->read_closed)
+                    {
+                        spinlock_release_irqrestore(&e->pipe->lock, rflags);
+                        return total ? (int64_t)total : -32;
+                    }
                     uint32_t space = 4096 - e->pipe->count;
                     if (space)
                     {
@@ -1370,10 +1432,11 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
                         total += pipe_write_locked(e->pipe, cbuf + total, chunk);
                         e->pipe->count += chunk;
                         spinlock_release_irqrestore(&e->pipe->lock, rflags);
+                        spins = 0;
                         break;
                     }
                     spinlock_release_irqrestore(&e->pipe->lock, rflags);
-                    sched_yield();
+                    sched_backoff(&spins);
                 }
             }
             return (int64_t)total;
@@ -1471,7 +1534,8 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return 0;
         fd_entry_t tmp;
         memset(&tmp, 0, sizeof(tmp));
-        if (vfs_opendir_entry(filename, &tmp) == 0) {
+        if (vfs_opendir_entry(filename, &tmp) == 0)
+        {
             vfs_closedir_entry(&tmp);
             return -21;
         }
@@ -1639,6 +1703,9 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         info->mem_unit = 1;
         task_info_t tasks[64];
         info->procs = (uint16_t)sched_list_tasks(tasks, 64);
+        info->loads[1] = sched_cpu_busy_pct(0);
+        info->loads[2] = sched_cpu_busy_pct(1);
+        info->loads[0] = (info->loads[1] + info->loads[2]) / 2;
         return 0;
     }
 
@@ -1720,10 +1787,12 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             is_dir = 1;
         }
         uint32_t sz = is_dir ? 0 : vfs_size_entry(&tmp);
-        int64_t  mt = is_dir ? 0 : vfs_mtime_entry(&tmp);
-        if (is_dir) vfs_closedir_entry(&tmp);
-        else        vfs_close_entry(&tmp);
-       
+        int64_t mt = is_dir ? 0 : vfs_mtime_entry(&tmp);
+        if (is_dir)
+            vfs_closedir_entry(&tmp);
+        else
+            vfs_close_entry(&tmp);
+
         memset(st, 0, sizeof(*st));
         st->st_mode = is_dir ? 0040755 : 0100644;
         st->st_nlink = 1;
@@ -1837,7 +1906,8 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return -2;
         fd_entry_t tmp;
         memset(&tmp, 0, sizeof(tmp));
-        if (vfs_open_entry(path, 0, &tmp) == 0) {
+        if (vfs_open_entry(path, 0, &tmp) == 0)
+        {
             vfs_close_entry(&tmp);
             return -20;
         }
@@ -2041,14 +2111,14 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if (!tv)
             return -1;
 
-        static const uint16_t days_before_month[12] = {0,31,59,90,120,151,181,212,243,273,304,334};
+        static const uint16_t days_before_month[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
         rtc_time_t t = rtc_get_time();
         uint32_t year = 2000 + t.year;
         uint32_t yday = days_before_month[t.month - 1] + t.day - 1;
         if (t.month > 2 && (year % 4 == 0))
             yday++;
         uint32_t days = (year - 1970) * 365 + (year - 1969) / 4 + yday;
-        tv->tv_sec  = (uint64_t)days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
+        tv->tv_sec = (uint64_t)days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
         tv->tv_usec = (uint64_t)t.milliseconds * 1000ULL;
         return 0;
     }
@@ -2062,20 +2132,20 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
         if (clk_id == 0 || clk_id == 5 || clk_id == 11)
         {
-            static const uint16_t days_before_month[12] = {0,31,59,90,120,151,181,212,243,273,304,334};
+            static const uint16_t days_before_month[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
             rtc_time_t t = rtc_get_time();
             uint32_t year = 2000 + t.year;
             uint32_t yday = days_before_month[t.month - 1] + t.day - 1;
             if (t.month > 2 && (year % 4 == 0))
                 yday++;
             uint32_t days = (year - 1970) * 365 + (year - 1969) / 4 + yday;
-            tp->tv_sec  = (uint64_t)days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
+            tp->tv_sec = (uint64_t)days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
             tp->tv_nsec = (uint64_t)t.milliseconds * 1000000ULL;
         }
         else
         {
             uint64_t ns = hpet_monotonic_ns();
-            tp->tv_sec  = ns / 1000000000ULL;
+            tp->tv_sec = ns / 1000000000ULL;
             tp->tv_nsec = ns % 1000000000ULL;
         }
         return 0;
@@ -2087,15 +2157,19 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if (!req)
             return -1;
 
-        uint32_t ms = req->tv_sec * 1000 + req->tv_nsec / 1000000;
-        sleep(ms);
+        uint64_t ms64 = (uint64_t)req->tv_sec * 1000ULL + (uint64_t)req->tv_nsec / 1000000ULL;
+        if (ms64 == 0 && (req->tv_sec > 0 || req->tv_nsec > 0))
+            ms64 = 1;
+        if (ms64 > 0xFFFFFFFFULL)
+            ms64 = 0xFFFFFFFFULL;
+        sched_sleep_ms((uint32_t)ms64);
         return 0;
     }
 
     case SYSCALL_SLEEP:
     {
         uint32_t ms = (uint32_t)arg1;
-        sleep(ms);
+        sched_sleep_ms(ms);
         return 0;
     }
 
@@ -2524,20 +2598,24 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_SIGRETURN:
     {
         task_t *cur = sched_current_task();
-        if (!cur)
+        uint64_t *frame = (uint64_t *)arg5;
+        if (!cur || !frame)
             return 0;
-        uint64_t usp = cur->regs.userrsp;
-        uint64_t page_base = usp & ~(uint64_t)(PAGE_SIZE - 1);
-        uint64_t page_off = usp & (PAGE_SIZE - 1);
-        uint64_t phys = virt_to_phys(cur->pml4, page_base);
-        if (phys)
+        uint64_t S = frame[8] - 8;
+        if (S < USER_SPACE_START || S + SIGFRAME_SIZE >= USER_SPACE_END)
         {
-            uint64_t saved_rip = *(uint64_t *)(phys + KERNEL_VIRT_OFFSET + page_off);
-            cur->regs.userrsp += sizeof(uint64_t);
-            cur->regs.rip = saved_rip;
+            cur->exit_code = SIGSEGV;
+            cur->state = TASK_DEAD;
+            sched_yield();
+            return 0;
         }
-        dispatch_pending_signals(cur);
-        return 0;
+        uint64_t *sf = (uint64_t *)S;
+        uint64_t saved_rax = sf[1];
+        frame[7] = sf[2];
+        frame[6] = (sf[3] & 0xCD5ULL) | 0x202ULL;
+        cur->sig_mask = sf[4];
+        frame[8] = sf[5];
+        return saved_rax;
     }
 
     case SYSCALL_SIGPROCMASK:
@@ -2633,12 +2711,18 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         if (ready || timeout == 0)
             return ready;
 
+        uint64_t deadline = 0;
         if (timeout > 0)
-            sleep_ms((uint32_t)(timeout > 10 ? 10 : timeout));
-        else
-            sched_yield();
-
-        return poll_fds_once(fds, count);
+            deadline = sched_now_ticks() + ((uint64_t)timeout * SCHED_HZ + 999) / 1000;
+        for (;;)
+        {
+            sched_sleep_ms(1);
+            ready = poll_fds_once(fds, count);
+            if (ready)
+                return ready;
+            if (timeout > 0 && sched_now_ticks() >= deadline)
+                return 0;
+        }
     }
 
     case SYSCALL_GETHOSTBYNAME:
@@ -2665,29 +2749,34 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
     case SYSCALL_PTY_OPEN:
     {
-       
+
         int *slave_fd_out = (int *)(uintptr_t)arg1;
         task_t *cur = sched_current_task();
         if (!cur || !cur->fd_table || !slave_fd_out)
             return (uint64_t)(int64_t)-1;
 
         pty_buf_t *pty = (pty_buf_t *)kmalloc(sizeof(pty_buf_t));
-        if (!pty) return (uint64_t)(int64_t)-1;
+        if (!pty)
+            return (uint64_t)(int64_t)-1;
         memset(pty, 0, sizeof(pty_buf_t));
 
-        pty->ws_rows   = 24;
-        pty->ws_cols   = 80;
+        pty->ws_rows = 24;
+        pty->ws_cols = 80;
         pty->ws_xpixel = 0;
         pty->ws_ypixel = 0;
         pty->master_open = 1;
         pty->master_refs = 1;
-        pty->slave_open  = 1;
-        pty->slave_refs  = 1;
-        pty->refcount    = 2;
+        pty->slave_open = 1;
+        pty->slave_refs = 1;
+        pty->refcount = 2;
         pty_defaults(pty);
 
         int mfd = fd_alloc(cur->fd_table);
-        if (mfd < 0) { kfree(pty); return (uint64_t)(int64_t)-1; }
+        if (mfd < 0)
+        {
+            kfree(pty);
+            return (uint64_t)(int64_t)-1;
+        }
         cur->fd_table->entries[mfd].used = 1;
 
         int sfd = fd_alloc(cur->fd_table);
@@ -2716,12 +2805,13 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
     case SYSCALL_IOCTL:
     {
-        int fd          = (int)arg1;
+        int fd = (int)arg1;
         unsigned long req = (unsigned long)arg2;
-        void *argp      = (void *)(uintptr_t)arg3;
+        void *argp = (void *)(uintptr_t)arg3;
 
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return (uint64_t)(int64_t)-1;
+        if (!cur || !cur->fd_table)
+            return (uint64_t)(int64_t)-1;
 
         fd_entry_t *e = NULL;
         if (fd >= 0 && fd < TASK_MAX_FDS && cur->fd_table->entries[fd].used)
@@ -2757,8 +2847,8 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             if (req == ZEN_TIOCGWINSZ && argp)
             {
                 zen_winsize_t *ws = (zen_winsize_t *)argp;
-                ws->ws_row    = pty->ws_rows;
-                ws->ws_col    = pty->ws_cols;
+                ws->ws_row = pty->ws_rows;
+                ws->ws_col = pty->ws_cols;
                 ws->ws_xpixel = pty->ws_xpixel;
                 ws->ws_ypixel = pty->ws_ypixel;
                 return 0;
@@ -2766,8 +2856,8 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             if (req == ZEN_TIOCSWINSZ && argp)
             {
                 zen_winsize_t *ws = (zen_winsize_t *)argp;
-                pty->ws_rows   = ws->ws_row;
-                pty->ws_cols   = ws->ws_col;
+                pty->ws_rows = ws->ws_row;
+                pty->ws_cols = ws->ws_col;
                 pty->ws_xpixel = ws->ws_xpixel;
                 pty->ws_ypixel = ws->ws_ypixel;
                 return 0;
@@ -2800,7 +2890,7 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_SHM_CREATE:
     {
         const char *name = (const char *)arg1;
-        size_t size      = (size_t)arg2;
+        size_t size = (size_t)arg2;
         shm_info_t *info = (shm_info_t *)arg3;
         if (!name || size == 0 || !info)
             return -1;
@@ -2811,7 +2901,11 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
         int slot = -1;
         for (int i = 0; i < SHM_MAX; i++)
-            if (!shm_table[i].in_use) { slot = i; break; }
+            if (!shm_table[i].in_use)
+            {
+                slot = i;
+                break;
+            }
         if (slot < 0)
             return -1;
 
@@ -2821,7 +2915,11 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return -1;
 
         task_t *current = sched_current_task();
-        if (!current || !current->pml4) { free_pages(phys, pages); return -1; }
+        if (!current || !current->pml4)
+        {
+            free_pages(phys, pages);
+            return -1;
+        }
 
         uint64_t virt = SHM_VIRT_BASE + (uint64_t)slot * 0x10000000ULL;
         for (size_t i = 0; i < pages; i++)
@@ -2837,9 +2935,9 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 
         strncpy(shm_table[slot].name, name, SHM_NAME_MAX - 1);
         shm_table[slot].name[SHM_NAME_MAX - 1] = '\0';
-        shm_table[slot].phys   = phys;
-        shm_table[slot].pages  = pages;
-        shm_table[slot].refs   = 1;
+        shm_table[slot].phys = phys;
+        shm_table[slot].pages = pages;
+        shm_table[slot].refs = 1;
         shm_table[slot].in_use = true;
 
         info->addr = virt;
@@ -2857,7 +2955,10 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         int slot = -1;
         for (int i = 0; i < SHM_MAX; i++)
             if (shm_table[i].in_use && strcmp(shm_table[i].name, name) == 0)
-                { slot = i; break; }
+            {
+                slot = i;
+                break;
+            }
         if (slot < 0)
             return -1;
 
@@ -2931,7 +3032,7 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             return write_user_u64(current, arg2, current->user_fs_base);
         case ARCH_SET_GS:
             current->user_gs_base = arg2;
-            write_msr64(MSR_KERNEL_GS_BASE, arg2);
+            write_msr64(MSR_GS_BASE, arg2);
             return 0;
         case ARCH_GET_GS:
             return write_user_u64(current, arg2, current->user_gs_base);
@@ -2943,21 +3044,29 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_UNIX_SOCKET:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int domain = (int)arg1;
-        int type   = (int)arg2;
+        int type = (int)arg2;
         int base_type = type & 0xF;
         int nonblock = !!(type & UNIX_SOCK_NONBLOCK);
         int cloexec = !!(type & UNIX_SOCK_CLOEXEC);
-        if (domain != UNIX_AF_LOCAL) return -97;
-        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM) return -93;
+        if (domain != UNIX_AF_LOCAL)
+            return -97;
+        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM)
+            return -93;
         unix_sock_t *s = unix_sock_alloc();
-        if (!s) return -12;
+        if (!s)
+            return -12;
         int fd = fd_alloc(cur->fd_table);
-        if (fd < 0) { unix_sock_free(s); return -24; }
+        if (fd < 0)
+        {
+            unix_sock_free(s);
+            return -24;
+        }
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        e->used  = 1;
-        e->type  = FD_UNIX_SOCK;
+        e->used = 1;
+        e->type = FD_UNIX_SOCK;
         e->cloexec = cloexec;
         e->usock = s;
         s->domain = domain;
@@ -2969,51 +3078,67 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_UNIX_BIND:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int fd = (int)arg1;
         const sa_un_t *addr = (const sa_un_t *)arg2;
         char path[UNIX_PATH_MAX];
-        if (!addr) return -22;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (!addr)
+            return -22;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         int r = unix_sock_copy_user_path(cur, addr, path, sizeof(path));
-        if (r < 0) return r;
+        if (r < 0)
+            return r;
         return unix_sock_bind(e->usock, path) < 0 ? -98 : 0;
     }
 
     case SYSCALL_UNIX_LISTEN:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
-        int fd      = (int)arg1;
+        if (!cur || !cur->fd_table)
+            return -1;
+        int fd = (int)arg1;
         int backlog = (int)arg2;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         return unix_sock_listen(e->usock, backlog) < 0 ? -22 : 0;
     }
 
     case SYSCALL_UNIX_ACCEPT:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int fd = (int)arg1;
         sa_un_t *addr = (sa_un_t *)arg2;
         uint32_t *addrlen = (uint32_t *)arg3;
         int flags = (int)arg4;
         int nonblock = !!(flags & UNIX_SOCK_NONBLOCK);
         int cloexec = !!(flags & UNIX_SOCK_CLOEXEC);
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         unix_sock_t *conn = unix_sock_accept(e->usock);
-        if (!conn) return -11;
+        if (!conn)
+            return -11;
         int newfd = fd_alloc(cur->fd_table);
-        if (newfd < 0) { unix_sock_free(conn); return -24; }
+        if (newfd < 0)
+        {
+            unix_sock_free(conn);
+            return -24;
+        }
         fd_entry_t *ne = &cur->fd_table->entries[newfd];
-        ne->used  = 1;
-        ne->type  = FD_UNIX_SOCK;
+        ne->used = 1;
+        ne->type = FD_UNIX_SOCK;
         ne->cloexec = cloexec;
         ne->usock = conn;
         if (nonblock)
@@ -3034,36 +3159,45 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_UNIX_CONNECT:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int fd = (int)arg1;
         const sa_un_t *addr = (const sa_un_t *)arg2;
         char path[UNIX_PATH_MAX];
-        if (!addr) return -22;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (!addr)
+            return -22;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         int r = unix_sock_copy_user_path(cur, addr, path, sizeof(path));
-        if (r < 0) return r;
+        if (r < 0)
+            return r;
         return unix_sock_connect(e->usock, path) < 0 ? -111 : 0;
     }
 
     case SYSCALL_UNIX_SEND:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
-        int fd          = (int)arg1;
+        if (!cur || !cur->fd_table)
+            return -1;
+        int fd = (int)arg1;
         const void *buf = (const void *)arg2;
-        uint32_t len    = (uint32_t)arg3;
+        uint32_t len = (uint32_t)arg3;
         const sa_un_t *addr = (const sa_un_t *)arg4;
         char path[UNIX_PATH_MAX];
         const char *path_ptr = NULL;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         if (addr)
         {
             int rr = unix_sock_copy_user_path(cur, addr, path, sizeof(path));
-            if (rr < 0) return rr;
+            if (rr < 0)
+                return rr;
             path_ptr = path;
         }
         int r = unix_sock_sendto(e->usock, buf, len, path_ptr);
@@ -3073,16 +3207,19 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_UNIX_RECV:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
-        int fd       = (int)arg1;
-        void *buf    = (void *)arg2;
+        if (!cur || !cur->fd_table)
+            return -1;
+        int fd = (int)arg1;
+        void *buf = (void *)arg2;
         uint32_t len = (uint32_t)arg3;
         sa_un_t *addr = (sa_un_t *)arg4;
         uint32_t *addrlen = (uint32_t *)arg5;
         char path[UNIX_PATH_MAX];
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         int r = unix_sock_recvfrom(e->usock, buf, len, path, sizeof(path));
         if (r >= 0 && addr && addrlen)
         {
@@ -3100,11 +3237,14 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_UNIX_SHUTDOWN:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int fd = (int)arg1;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
         unix_sock_shutdown(e->usock);
         return 0;
     }
@@ -3112,56 +3252,73 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
     case SYSCALL_GETSOCKNAME:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int fd = (int)arg1;
         sa_un_t *addr = (sa_un_t *)arg2;
         uint32_t max_len = (uint32_t)arg3;
         uint32_t *actual_len = (uint32_t *)arg4;
-        if (!addr) return -22;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (!addr)
+            return -22;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
-        if (max_len < sizeof(sa_un_t)) return -22;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
+        if (max_len < sizeof(sa_un_t))
+            return -22;
         addr->family = 1;
         unix_sock_getsockname(e->usock, addr->path, sizeof(addr->path));
-        if (actual_len) *actual_len = sizeof(sa_un_t);
+        if (actual_len)
+            *actual_len = sizeof(sa_un_t);
         return 0;
     }
 
     case SYSCALL_GETPEERNAME:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int fd = (int)arg1;
         sa_un_t *addr = (sa_un_t *)arg2;
         uint32_t max_len = (uint32_t)arg3;
         uint32_t *actual_len = (uint32_t *)arg4;
-        if (!addr) return -22;
-        if (fd < 0 || fd >= TASK_MAX_FDS) return -9;
+        if (!addr)
+            return -22;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
-        if (!e->used || e->type != FD_UNIX_SOCK) return -88;
-        if (max_len < sizeof(sa_un_t)) return -22;
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
+        if (max_len < sizeof(sa_un_t))
+            return -22;
         addr->family = 1;
         unix_sock_getpeername(e->usock, addr->path, sizeof(addr->path));
-        if (actual_len) *actual_len = sizeof(sa_un_t);
+        if (actual_len)
+            *actual_len = sizeof(sa_un_t);
         return 0;
     }
 
     case SYSCALL_UNIX_SOCKETPAIR:
     {
         task_t *cur = sched_current_task();
-        if (!cur || !cur->fd_table) return -1;
+        if (!cur || !cur->fd_table)
+            return -1;
         int domain = (int)arg1;
         int type = (int)arg2;
         int *sv = (int *)arg3;
         int base_type = type & 0xF;
         int nonblock = !!(type & UNIX_SOCK_NONBLOCK);
         int cloexec = !!(type & UNIX_SOCK_CLOEXEC);
-        if (!sv) return -22;
-        if (domain != UNIX_AF_LOCAL) return -97;
-        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM) return -93;
+        if (!sv)
+            return -22;
+        if (domain != UNIX_AF_LOCAL)
+            return -97;
+        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM)
+            return -93;
         int fd0 = fd_alloc(cur->fd_table);
-        if (fd0 < 0) return -24;
+        if (fd0 < 0)
+            return -24;
         cur->fd_table->entries[fd0].used = 1;
         int fd1 = fd_alloc(cur->fd_table);
         if (fd1 < 0)

@@ -22,6 +22,7 @@
 #include "../cpu/gdt.h"
 #include "../cpu/smp.h"
 #include "../drv/keyboard.h"
+#include "../drv/hpet.h"
 #include "signal.h"
 
 static task_t *task_list_head = NULL;
@@ -31,9 +32,15 @@ static spinlock_t sched_lock = {0};
 static spinlock_t process_lock = {0};
 static volatile int scheduler_enabled = 0;
 static uint32_t next_user_cpu = 0;
+static volatile uint64_t sched_ticks = 0;
+
+uint64_t sched_now_ticks(void)
+{
+    return __atomic_load_n(&sched_ticks, __ATOMIC_RELAXED);
+}
 
 #define USER_SHM_PML4_INDEX ((0x0000500000000000ULL >> 39) & 0x1FF)
-#define USER_FB_PML4_INDEX  ((0x0000600000000000ULL >> 39) & 0x1FF)
+#define USER_FB_PML4_INDEX ((0x0000600000000000ULL >> 39) & 0x1FF)
 
 static void task_entry_wrapper(void);
 
@@ -65,6 +72,10 @@ typedef struct
     task_t *switching_from;
     registers_t bootstrap_regs;
     page_table_t *active_pml4;
+    uint64_t total_ticks;
+    uint64_t busy_ticks;
+    uint64_t win_busy;
+    uint32_t busy_pct;
 } sched_cpu_state_t;
 
 static sched_cpu_state_t sched_cpu_state[MAX_CPUS];
@@ -87,10 +98,32 @@ static int32_t sched_pick_user_cpu_locked(void)
     uint32_t cpu_count = smp_cpu_count();
     if (cpu_count == 0)
         return 0;
+    if (cpu_count > MAX_CPUS)
+        cpu_count = MAX_CPUS;
 
-    uint32_t cpu = next_user_cpu % cpu_count;
-    next_user_cpu = (cpu + 1) % cpu_count;
-    return (int32_t)cpu;
+    uint32_t load[MAX_CPUS] = {0};
+    task_t *t = task_list_head;
+    if (t)
+    {
+        do
+        {
+            if (!t->is_idle_task && t->state != TASK_DEAD &&
+                t->pinned_cpu >= 0 && (uint32_t)t->pinned_cpu < cpu_count)
+                load[t->pinned_cpu]++;
+            t = t->next;
+        } while (t != task_list_head);
+    }
+
+    uint32_t start = next_user_cpu % cpu_count;
+    uint32_t best = start;
+    for (uint32_t k = 1; k < cpu_count; k++)
+    {
+        uint32_t i = (start + k) % cpu_count;
+        if (load[i] < load[best])
+            best = i;
+    }
+    next_user_cpu = (start + 1) % cpu_count;
+    return (int32_t)best;
 }
 
 static task_t *sched_current_task_for_cpu(uint32_t cpu_index)
@@ -106,7 +139,11 @@ static void sched_ipi_handler(registers_t *regs)
 static void idle_task_loop(void)
 {
     for (;;)
-        asm volatile("sti; hlt" ::: "memory");
+    {
+        asm volatile("sti" ::: "memory");
+        sched_reap_drain();
+        asm volatile("hlt" ::: "memory");
+    }
 }
 
 static page_table_t *fork_clone_user_pml4(page_table_t *src)
@@ -152,10 +189,7 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
                     if (!(src_pte & PAGE_PRESENT) || !(src_pte & PAGE_USER))
                         continue;
 
-                    uint64_t virt = ((uint64_t)pml4_idx << 39)
-                                  | ((uint64_t)pdpt_idx << 30)
-                                  | ((uint64_t)pd_idx << 21)
-                                  | ((uint64_t)pt_idx << 12);
+                    uint64_t virt = ((uint64_t)pml4_idx << 39) | ((uint64_t)pdpt_idx << 30) | ((uint64_t)pd_idx << 21) | ((uint64_t)pt_idx << 12);
                     uint64_t src_phys = src_pte & 0xFFFFFFFFFFFFF000ULL;
                     uint64_t flags = src_pte & ~0x000FFFFFFFFFF000ULL;
 
@@ -306,7 +340,7 @@ static int task_is_switching_from_locked(task_t *task)
 void task_exit(void)
 {
     task_t *current = sched_current_task();
-    if (!current) // this shouldnt ever happen
+    if (!current)
         log("A Task exit function returned.", 0, 1);
 
     __asm__ volatile("cli" ::: "memory");
@@ -379,7 +413,7 @@ void sched_start(void)
             } while (iter != task_list_head);
         }
 
-        if (!has_idle) // Why do I check if idle already exists, when the system is literally just booted? Idk, edge cases of apocalypse.
+        if (!has_idle)
         {
             char idle_name[16];
             snprintf(idle_name, sizeof(idle_name), "Idle-%u", i);
@@ -528,6 +562,73 @@ task_t *task_create(void (*entry)(void), const char *name)
     return task;
 }
 
+static task_t *volatile reap_pending = NULL;
+
+static void reap_push_pending_locked(task_t *t)
+{
+    t->next = reap_pending;
+    reap_pending = t;
+}
+
+static void reap_free_task(task_t *iter)
+{
+    if (iter->fd_table)
+    {
+        fd_table_free(iter->fd_table);
+        iter->fd_table = NULL;
+    }
+    socket_close_owned_by(iter->pid);
+    if (iter->kernel_stack)
+    {
+        free_task_kernel_stack(iter->kernel_stack);
+    }
+
+    if (!iter->is_kernel_task && iter->pml4 && iter->pml4 != get_kernel_pml4())
+        syscall_release_special_user_mappings(iter->pml4);
+
+    if (!iter->is_kernel_task && iter->owns_user_pages)
+    {
+        free_user_pages(iter->pml4);
+    }
+    else if (iter->user_stack && !iter->is_kernel_task)
+    {
+
+        uint64_t lo = iter->user_stack - USER_STACK_GROW_MAX;
+        uint64_t hi = iter->user_stack + TASK_STACK_SIZE;
+        for (uint64_t v = lo; v < hi; v += PAGE_SIZE)
+        {
+            uint64_t phys = virt_to_phys(iter->pml4, v);
+            if (phys)
+            {
+                free_page(phys);
+                unmap_page(iter->pml4, v);
+            }
+        }
+    }
+
+    if (!iter->is_kernel_task && iter->pml4 && iter->pml4 != get_kernel_pml4())
+    {
+        free_page_directory(iter->pml4);
+    }
+    kfree(iter);
+}
+
+void sched_reap_drain(void)
+{
+    if (!reap_pending)
+        return;
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    task_t *list = reap_pending;
+    reap_pending = NULL;
+    spinlock_release_irqrestore(&sched_lock, rflags);
+    while (list)
+    {
+        task_t *next = list->next;
+        reap_free_task(list);
+        list = next;
+    }
+}
+
 static void reap_dead_tasks(void)
 {
     if (!task_list_head)
@@ -536,7 +637,7 @@ static void reap_dead_tasks(void)
     task_t *iter = task_list_head;
     task_t *prev = NULL;
     task_t *start = task_list_head;
-    // is this function too heavy for each tick
+
     do
     {
         task_t *next = iter->next;
@@ -577,43 +678,6 @@ static void reap_dead_tasks(void)
                 iter->wait_collected = 1;
             }
 
-            if (iter->fd_table)
-            {
-                fd_table_free(iter->fd_table);
-                iter->fd_table = NULL;
-            }
-            socket_close_owned_by(iter->pid);
-            if (iter->kernel_stack)
-            {
-                free_task_kernel_stack(iter->kernel_stack);
-            }
-
-            if (!iter->is_kernel_task && iter->pml4 && iter->pml4 != get_kernel_pml4())
-                syscall_release_special_user_mappings(iter->pml4);
-
-            if (!iter->is_kernel_task && iter->owns_user_pages)
-            {
-                free_user_pages(iter->pml4);
-            }
-            else if (iter->user_stack && !iter->is_kernel_task)
-            {
-                size_t stack_pages = (TASK_STACK_SIZE + PAGE_SIZE - 1) / PAGE_SIZE;
-                for (size_t i = 0; i < stack_pages; i++)
-                {
-                    uint64_t phys = virt_to_phys(iter->pml4, iter->user_stack + i * PAGE_SIZE);
-                    if (phys)
-                    {
-                        free_page(phys);
-                        unmap_page(iter->pml4, iter->user_stack + i * PAGE_SIZE);
-                    }
-                }
-            }
-
-            if (!iter->is_kernel_task && iter->pml4 && iter->pml4 != get_kernel_pml4())
-            {
-                free_page_directory(iter->pml4);
-            }
-
             if (iter == task_list_head)
             {
                 if (task_list_head->next == task_list_head)
@@ -621,7 +685,7 @@ static void reap_dead_tasks(void)
                     task_list_head = NULL;
                     if (task_count > 0)
                         task_count--;
-                    kfree(iter);
+                    reap_push_pending_locked(iter);
                     return;
                 }
                 task_list_head = next;
@@ -633,7 +697,7 @@ static void reap_dead_tasks(void)
 
                 if (task_count > 0)
                     task_count--;
-                kfree(iter);
+                reap_push_pending_locked(iter);
                 iter = task_list_head;
                 start = task_list_head;
                 continue;
@@ -644,7 +708,7 @@ static void reap_dead_tasks(void)
 
             if (task_count > 0)
                 task_count--;
-            kfree(iter);
+            reap_push_pending_locked(iter);
             iter = next;
             continue;
         }
@@ -668,7 +732,9 @@ static task_t *find_next_task_locked(uint32_t cpu_index, int allow_idle_task)
         if (iter->state == TASK_READY &&
             (allow_idle_task || !iter->is_idle_task) &&
             (iter->pinned_cpu < 0 || iter->pinned_cpu == (int32_t)cpu_index) &&
-            (iter->running_cpu < 0 || iter->running_cpu == (int32_t)cpu_index))
+            (iter->running_cpu < 0 || iter->running_cpu == (int32_t)cpu_index) &&
+
+            (iter->pinned_cpu >= 0 || !task_is_switching_from_locked(iter)))
         {
             return iter;
         }
@@ -678,8 +744,28 @@ static task_t *find_next_task_locked(uint32_t cpu_index, int allow_idle_task)
     return NULL;
 }
 
+static void wake_sleepers_locked(void)
+{
+    if (!task_list_head)
+        return;
+
+    uint64_t now = sched_now_ticks();
+    task_t *iter = task_list_head;
+    do
+    {
+        if (iter->state == TASK_BLOCKED && iter->sleeping &&
+            (int64_t)(now - iter->wake_tick) >= 0)
+        {
+            iter->sleeping = 0;
+            iter->state = TASK_READY;
+        }
+        iter = iter->next;
+    } while (iter != task_list_head);
+}
+
 static task_t *get_next_task_locked(uint32_t cpu_index)
 {
+    wake_sleepers_locked();
     task_t *task = find_next_task_locked(cpu_index, 0);
     if (task)
         return task;
@@ -692,7 +778,8 @@ static void sched_switch_locked(sched_cpu_state_t *cpu_state, task_t *old_task, 
     new_task->state = TASK_RUNNING;
     new_task->running_cpu = (int32_t)cpu_index;
     new_task->last_cpu = (int32_t)cpu_index;
-    new_task->time_slice_remaining = TIME_SLICE;
+
+    new_task->time_slice_remaining = new_task->is_idle_task ? 1 : TIME_SLICE;
 
     tss_t *tss = gdt_get_tss(cpu_index);
     if (tss)
@@ -785,6 +872,43 @@ void sched_yield(void)
                         old_task ? &old_task->regs : &cpu_state->bootstrap_regs);
 }
 
+void sched_sleep_ms(uint32_t ms)
+{
+    sched_reap_drain();
+    task_t *cur = sched_current_task();
+    if (!cur || !scheduler_enabled)
+    {
+        sleep_ms(ms);
+        return;
+    }
+
+    uint64_t ticks = ((uint64_t)ms * SCHED_HZ + 999) / 1000;
+    if (ticks == 0)
+    {
+        sched_yield();
+        return;
+    }
+
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    cur->wake_tick = sched_now_ticks() + ticks;
+    cur->sleeping = 1;
+    cur->state = TASK_BLOCKED;
+    spinlock_release_irqrestore(&sched_lock, rflags);
+
+    sched_yield();
+    cur->sleeping = 0;
+}
+
+void sched_backoff(int *spins)
+{
+    if (!spins || (*spins)++ < 16)
+    {
+        sched_yield();
+        return;
+    }
+    sched_sleep_ms(1);
+}
+
 void sched_abort_current(int exit_code)
 {
     task_t *current = sched_current_task();
@@ -803,11 +927,38 @@ void sched_abort_current(int exit_code)
     }
 }
 
+static void sched_account_tick(uint32_t cpu_index, sched_cpu_state_t *st, task_t *cur)
+{
+    st->total_ticks++;
+    if (!cur->is_idle_task)
+        st->busy_ticks++;
+
+    if (cpu_index == smp_bsp_cpu_index())
+        __atomic_add_fetch(&sched_ticks, 1, __ATOMIC_RELAXED);
+
+    if ((st->total_ticks % SCHED_HZ) == 0)
+    {
+        st->busy_pct = (uint32_t)(((st->busy_ticks - st->win_busy) * 100) / SCHED_HZ);
+        st->win_busy = st->busy_ticks;
+    }
+}
+
+uint32_t sched_cpu_busy_pct(uint32_t cpu)
+{
+    if (cpu >= MAX_CPUS)
+        return 0;
+    return sched_cpu_state[cpu].busy_pct;
+}
+
 void sched_tick(registers_t *irq_regs)
 {
-    task_t *current = sched_current_task();
+    uint32_t tick_cpu = smp_current_cpu_index();
+    sched_cpu_state_t *tick_state = sched_get_cpu_state(tick_cpu);
+    task_t *current = tick_state->current_task;
     if (!scheduler_enabled || !current)
         return;
+
+    sched_account_tick(tick_cpu, tick_state, current);
 
     if (current->time_slice_remaining > 0)
         current->time_slice_remaining--;
@@ -1194,6 +1345,7 @@ typedef struct syscall_fork_frame
 pid_t sched_fork(uint64_t syscall_frame_ptr)
 {
     task_t *current = sched_current_task();
+    sched_reap_drain();
     spinlock_acquire_raw(&process_lock);
     if (!current || syscall_frame_ptr == 0)
     {
@@ -1231,7 +1383,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     child->wait_collected = 0;
     child->userspace_faults = 0;
     child->last_userspace_fault = 0;
-    child->pinned_cpu = sched_pick_user_cpu_locked();
+    child->pinned_cpu = -1;
     child->running_cpu = -1;
     child->last_cpu = -1;
     fpu_save_state(child->fpu_state);
@@ -1310,6 +1462,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
         return -1;
     }
 
+    child->pinned_cpu = sched_pick_user_cpu_locked();
     child->pid = next_pid++;
     insert_task_locked(child);
     task_count++;
@@ -1323,7 +1476,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
 
 int sched_signal(uint64_t pid, int sig)
 {
-    if (sig <= 0 || sig >= NSIG) // Nix like signals
+    if (sig <= 0 || sig >= NSIG)
         return -1;
     if (!task_list_head)
         return -1;

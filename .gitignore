@@ -8,3 +8,5 @@ fat_man
 *.elf
 funcs.txt
 userland/sysroot/
+NqModels.vhd
+**/NqM/target/

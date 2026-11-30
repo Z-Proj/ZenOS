@@ -23,6 +23,7 @@
 #include "syscall.h"
 #include "fd.h"
 #include "../spinlock.h"
+#include "../../drv/hpet.h"
 
 #define EXEC_MAX_ARGS    128
 #define EXEC_MAX_ENVP    128
@@ -804,7 +805,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         if (old_owns_user_pages) {
             free_user_pages(old_pml4);
         } else if (old_user_stack) {
-            free_user_range(old_pml4, old_user_stack, old_user_stack + TASK_STACK_SIZE);
+            free_user_range(old_pml4, old_user_stack - USER_STACK_GROW_MAX, old_user_stack + TASK_STACK_SIZE);
         }
         free_page_directory(old_pml4);
     }

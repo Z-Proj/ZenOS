@@ -37,6 +37,7 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <time.h>
 
 #include "../../include/harp_api.h"
 #include "libfont.h"
@@ -809,7 +810,9 @@ int main(void)
         int did_work = 0;
         if (avail > 0) { drain_master(); did_work = 1; }
         if (pump_window_events()) did_work = 1;
-        if (!did_work)
-            sched_yield();
+        if (!did_work) {
+            struct timespec ts = {0, 2000000};
+            nanosleep(&ts, NULL);
+        }
     }
 }

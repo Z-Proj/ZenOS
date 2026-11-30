@@ -27,6 +27,8 @@ typedef int64_t pid_t;
 
 #define TASK_STACK_SIZE (256 * 1024)
 #define TIME_SLICE 2
+#define USER_STACK_GROW_MAX (8 * 1024 * 1024)
+#define SCHED_HZ 200
 #define MAX_TASKS 2048
 #define SCHED_IPI_VECTOR IRQ3
 #define TASK_NO_PARENT UINT64_MAX
@@ -80,6 +82,8 @@ typedef struct task
     int32_t pinned_cpu;
     int32_t running_cpu;
     int32_t last_cpu;
+    uint64_t wake_tick;
+    uint8_t sleeping;
     char cwd[256];
     uint8_t fpu_state[FPU_STATE_SIZE] __attribute__((aligned(FPU_STATE_ALIGN)));
     struct task *next;
@@ -92,6 +96,11 @@ task_t *task_create(void (*entry)(void), const char *name);
 task_t *task_create_user(void (*entry)(void), const char *name, page_table_t *pml4, uint64_t user_rsp, int argc, char **argv, char **envp);
 task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page_table_t *pml4, uint64_t user_rsp, int argc, char **argv, char **envp, task_t *parent);
 void sched_yield(void);
+void sched_sleep_ms(uint32_t ms);
+void sched_backoff(int *spins);
+void sched_reap_drain(void);
+uint64_t sched_now_ticks(void);
+uint32_t sched_cpu_busy_pct(uint32_t cpu);
 void sched_abort_current(int exit_code) __attribute__((noreturn));
 void sched_tick(registers_t *irq_regs);
 task_t *sched_current_task(void);

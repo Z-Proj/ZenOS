@@ -2,18 +2,11 @@
 APP = nqm
 
 NQM_DIR ?= $(abspath ./NqM)
-# Hardware-float target. x86_64-unknown-none is SOFT-FLOAT without SSE: every f32 operation becomes a software
-# routine (that is what made nqm ~100x slower than on Linux) and it cannot compile SIMD code. The linux-gnu
-# target only provides the precompiled core/alloc with SSE2; nothing Linux-specific is used, `--cfg=zenos`
-# selects the ZenOS code paths and the link line below is still your own mlibc sysroot.
 TARGET = x86_64-unknown-linux-gnu
 
 SYSROOT = $(abspath ../../sysroot)
 LIBDIR = $(SYSROOT)/usr/lib
 TARGET_DIR = $(NQM_DIR)/target/$(TARGET)/release
-
-# Add NQM_FEATURES=zenos-threads once ZenOS mlibc has pthread_create/sched_yield/nanosleep.
-NQM_FEATURES ?=
 
 RUSTFLAGS = --cfg=zenos --check-cfg=cfg(zenos) \
 	    -C no-redzone=yes \
@@ -43,7 +36,7 @@ RUSTFLAGS = --cfg=zenos --check-cfg=cfg(zenos) \
             -C link-arg=relro
 
 all:
-	cd $(NQM_DIR) && RUSTFLAGS="$(RUSTFLAGS)" cargo build --release --target $(TARGET) --bin nqm-run $(if $(NQM_FEATURES),--features $(NQM_FEATURES))
+	cd $(NQM_DIR) && RUSTFLAGS="$(RUSTFLAGS)" cargo build --release --target $(TARGET) --bin nqm-run
 	cp $(TARGET_DIR)/nqm-run $(APP).elf
 
 install: all

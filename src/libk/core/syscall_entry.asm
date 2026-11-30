@@ -40,6 +40,7 @@ syscall_entry:
     mov rdi, rax
 
     call syscall_handler
+    mov rdi, qword [rsp + 72]
 
     pop r15
     pop r14
