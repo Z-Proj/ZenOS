@@ -9,8 +9,6 @@
 
 **ZenOS** is a 64-bit SMP preemptive operating system built from scratch in **C** and **x86_64 assembly**, bootstrapped with the **Limine** bootloader.
 
-The project focuses on clean design, correctness, and real hardware interaction.
-
 ---
 
 ## Key Features
@@ -47,8 +45,8 @@ The project focuses on clean design, correctness, and real hardware interaction.
 
 - TCP/IP stack
 - DNS resolution
-- **zen** — a package manager that fetches and installs packages over HTTP
-- **wget** — downloads files over HTTP/1.0
+- **zen** - a package manager that fetches and installs packages over HTTP
+- **wget** - downloads files over HTTP/1.0
 
 ### Filesystem
 
@@ -64,15 +62,15 @@ The project focuses on clean design, correctness, and real hardware interaction.
 
 ### Applications
 
-- **Shell & Core Utils** — shell, echo, yes, sleep, cat, ls, touch, rm, stat, wc, mkdir, rmdir, pwd, mv, cp, rename, settings (Settings GUI)
-- **Process Utils** — ps, kill
-- **System Info** — uname, time, sysinfo (System About)
-- **Math** — calc, primes, fibonacci, counter
-- **Text & UI** — [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), nk_widgets (Nuklear Demo), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net).
-- **Compilers** — [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
-- **Scripting** — [Lua 5.5.0](https://www.lua.org/)
-- **Networking** — wget, zen package manager
-- **Misc** — hello, init, busybox
+- **Shell & Core Utils** - shell, echo, yes, sleep, cat, ls, touch, rm, stat, wc, mkdir, rmdir, pwd, mv, cp, rename, settings (Settings GUI)
+- **Process Utils** - ps, kill
+- **System Info** - uname, time, sysinfo (System About)
+- **Math** - calc, primes, fibonacci, counter
+- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), nk_widgets (Nuklear Demo), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net).
+- **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
+- **Scripting** - [Lua 5.5.0](https://www.lua.org/)
+- **Networking** - wget, zen package manager
+- **Misc** - hello, init, busybox
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**
@@ -151,7 +149,7 @@ socat
 
 ---
 
-## Showcase (may be outdated)
+## Showcase (a bit outdated, will update)
 
 <table>
   <tr>
