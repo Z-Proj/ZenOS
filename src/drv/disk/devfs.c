@@ -22,6 +22,8 @@
 #include "../../libk/debug/log.h"
 #include "../../kernel/sched.h"
 
+static int dev_console_poll(void);
+
 #define DEVFS_MAX_DEVS 32
 
 static dev_entry_t  dev_table[DEVFS_MAX_DEVS];
@@ -78,9 +80,10 @@ static int dev_console_read(void *buf, uint32_t size, uint32_t *got)
         char c = 0;
         while (!c)
         {
+            uint32_t seq = sched_io_seq();
             c = get_key();
             if (!c)
-                sched_yield();
+                sched_wait_io(seq, 20);
         }
         out[total++] = c;
         if (kbd_pending_chars() == 0)
@@ -157,6 +160,8 @@ void devfs_init(void)
     devfs_register("random",  dev_urandom_read, dev_null_write, NULL);
     devfs_register("tty",     dev_console_read, dev_console_write, dev_console_ioctl);
     devfs_register("console", dev_console_read, dev_console_write, dev_console_ioctl);
+    devfs_set_poll("tty", dev_console_poll);
+    devfs_set_poll("console", dev_console_poll);
     log("devfs: %d devices registered.", 4, 0, dev_count);
 }
 
@@ -170,8 +175,23 @@ int devfs_register(const char *name,
     dev_table[dev_count].read  = read;
     dev_table[dev_count].write = write;
     dev_table[dev_count].ioctl = ioctl;
+    dev_table[dev_count].poll  = NULL;
     dev_count++;
     return 0;
+}
+
+static dev_entry_t *devfs_find(const char *name);
+
+void devfs_set_poll(const char *name, int (*poll)(void))
+{
+    dev_entry_t *e = devfs_find(name);
+    if (e)
+        e->poll = poll;
+}
+
+static int dev_console_poll(void)
+{
+    return kbd_pending_chars() > 0;
 }
 
 static dev_entry_t *devfs_find(const char *name)

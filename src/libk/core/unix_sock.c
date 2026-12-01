@@ -338,6 +338,7 @@ int unix_sock_connect(unix_sock_t *s, const char *path)
         server->backlog[server->backlog_len++] = child;
         spinlock_release_irqrestore(&s->lock, fc);
         spinlock_release_irqrestore(&server->lock, fs);
+        sched_wake_io();
         return 0;
     }
 
@@ -365,6 +366,7 @@ unix_sock_t *unix_sock_accept(unix_sock_t *s)
 
     for (;;)
     {
+        uint32_t seq = sched_io_seq();
         uint64_t f = spinlock_acquire_irqsave(&s->lock);
         if (s->type != UNIX_SOCK_STREAM || !s->acceptconn)
         {
@@ -385,7 +387,7 @@ unix_sock_t *unix_sock_accept(unix_sock_t *s)
         spinlock_release_irqrestore(&s->lock, f);
         if (s->nonblock)
             return NULL;
-        sched_yield();
+        sched_wait_io(seq, 20);
     }
 }
 
@@ -395,6 +397,7 @@ static int unix_sock_write_locked(unix_sock_t *dst, const uint8_t *src, size_t l
 
     while (written < len)
     {
+        uint32_t seq = sched_io_seq();
         uint64_t f = spinlock_acquire_irqsave(&dst->lock);
         if (dst->read_closed)
         {
@@ -412,11 +415,14 @@ static int unix_sock_write_locked(unix_sock_t *dst, const uint8_t *src, size_t l
         }
 
         spinlock_release_irqrestore(&dst->lock, f);
+        if (space)
+            sched_wake_io();
         if (written < len)
         {
             if (nonblock)
                 break;
-            sched_yield();
+            if (!space)
+                sched_wait_io(seq, 20);
         }
     }
 
@@ -465,6 +471,7 @@ int unix_sock_recvfrom(unix_sock_t *s, void *buf, size_t len, char *path, size_t
 
     for (;;)
     {
+        uint32_t seq = sched_io_seq();
         uint64_t f = spinlock_acquire_irqsave(&s->lock);
         if (s->rcount > 0)
         {
@@ -477,6 +484,8 @@ int unix_sock_recvfrom(unix_sock_t *s, void *buf, size_t len, char *path, size_t
             if (path && path_len)
                 unix_sock_copy_path(path, path_len, s->peer_path);
             spinlock_release_irqrestore(&s->lock, f);
+            if (n)
+                sched_wake_io();
             return (int)n;
         }
 
@@ -486,7 +495,7 @@ int unix_sock_recvfrom(unix_sock_t *s, void *buf, size_t len, char *path, size_t
             return 0;
         if (s->nonblock)
             return -11;
-        sched_yield();
+        sched_wait_io(seq, 20);
     }
 }
 
@@ -586,4 +595,5 @@ void unix_sock_shutdown(unix_sock_t *s)
     }
 
     spinlock_release_irqrestore(&s->lock, f);
+    sched_wake_io();
 }

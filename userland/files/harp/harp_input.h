@@ -37,6 +37,7 @@
 
 void input_init(int kbd_fd, int mouse_fd, uint32_t start_x, uint32_t start_y);
 
+void input_wait(int timeout_ms);
 uint32_t input_ptr_x(void);
 uint32_t input_ptr_y(void);
 uint8_t  input_ptr_btn(void);

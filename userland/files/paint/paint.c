@@ -144,7 +144,7 @@ int main(void)
             memcpy(dst, canvas[y], CANVAS_W * sizeof(uint32_t));
         }
 
-        harp_flush(nh->win);
+        nk_harp_flush(nh);
     }
     nk_harp_free(nh);
     return 0;

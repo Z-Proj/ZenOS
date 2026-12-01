@@ -18,6 +18,8 @@
 #include "../../drv/disk/fat.h"
 #include "../../libk/string.h"
 
+void sched_wake_io(void);
+
 fd_table_t *fd_table_alloc(void)
 {
     fd_table_t *t = (fd_table_t *)kmalloc(sizeof(fd_table_t));
@@ -79,24 +81,28 @@ static void fd_close_entry(fd_entry_t *e)
     } else if (e->type == FD_PIPE_READ) {
         e->pipe->readers--;
         if (e->pipe->readers <= 0) e->pipe->read_closed = 1;
+        sched_wake_io();
         e->pipe->refcount--;
         if (e->pipe->refcount <= 0)
             kfree(e->pipe);
     } else if (e->type == FD_PIPE_WRITE) {
         e->pipe->writers--;
         if (e->pipe->writers <= 0) e->pipe->write_closed = 1;
+        sched_wake_io();
         e->pipe->refcount--;
         if (e->pipe->refcount <= 0)
             kfree(e->pipe);
     } else if (e->type == FD_PTY_MASTER) {
         e->pty->master_refs--;
         if (e->pty->master_refs <= 0) e->pty->master_open = 0;
+        sched_wake_io();
         e->pty->refcount--;
         if (e->pty->refcount <= 0)
             kfree(e->pty);
     } else if (e->type == FD_PTY_SLAVE) {
         e->pty->slave_refs--;
         if (e->pty->slave_refs <= 0) e->pty->slave_open = 0;
+        sched_wake_io();
         e->pty->refcount--;
         if (e->pty->refcount <= 0)
             kfree(e->pty);

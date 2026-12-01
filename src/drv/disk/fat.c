@@ -14,6 +14,7 @@
  */
 
 #include "fat.h"
+#include "../../kernel/sched.h"
 #include "fatfs/ff.h"
 #include "../../libk/string.h"
 #include "../../libk/debug/log.h"
@@ -67,8 +68,30 @@ void make_fatpath_vol(const char *path, int vol, char *out, size_t outsz) {
 
 uint8_t fat_get_drive(void)    { return fat_drive; }
 uint8_t fat_is_initialized(void) { return initialized; }
-void fat_lock(void) { fat_fs_lock_flags = spinlock_acquire_irqsave(&fat_fs_lock); }
-void fat_unlock(void) { spinlock_release_irqrestore(&fat_fs_lock, fat_fs_lock_flags); }
+static volatile int fat_busy = 0;
+
+void fat_lock(void)
+{
+    for (;;)
+    {
+        uint32_t seq = sched_io_seq();
+        if (!__atomic_exchange_n(&fat_busy, 1, __ATOMIC_ACQUIRE))
+            break;
+        sched_wait_io(seq, 5);
+    }
+    uint64_t flags;
+    __asm__ volatile("pushfq; pop %0" : "=r"(flags) : : "memory");
+    fat_fs_lock_flags = flags;
+}
+
+void fat_unlock(void)
+{
+    uint64_t flags = fat_fs_lock_flags;
+    __atomic_store_n(&fat_busy, 0, __ATOMIC_RELEASE);
+    if (!(flags & 0x200))
+        __asm__ volatile("cli" ::: "memory");
+    sched_wake_io();
+}
 
 fat_error_t fat_init(uint8_t drive) {
     spinlock_init(&fat_fs_lock);

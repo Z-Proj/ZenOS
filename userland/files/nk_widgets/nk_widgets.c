@@ -149,7 +149,7 @@ int main(void)
         prev_count = click_count;
         prev_elen  = edit_len;
         nk_harp_render(nh);
-        harp_flush(nh->win);
+        nk_harp_flush(nh);
     }
     nk_harp_free(nh);
     return 0;

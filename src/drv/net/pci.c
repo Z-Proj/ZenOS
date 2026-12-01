@@ -289,6 +289,7 @@ void pci_setup_device(pci_device_t *dev) {
     switch(dev->class_code) {
         case 0x01:
             if (dev->subclass == 0x01 || dev->subclass == 0x06) {
+                pci_enable_io_space(dev);
                 pci_enable_bus_mastering(dev);
                 pci_enable_memory_space(dev);
             }

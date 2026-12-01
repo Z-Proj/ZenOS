@@ -58,7 +58,24 @@ typedef struct {
     uint64_t value;
 } elf_auxv_entry_t;
 
-static spinlock_t exec_lock = {0};
+static volatile int exec_busy = 0;
+
+static void exec_lock_acquire(void)
+{
+    for (;;)
+    {
+        uint32_t seq = sched_io_seq();
+        if (!__atomic_exchange_n(&exec_busy, 1, __ATOMIC_ACQUIRE))
+            return;
+        sched_wait_io(seq, 5);
+    }
+}
+
+static void exec_lock_release(void)
+{
+    __atomic_store_n(&exec_busy, 0, __ATOMIC_RELEASE);
+    sched_wake_io();
+}
 
 static void free_string_vector(char **vec, int count)
 {
@@ -504,17 +521,17 @@ static int load_elf_path_into_pml4(page_table_t *pml4, const char *filename, uin
 
 int elf_exec(const char *filename, int argc, char **argv)
 {
-    spinlock_acquire_raw(&exec_lock);
+    exec_lock_acquire();
     page_table_t *pml4 = clone_page_directory(get_kernel_pml4());
     if (!pml4) {
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
     elf_load_result_t loaded;
     if (load_elf_path_into_pml4(pml4, filename, 0, &loaded) < 0) {
         free_page_directory(pml4);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     elf_load_result_t interp_loaded;
@@ -522,7 +539,7 @@ int elf_exec(const char *filename, int argc, char **argv)
     if (loaded.interp_path[0] && load_elf_path_into_pml4(pml4, loaded.interp_path, USER_INTERP_BASE, &interp_loaded) < 0) {
         free_user_range(pml4, loaded.map_start, loaded.map_end);
         free_page_directory(pml4);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     if (map_user_stack(pml4) < 0) {
@@ -530,7 +547,7 @@ int elf_exec(const char *filename, int argc, char **argv)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
         free_page_directory(pml4);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     elf_stack_info_t stack_info = {
@@ -548,7 +565,7 @@ int elf_exec(const char *filename, int argc, char **argv)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
         free_page_directory(pml4);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     uint64_t entry = interp_loaded.entry ? interp_loaded.entry : loaded.entry;
@@ -560,19 +577,19 @@ int elf_exec(const char *filename, int argc, char **argv)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
         free_page_directory(pml4);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
-    spinlock_release_raw(&exec_lock);
+    exec_lock_release();
     return 0;
 }
 
 int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
 {
-    spinlock_acquire_raw(&exec_lock);
+    exec_lock_acquire();
     if (!filename) {
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -580,13 +597,13 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
     char **kargv = NULL;
 
     if (copy_user_string(filename, &kfilename) < 0) {
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
     if (copy_user_argv(argc, argv, &kargv) < 0) {
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -594,7 +611,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
     if (!pml4) {
         free_string_vector(kargv, argc);
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -603,7 +620,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -614,7 +631,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -625,7 +642,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -646,7 +663,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -660,28 +677,28 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
         kfree(kfilename);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     if (task->fd_table)
         fd_table_close_cloexec(task->fd_table);
 
     int pid = (int)task->pid;
-    spinlock_release_raw(&exec_lock);
+    exec_lock_release();
     return pid;
 }
 
 int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
 {
-    spinlock_acquire_raw(&exec_lock);
+    exec_lock_acquire();
     if (!filename) {
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
     task_t *task = sched_current_task();
     if (!task || task->is_kernel_task) {
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -690,13 +707,13 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     int envc = 0;
 
     if (copy_user_argv(argc, argv, &kargv) < 0) {
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
     if (copy_user_envp(envp, &kenvp, &envc) < 0) {
         free_string_vector(kargv, argc);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
 
@@ -704,7 +721,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     if (!new_pml4) {
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     elf_load_result_t loaded;
@@ -712,7 +729,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_page_directory(new_pml4);
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     elf_load_result_t interp_loaded;
@@ -722,7 +739,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_page_directory(new_pml4);
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     if (map_user_stack(new_pml4) < 0) {
@@ -732,7 +749,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_page_directory(new_pml4);
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     elf_stack_info_t stack_info = {
@@ -752,7 +769,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_page_directory(new_pml4);
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
-        spinlock_release_raw(&exec_lock);
+        exec_lock_release();
         return -1;
     }
     free_string_vector(kargv, argc);
@@ -776,7 +793,13 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     task->wait_pid_target = -1;
     task->wait_result_pid = -1;
 
-    memset(task->sighandlers, 0, sizeof(task->sighandlers));
+    for (int i = 0; i < NSIG; i++)
+    {
+        if (task->sighandlers[i].handler != SIG_IGN)
+            memset(&task->sighandlers[i], 0, sizeof(task->sighandlers[i]));
+        else
+            task->sighandlers[i].flags = task->sighandlers[i].mask = 0;
+    }
     task->sig_pending = 0;
     task->sig_mask = 0;
     task->sig_trampoline = 0;
@@ -810,6 +833,6 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_page_directory(old_pml4);
     }
 
-    spinlock_release_raw(&exec_lock);
+    exec_lock_release();
     exec_enter_user(task->regs.rip, user_rsp);
 }

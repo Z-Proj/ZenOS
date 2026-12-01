@@ -238,13 +238,14 @@ static int input_event_read(input_event_queue_t *queue, void *buf, uint32_t size
     uint32_t copied = 0;
     while (copied + sizeof(input_event_t) <= size)
     {
+        uint32_t seq = sched_io_seq();
         uint32_t remain = (size - copied) / (uint32_t)sizeof(input_event_t);
         uint32_t got = input_event_queue_read(queue, (input_event_t *)((uint8_t *)buf + copied), remain);
         if (got == 0)
         {
             if (copied)
                 break;
-            sched_yield();
+            sched_wait_io(seq, 20);
             continue;
         }
         copied += got * (uint32_t)sizeof(input_event_t);
@@ -265,12 +266,13 @@ static int input_byte_read(input_byte_queue_t *queue, void *buf, uint32_t size, 
     uint32_t copied = 0;
     while (copied < size)
     {
+        uint32_t seq = sched_io_seq();
         uint32_t got = input_byte_queue_read(queue, (uint8_t *)buf + copied, size - copied);
         if (got == 0)
         {
             if (copied)
                 break;
-            sched_yield();
+            sched_wait_io(seq, 20);
             continue;
         }
         copied += got;
@@ -338,6 +340,21 @@ void input_init(void)
     input_devfs_registered = 0;
 }
 
+static int input_keyboard_poll(void)
+{
+    return keyboard_queue.count > 0;
+}
+
+static int input_mouse_poll(void)
+{
+    return mouse_queue.count > 0;
+}
+
+static int input_mice_poll(void)
+{
+    return mice_queue.count > 0;
+}
+
 void input_register_devfs(void)
 {
     if (input_devfs_registered)
@@ -346,6 +363,9 @@ void input_register_devfs(void)
     devfs_register("input/event0", input_keyboard_read, NULL, input_keyboard_ioctl);
     devfs_register("input/event1", input_mouse_read, NULL, input_mouse_ioctl);
     devfs_register("input/mice", input_mice_read, NULL, input_mice_ioctl);
+    devfs_set_poll("input/event0", input_keyboard_poll);
+    devfs_set_poll("input/event1", input_mouse_poll);
+    devfs_set_poll("input/mice", input_mice_poll);
     input_devfs_registered = 1;
 }
 
@@ -362,6 +382,7 @@ void input_enqueue_key(uint16_t keycode, int32_t value)
         return;
     input_event_queue_push(&keyboard_queue, INPUT_EV_KEY, keycode, value);
     input_event_queue_push(&keyboard_queue, INPUT_EV_SYN, INPUT_SYN_REPORT, 0);
+    sched_wake_io();
 }
 
 void input_enqueue_mouse(int32_t dx, int32_t dy, uint8_t buttons, uint8_t prev_buttons)
@@ -411,4 +432,7 @@ void input_enqueue_mouse(int32_t dx, int32_t dy, uint8_t buttons, uint8_t prev_b
         input_byte_queue_push(&mice_queue, (uint8_t)dx);
         input_byte_queue_push(&mice_queue, (uint8_t)raw_dy);
     }
+
+    if (pushed || dx || dy || changed)
+        sched_wake_io();
 }

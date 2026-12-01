@@ -219,6 +219,7 @@ static void buffer_put_char(char c)
         key_buffer.count++;
     }
     spinlock_release_irqrestore(&kbdlock, rflags);
+    sched_wake_io();
 }
 
 static char buffer_get_char(void)

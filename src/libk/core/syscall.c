@@ -306,8 +306,15 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
         pfd->revents = pfd->events & ZEN_POLLIN;
         break;
     case FD_DEV:
-        pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
+    {
+        int readable = 1;
+        if (e->dev_ops && e->dev_ops->poll)
+            readable = e->dev_ops->poll();
+        pfd->revents = pfd->events & ZEN_POLLOUT;
+        if (readable)
+            pfd->revents |= pfd->events & ZEN_POLLIN;
         break;
+    }
     case FD_STDIO:
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
         break;
@@ -442,6 +449,22 @@ void syscall_prepare_sysret_return(uint64_t gs_base)
 
 #define SIGFRAME_SIZE 64
 
+static int user_range_mapped(task_t *task, uint64_t addr, uint64_t len)
+{
+    if (!task || !task->pml4 || len == 0)
+        return 0;
+    if (addr < USER_SPACE_START || addr + len < addr || addr + len > USER_SPACE_END)
+        return 0;
+    uint64_t first = addr & ~(uint64_t)(PAGE_SIZE - 1);
+    uint64_t last = (addr + len - 1) & ~(uint64_t)(PAGE_SIZE - 1);
+    for (uint64_t v = first; v <= last; v += PAGE_SIZE)
+    {
+        if (!virt_to_phys(task->pml4, v))
+            return 0;
+    }
+    return 1;
+}
+
 static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *retval)
 {
     if (!task || !frame || !task->sig_pending)
@@ -461,6 +484,11 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         {
             if (sig == SIGCHLD || sig == SIGCONT || sig == SIGURG || sig == SIGWINCH)
                 continue;
+            if (sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU)
+            {
+                sched_stop_current();
+                continue;
+            }
             task->exit_code = sig;
             task->state = TASK_DEAD;
             sched_yield();
@@ -472,7 +500,7 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
 
         uint64_t user_rsp = frame[8];
         uint64_t S = ((user_rsp - 128 - SIGFRAME_SIZE) & ~(uint64_t)0xF) - 8;
-        if (user_rsp >= USER_SPACE_END || S < USER_SPACE_START || S + SIGFRAME_SIZE >= USER_SPACE_END)
+        if (user_rsp >= USER_SPACE_END || !user_range_mapped(task, S, SIGFRAME_SIZE))
         {
             task->exit_code = SIGSEGV;
             task->state = TASK_DEAD;
@@ -516,12 +544,12 @@ static int64_t console_read_fallback(void *buffer, uint32_t size)
     while (total < size)
     {
         char c = 0;
-        int spins = 0;
         while (!c)
         {
+            uint32_t seq = sched_io_seq();
             c = get_key();
             if (!c)
-                sched_backoff(&spins);
+                sched_wait_io(seq, 20);
         }
         cbuf[total++] = c;
         if (c == '\n' || kbd_pending_chars() == 0)
@@ -651,9 +679,9 @@ static int pty_push_s2m_nowait(pty_buf_t *pty, uint8_t ch)
 
 static int pty_push_s2m_wait(pty_buf_t *pty, uint8_t ch)
 {
-    int spins = 0;
     while (1)
     {
+        uint32_t seq = sched_io_seq();
         uint64_t rflags = spinlock_acquire_irqsave(&pty->lock);
         if (pty->s2m_count < PTY_BUF_SIZE)
         {
@@ -667,7 +695,7 @@ static int pty_push_s2m_wait(pty_buf_t *pty, uint8_t ch)
             return 0;
         }
         spinlock_release_irqrestore(&pty->lock, rflags);
-        sched_backoff(&spins);
+        sched_wait_io(seq, 20);
     }
 }
 
@@ -748,10 +776,9 @@ static void pty_import_termios(pty_buf_t *pty, const zen_termios_t *t, int flush
     spinlock_release_irqrestore(&pty->lock, rflags);
 }
 
-static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
+static int64_t pty_slave_read_impl(pty_buf_t *pty, uint8_t *dst, uint32_t size)
 {
     uint32_t n = 0;
-    int spins = 0;
     if (size == 0)
         return 0;
 
@@ -766,6 +793,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
         {
             while (1)
             {
+                uint32_t seq = sched_io_seq();
                 rflags = spinlock_acquire_irqsave(&pty->lock);
                 if (pty->m2s_ready > 0)
                 {
@@ -784,7 +812,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
                     return (int64_t)n;
                 }
                 spinlock_release_irqrestore(&pty->lock, rflags);
-                sched_backoff(&spins);
+                sched_wait_io(seq, 20);
             }
             uint8_t ch = 0;
             rflags = spinlock_acquire_irqsave(&pty->lock);
@@ -820,6 +848,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
 
     while (1)
     {
+        uint32_t seq = sched_io_seq();
         rflags = spinlock_acquire_irqsave(&pty->lock);
         if (pty->m2s_count >= vmin)
         {
@@ -835,7 +864,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
             break;
         }
         spinlock_release_irqrestore(&pty->lock, rflags);
-        sched_backoff(&spins);
+        sched_wait_io(seq, 20);
     }
 
     while (n < size)
@@ -853,7 +882,7 @@ static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
     return (int64_t)n;
 }
 
-static int64_t pty_master_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
+static int64_t pty_master_read_impl(pty_buf_t *pty, uint8_t *dst, uint32_t size)
 {
     uint32_t n = 0;
     while (n < size)
@@ -872,7 +901,7 @@ static int64_t pty_master_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
     return (int64_t)n;
 }
 
-static int64_t pty_master_write(pty_buf_t *pty, const uint8_t *src, uint32_t size)
+static int64_t pty_master_write_impl(pty_buf_t *pty, const uint8_t *src, uint32_t size)
 {
     uint32_t written = 0;
 
@@ -990,8 +1019,9 @@ static int64_t pty_master_write(pty_buf_t *pty, const uint8_t *src, uint32_t siz
                 spinlock_release_irqrestore(&pty->lock, rflags);
                 return written ? (int64_t)written : -1;
             }
+            uint32_t seq = sched_io_seq();
             spinlock_release_irqrestore(&pty->lock, rflags);
-            sched_yield();
+            sched_wait_io(seq, 20);
             rflags = spinlock_acquire_irqsave(&pty->lock);
         }
 
@@ -1024,7 +1054,7 @@ static int64_t pty_master_write(pty_buf_t *pty, const uint8_t *src, uint32_t siz
     return (int64_t)written;
 }
 
-static int64_t pty_slave_write(pty_buf_t *pty, const uint8_t *src, uint32_t size)
+static int64_t pty_slave_write_impl(pty_buf_t *pty, const uint8_t *src, uint32_t size)
 {
     uint32_t written = 0;
 
@@ -1049,21 +1079,50 @@ static int64_t pty_slave_write(pty_buf_t *pty, const uint8_t *src, uint32_t size
     return (int64_t)written;
 }
 
-static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5);
 
-uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5)
+static int64_t pty_slave_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
 {
-    uint64_t ret = syscall_dispatch(num, arg1, arg2, arg3, arg4, arg5);
-    if (num != SYSCALL_SIGRETURN && arg5)
+    int64_t r = pty_slave_read_impl(pty, dst, size);
+    sched_wake_io();
+    return r;
+}
+
+static int64_t pty_master_read(pty_buf_t *pty, uint8_t *dst, uint32_t size)
+{
+    int64_t r = pty_master_read_impl(pty, dst, size);
+    sched_wake_io();
+    return r;
+}
+
+static int64_t pty_master_write(pty_buf_t *pty, const uint8_t *src, uint32_t size)
+{
+    int64_t r = pty_master_write_impl(pty, src, size);
+    sched_wake_io();
+    return r;
+}
+
+static int64_t pty_slave_write(pty_buf_t *pty, const uint8_t *src, uint32_t size)
+{
+    int64_t r = pty_slave_write_impl(pty, src, size);
+    sched_wake_io();
+    return r;
+}
+
+static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr);
+
+uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
+{
+    uint64_t ret = syscall_dispatch(num, arg1, arg2, arg3, arg4, arg5, frame_ptr);
+    if (num != SYSCALL_SIGRETURN && frame_ptr)
     {
         task_t *cur = sched_current_task();
         if (cur && cur->sig_pending)
-            signal_deliver_on_return(cur, (uint64_t *)arg5, &ret);
+            signal_deliver_on_return(cur, (uint64_t *)frame_ptr, &ret);
     }
     return ret;
 }
 
-static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5)
+static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
 {
     switch (num)
     {
@@ -1269,9 +1328,9 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         {
             uint8_t *cbuf = (uint8_t *)buffer;
             uint32_t n = 0;
-            int spins = 0;
             while (n < size)
             {
+                uint32_t seq = sched_io_seq();
                 uint64_t rflags = spinlock_acquire_irqsave(&e->pipe->lock);
                 if (e->pipe->count == 0)
                 {
@@ -1279,16 +1338,16 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     spinlock_release_irqrestore(&e->pipe->lock, rflags);
                     if (write_closed || n > 0)
                         break;
-                    sched_backoff(&spins);
+                    sched_wait_io(seq, 20);
                     continue;
                 }
-                spins = 0;
                 uint32_t chunk = size - n;
                 if (chunk > e->pipe->count)
                     chunk = e->pipe->count;
                 n += pipe_read_locked(e->pipe, cbuf + n, chunk);
                 e->pipe->count -= chunk;
                 spinlock_release_irqrestore(&e->pipe->lock, rflags);
+                sched_wake_io();
             }
             return (int64_t)n;
         }
@@ -1412,11 +1471,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         {
             const uint8_t *cbuf = (const uint8_t *)buffer;
             uint32_t total = 0;
-            int spins = 0;
             while (total < size)
             {
                 while (1)
                 {
+                    uint32_t seq = sched_io_seq();
                     uint64_t rflags = spinlock_acquire_irqsave(&e->pipe->lock);
                     if (e->pipe->read_closed)
                     {
@@ -1432,11 +1491,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                         total += pipe_write_locked(e->pipe, cbuf + total, chunk);
                         e->pipe->count += chunk;
                         spinlock_release_irqrestore(&e->pipe->lock, rflags);
-                        spins = 0;
+                        sched_wake_io();
                         break;
                     }
                     spinlock_release_irqrestore(&e->pipe->lock, rflags);
-                    sched_backoff(&spins);
+                    sched_wait_io(seq, 20);
                 }
             }
             return (int64_t)total;
@@ -2405,7 +2464,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     case SYSCALL_FORK:
     {
-        return (uint64_t)sched_fork(arg5);
+        return (uint64_t)sched_fork(frame_ptr);
     }
 
     case SYSCALL_PIPE:
@@ -2589,20 +2648,32 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (!cur)
             return -1;
         if (oldact)
+        {
+            if (!user_range_mapped(cur, (uint64_t)oldact, sizeof(*oldact)))
+                return -14;
             *oldact = cur->sighandlers[sig];
+        }
         if (act)
-            cur->sighandlers[sig] = *act;
+        {
+            if (!user_range_mapped(cur, (uint64_t)act, sizeof(*act)))
+                return -14;
+            zen_sigaction_t na = *act;
+            na.mask &= ~((1ull << SIGKILL) | (1ull << SIGSTOP));
+            cur->sighandlers[sig] = na;
+            if (na.handler == SIG_IGN)
+                cur->sig_pending &= ~(1ull << sig);
+        }
         return 0;
     }
 
     case SYSCALL_SIGRETURN:
     {
         task_t *cur = sched_current_task();
-        uint64_t *frame = (uint64_t *)arg5;
+        uint64_t *frame = (uint64_t *)frame_ptr;
         if (!cur || !frame)
             return 0;
         uint64_t S = frame[8] - 8;
-        if (S < USER_SPACE_START || S + SIGFRAME_SIZE >= USER_SPACE_END)
+        if (!user_range_mapped(cur, S, SIGFRAME_SIZE))
         {
             cur->exit_code = SIGSEGV;
             cur->state = TASK_DEAD;
@@ -2611,9 +2682,17 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         }
         uint64_t *sf = (uint64_t *)S;
         uint64_t saved_rax = sf[1];
+        if (sf[2] < USER_SPACE_START || sf[2] >= USER_SPACE_END ||
+            sf[5] < USER_SPACE_START || sf[5] >= USER_SPACE_END)
+        {
+            cur->exit_code = SIGSEGV;
+            cur->state = TASK_DEAD;
+            sched_yield();
+            return 0;
+        }
         frame[7] = sf[2];
         frame[6] = (sf[3] & 0xCD5ULL) | 0x202ULL;
-        cur->sig_mask = sf[4];
+        cur->sig_mask = sf[4] & ~((1ull << SIGKILL) | (1ull << SIGSTOP));
         frame[8] = sf[5];
         return saved_rax;
     }
@@ -2626,17 +2705,26 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         task_t *cur = sched_current_task();
         if (!cur)
             return -1;
-        if (oldset)
-            *oldset = cur->sig_mask;
+        if (oldset && !user_range_mapped(cur, (uint64_t)oldset, sizeof(*oldset)))
+            return -14;
+        if (set && !user_range_mapped(cur, (uint64_t)set, sizeof(*set)))
+            return -14;
+        uint64_t prev = cur->sig_mask;
         if (set)
         {
+            uint64_t v = *set;
             if (how == 0)
-                cur->sig_mask |= *set;
+                cur->sig_mask |= v;
             else if (how == 1)
-                cur->sig_mask &= ~(*set);
+                cur->sig_mask &= ~v;
             else if (how == 2)
-                cur->sig_mask = *set;
+                cur->sig_mask = v;
+            else
+                return -22;
+            cur->sig_mask &= ~((1ull << SIGKILL) | (1ull << SIGSTOP));
         }
+        if (oldset)
+            *oldset = prev;
         return 0;
     }
 
@@ -2716,12 +2804,13 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             deadline = sched_now_ticks() + ((uint64_t)timeout * SCHED_HZ + 999) / 1000;
         for (;;)
         {
-            sched_sleep_ms(1);
+            uint32_t seq = sched_io_seq();
             ready = poll_fds_once(fds, count);
             if (ready)
                 return ready;
             if (timeout > 0 && sched_now_ticks() >= deadline)
                 return 0;
+            sched_wait_io(seq, 10);
         }
     }
 

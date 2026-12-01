@@ -915,10 +915,10 @@ int main(void)
 
         nk_harp_render(nh);
 
-        if (page == PAGE_WALLPAPER && g_preview_show && thumb_valid)
+        if (nh->need_flush && page == PAGE_WALLPAPER && g_preview_show && thumb_valid)
             blit_thumbnail(nh, g_preview_rect);
 
-        harp_flush(nh->win);
+        nk_harp_flush(nh);
         zen_sleep_ms(10);
     }
 

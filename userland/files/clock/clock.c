@@ -52,6 +52,7 @@ int main(int argc, char *argv[]) {
 
         char k = 0;
         if (read(STDIN_FILENO, &k, 1) > 0) break;
+        zen_sleep_ms(50);
     }
 
     if (have_termios)

@@ -33,6 +33,17 @@ static spinlock_t process_lock = {0};
 static volatile int scheduler_enabled = 0;
 static uint32_t next_user_cpu = 0;
 static volatile uint64_t sched_ticks = 0;
+static volatile uint32_t io_seq = 0;
+static volatile uint32_t io_waiters = 0;
+#define IO_CHAN ((const void *)&io_waiters)
+
+static inline void task_make_ready_locked(task_t *t)
+{
+    t->sleeping = 0;
+    t->wait_chan = NULL;
+    if (!t->stopped)
+        t->state = TASK_READY;
+}
 
 uint64_t sched_now_ticks(void)
 {
@@ -661,7 +672,7 @@ static void reap_dead_tasks(void)
                         parent->wait_pid_target = -1;
                         parent->waiting_on_pid = 0;
                         if (parent->state == TASK_BLOCKED)
-                            parent->state = TASK_READY;
+                            task_make_ready_locked(parent);
                         iter->wait_collected = 1;
                     }
                 }
@@ -755,10 +766,7 @@ static void wake_sleepers_locked(void)
     {
         if (iter->state == TASK_BLOCKED && iter->sleeping &&
             (int64_t)(now - iter->wake_tick) >= 0)
-        {
-            iter->sleeping = 0;
-            iter->state = TASK_READY;
-        }
+            task_make_ready_locked(iter);
         iter = iter->next;
     } while (iter != task_list_head);
 }
@@ -892,6 +900,7 @@ void sched_sleep_ms(uint32_t ms)
     uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
     cur->wake_tick = sched_now_ticks() + ticks;
     cur->sleeping = 1;
+    cur->wait_chan = NULL;
     cur->state = TASK_BLOCKED;
     spinlock_release_irqrestore(&sched_lock, rflags);
 
@@ -899,14 +908,90 @@ void sched_sleep_ms(uint32_t ms)
     cur->sleeping = 0;
 }
 
+uint32_t sched_io_seq(void)
+{
+    return __atomic_load_n(&io_seq, __ATOMIC_SEQ_CST);
+}
+
+void sched_wait_io(uint32_t seq, uint32_t timeout_ms)
+{
+    task_t *cur = sched_current_task();
+    if (!cur || !scheduler_enabled)
+    {
+        sleep_ms(timeout_ms ? 1 : 0);
+        return;
+    }
+    sched_reap_drain();
+
+    uint64_t ticks = ((uint64_t)timeout_ms * SCHED_HZ + 999) / 1000;
+    if (ticks == 0)
+        ticks = 1;
+
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    __atomic_add_fetch(&io_waiters, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&io_seq, __ATOMIC_SEQ_CST) != seq)
+    {
+        __atomic_sub_fetch(&io_waiters, 1, __ATOMIC_SEQ_CST);
+        spinlock_release_irqrestore(&sched_lock, rflags);
+        return;
+    }
+    cur->wake_tick = sched_now_ticks() + ticks;
+    cur->sleeping = 1;
+    cur->wait_chan = IO_CHAN;
+    cur->state = TASK_BLOCKED;
+    spinlock_release_irqrestore(&sched_lock, rflags);
+
+    sched_yield();
+
+    rflags = spinlock_acquire_irqsave(&sched_lock);
+    cur->sleeping = 0;
+    cur->wait_chan = NULL;
+    spinlock_release_irqrestore(&sched_lock, rflags);
+    __atomic_sub_fetch(&io_waiters, 1, __ATOMIC_SEQ_CST);
+}
+
+void sched_wake_io(void)
+{
+    __atomic_add_fetch(&io_seq, 1, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&io_waiters, __ATOMIC_SEQ_CST) == 0)
+        return;
+
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    if (task_list_head)
+    {
+        task_t *iter = task_list_head;
+        do
+        {
+            if (iter->state == TASK_BLOCKED && iter->wait_chan == IO_CHAN)
+                task_make_ready_locked(iter);
+            iter = iter->next;
+        } while (iter != task_list_head);
+    }
+    spinlock_release_irqrestore(&sched_lock, rflags);
+}
+
 void sched_backoff(int *spins)
 {
-    if (!spins || (*spins)++ < 16)
+    if (!spins || (*spins)++ < 2)
     {
         sched_yield();
         return;
     }
-    sched_sleep_ms(1);
+    sched_sleep_ms(5);
+}
+
+void sched_stop_current(void)
+{
+    task_t *cur = sched_current_task();
+    if (!cur)
+        return;
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    cur->stopped = 1;
+    cur->sleeping = 0;
+    cur->wait_chan = NULL;
+    cur->state = TASK_BLOCKED;
+    spinlock_release_irqrestore(&sched_lock, rflags);
+    sched_yield();
 }
 
 void sched_abort_current(int exit_code)
@@ -1136,7 +1221,7 @@ uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count)
         {
             iter->futex_woken = 1;
             iter->futex_wait_addr = 0;
-            iter->state = TASK_READY;
+            task_make_ready_locked(iter);
             woken++;
             if (woken >= count)
                 break;
@@ -1474,6 +1559,16 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     return child_pid;
 }
 
+static int sig_default_ignored(int sig)
+{
+    return sig == SIGCHLD || sig == SIGCONT || sig == SIGURG || sig == SIGWINCH;
+}
+
+static int sig_default_stops(int sig)
+{
+    return sig == SIGSTOP || sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU;
+}
+
 int sched_signal(uint64_t pid, int sig)
 {
     if (sig <= 0 || sig >= NSIG)
@@ -1488,47 +1583,78 @@ int sched_signal(uint64_t pid, int sig)
     {
         if (t->pid == pid)
         {
-            if (t->state == TASK_DEAD)
+            if (t->state == TASK_DEAD || t->is_kernel_task || t->is_idle_task)
             {
                 spinlock_release(&sched_lock);
                 return -1;
             }
 
+            int is_self = (t == sched_current_task());
+            zen_sigaction_t *sa = &t->sighandlers[sig];
+            int unmasked = !(t->sig_mask & (1ull << sig));
+
             if (sig == SIGKILL)
             {
+                t->exit_code = SIGKILL;
+                t->stopped = 0;
                 t->state = TASK_DEAD;
-                int is_self = (t == sched_current_task());
                 spinlock_release(&sched_lock);
                 if (is_self)
                     sched_yield();
                 return 0;
             }
 
-            if (sig == SIGSTOP)
-            {
-                t->state = TASK_BLOCKED;
-                spinlock_release(&sched_lock);
-                return 0;
-            }
-
             if (sig == SIGCONT)
             {
-                if (t->state == TASK_BLOCKED)
+                t->sig_pending &= ~((1ull << SIGSTOP) | (1ull << SIGTSTP) | (1ull << SIGTTIN) | (1ull << SIGTTOU));
+                int was_stopped = t->stopped;
+                t->stopped = 0;
+                if (was_stopped && t->state == TASK_BLOCKED && !t->sleeping &&
+                    !t->futex_wait_addr && !t->waiting_on_pid)
                     t->state = TASK_READY;
+                if (sa->handler != SIG_DFL && sa->handler != SIG_IGN && sa->handler != 0)
+                {
+                    t->sig_pending |= (1ull << sig);
+                    if (t->state == TASK_BLOCKED && !t->stopped)
+                        task_make_ready_locked(t);
+                }
                 spinlock_release(&sched_lock);
                 return 0;
             }
 
-            zen_sigaction_t *sa = &t->sighandlers[sig];
-            if (sa->handler == SIG_IGN)
+            int dfl = (sa->handler == SIG_DFL || sa->handler == 0);
+
+            if (sig == SIGSTOP || (dfl && sig_default_stops(sig) && unmasked))
+            {
+                t->stopped = 1;
+                if (t->state != TASK_BLOCKED)
+                    t->state = TASK_BLOCKED;
+                spinlock_release(&sched_lock);
+                if (is_self)
+                    sched_yield();
+                return 0;
+            }
+
+            if (sa->handler == SIG_IGN || (dfl && sig_default_ignored(sig)))
             {
                 spinlock_release(&sched_lock);
+                return 0;
+            }
+
+            if (dfl && unmasked && !t->is_kernel_task)
+            {
+                t->exit_code = sig;
+                t->stopped = 0;
+                t->state = TASK_DEAD;
+                spinlock_release(&sched_lock);
+                if (is_self)
+                    sched_yield();
                 return 0;
             }
 
             t->sig_pending |= (1ull << sig);
-            if (t->state == TASK_BLOCKED)
-                t->state = TASK_READY;
+            if (unmasked && t->state == TASK_BLOCKED && !t->stopped)
+                task_make_ready_locked(t);
             spinlock_release(&sched_lock);
             return 0;
         }

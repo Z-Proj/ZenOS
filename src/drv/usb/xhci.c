@@ -798,8 +798,9 @@ static void enumerate_ports(xhci_controller_t *hc)
 static void xhci_task(void)
 {
     while (1) {
+        uint32_t seq = sched_io_seq();
         xhci_poll();
-        sched_yield();
+        sched_wait_io(seq, 5);
     }
 }
 

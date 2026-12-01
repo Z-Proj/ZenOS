@@ -60,7 +60,7 @@ int main(void)
         nk_end(&nh->ctx);
 
         nk_harp_render(nh);
-        harp_flush(nh->win);
+        nk_harp_flush(nh);
         zen_sleep_ms(20);
     }
     nk_harp_free(nh);

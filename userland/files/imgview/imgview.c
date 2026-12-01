@@ -5,6 +5,7 @@
 #include <limits.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <time.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
@@ -558,7 +559,11 @@ static int run_viewer(const char *requested)
         handle_viewer_events(&v);
         if (v.dirty)
             render_viewer(&v);
-        sched_yield();
+        else
+        {
+            struct timespec idle_ts = {0, 10000000};
+            nanosleep(&idle_ts, NULL);
+        }
     }
 
     free_viewer_image(&v);

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string.h>
+#include <time.h>
 #include <stdlib.h>
 #include <math.h>
 
@@ -29,6 +30,7 @@ typedef struct
     int first_frame;
     int force_redraw;
     int sync_countdown;
+    int need_flush;
 } nk_harp_t;
 
 static nk_harp_t *g_nh = NULL;
@@ -275,6 +277,7 @@ static inline uint32_t nk_color_to_u32(struct nk_color c)
 
 static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
 {
+    nh->need_flush = 0;
     int need_raster = full_clear || nh->first_frame || nh->had_event || nh->force_redraw;
     nh->first_frame = 0;
     nh->force_redraw = 0;
@@ -399,7 +402,14 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
     {
         memcpy(nh->win->buf, nh->backbuf, (size_t)nh->win->w * nh->win->h * sizeof(uint32_t));
         nh->sync_countdown--;
+        nh->need_flush = 1;
     }
+}
+
+static inline void nk_harp_flush(nk_harp_t *nh)
+{
+    if (nh->need_flush)
+        harp_flush(nh->win);
 }
 
 static void nk_harp_render(nk_harp_t *nh)
@@ -690,6 +700,12 @@ static void nk_harp_feed_events(nk_harp_t *nh)
         }
     }
     nk_input_end(&nh->ctx);
+
+    if (!nh->had_event)
+    {
+        struct timespec idle_ts = {0, 8000000};
+        nanosleep(&idle_ts, NULL);
+    }
 }
 
 static void nk_harp_request_redraw(nk_harp_t *nh)

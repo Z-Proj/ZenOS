@@ -32,14 +32,18 @@ syscall_entry:
     push r14
     push r15
 
-    mov r9, rsp
+    mov r11, rsp
+    mov r9, r8
     mov r8, r10
     mov rcx, rdx
     mov rdx, rsi
     mov rsi, rdi
     mov rdi, rax
 
+    sub rsp, 8
+    push r11
     call syscall_handler
+    add rsp, 16
     mov rdi, qword [rsp + 72]
 
     pop r15

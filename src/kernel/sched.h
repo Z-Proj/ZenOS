@@ -84,6 +84,8 @@ typedef struct task
     int32_t last_cpu;
     uint64_t wake_tick;
     uint8_t sleeping;
+    uint8_t stopped;
+    const void *wait_chan;
     char cwd[256];
     uint8_t fpu_state[FPU_STATE_SIZE] __attribute__((aligned(FPU_STATE_ALIGN)));
     struct task *next;
@@ -98,6 +100,10 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
 void sched_yield(void);
 void sched_sleep_ms(uint32_t ms);
 void sched_backoff(int *spins);
+uint32_t sched_io_seq(void);
+void sched_wait_io(uint32_t seq, uint32_t timeout_ms);
+void sched_wake_io(void);
+void sched_stop_current(void);
 void sched_reap_drain(void);
 uint64_t sched_now_ticks(void);
 uint32_t sched_cpu_busy_pct(uint32_t cpu);

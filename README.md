@@ -66,7 +66,7 @@
 - **Process Utils** - ps, kill
 - **System Info** - uname, time, sysinfo (System About)
 - **Math** - calc, primes, fibonacci, counter
-- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), nk_widgets (Nuklear Demo), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net).
+- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), nk_widgets (Nuklear Demo), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM).
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
 - **Networking** - wget, zen package manager
@@ -104,7 +104,7 @@ All good contributions are welcome. Check [ISSUES.md](https://github.com/Z-Proj/
 
 ## Design Goals
 
-- Clean, minimal, readable codebase
+- Clean, minimal codebase
 - Solid foundation for experimenting with:
   - [x] Kernel subsystems
   - [x] Filesystems

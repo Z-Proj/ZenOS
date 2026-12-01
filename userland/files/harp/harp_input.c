@@ -37,6 +37,7 @@
 #include "harp_proto.h"
 #include <unistd.h>
 #include <linux/input.h>
+#include <poll.h>
 #include "../../userlib.h"
 
 static int      s_kbd_fd   = -1;
@@ -53,6 +54,32 @@ void input_init(int kbd_fd, int mouse_fd, uint32_t start_x, uint32_t start_y)
     s_mouse_fd = mouse_fd;
     s_ptr_x    = start_x;
     s_ptr_y    = start_y;
+}
+
+void input_wait(int timeout_ms)
+{
+    struct pollfd fds[2];
+    int n = 0;
+    if (s_kbd_fd >= 0)
+    {
+        fds[n].fd = s_kbd_fd;
+        fds[n].events = POLLIN;
+        fds[n].revents = 0;
+        n++;
+    }
+    if (s_mouse_fd >= 0)
+    {
+        fds[n].fd = s_mouse_fd;
+        fds[n].events = POLLIN;
+        fds[n].revents = 0;
+        n++;
+    }
+    if (n == 0)
+    {
+        zen_sleep_ms((uint32_t)timeout_ms);
+        return;
+    }
+    poll(fds, n, timeout_ms);
 }
 
 uint32_t input_ptr_x(void)    { return s_ptr_x; }

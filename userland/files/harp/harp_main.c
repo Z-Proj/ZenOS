@@ -1334,6 +1334,8 @@ int main(int argc, char *argv[])
             push_to_fb(fb_addr, mx, my, fb.pitch);
         }
 
+        int idle = !moved && btn == prev_btn;
+
         prev_btn = btn;
         prev_mx = (int)mx;
         prev_my = (int)my;
@@ -1343,6 +1345,9 @@ int main(int argc, char *argv[])
             reap_tick = 0;
             reap_dead_windows();
         }
+
+        if (idle)
+            input_wait(4);
     }
     return 0;
 }
