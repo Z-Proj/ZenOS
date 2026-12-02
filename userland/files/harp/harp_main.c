@@ -187,27 +187,35 @@ static int parse_launcher_color(const char *s, uint32_t *out)
 static void get_drive_root_from_cwd(void)
 {
     char cwd[256];
+
     if (!getcwd(cwd, sizeof(cwd)))
     {
         strcpy(drive_root, "");
         return;
     }
-    if (strncmp(cwd, "/mnt/drv", 8) != 0)
+
+    if (strncmp(cwd, "/mnt/drv", 8) != 0 ||
+        (cwd[8] != '/' && cwd[8] != '\0'))
     {
-        strcpy(drive_root, "");
+        strcpy(drive_root, "/");
         return;
     }
+
     char *slash = cwd + 8;
+
     while (*slash && *slash != '/')
         slash++;
+
     size_t len = (size_t)(slash - cwd);
-    if (len == 0 || len >= sizeof(drive_root))
+
+    if (len >= sizeof(drive_root))
     {
-        strcpy(drive_root, "");
+        strcpy(drive_root, "/");
         return;
     }
+
     memcpy(drive_root, cwd, len);
-    drive_root[len] = 0;
+    drive_root[len] = '\0';
 }
 
 static void ensure_launcher_cfg(void)
@@ -250,7 +258,7 @@ static void build_bg_cfg_path(void)
 
 static void load_bg_path(void)
 {
-    snprintf(bg_path, sizeof(bg_path), "%s/lib/harp/bg.png", drive_root);
+    snprintf(bg_path, sizeof(bg_path), "%s/lib/harp/bg1.jpg", drive_root);
 
     FILE *fp = fopen(bg_cfg_path, "r");
     if (!fp)

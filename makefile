@@ -41,6 +41,9 @@ SRC_DIR = src
 BUILD_DIR = build
 ISO_DIR = iso
 USER_DIR = userland
+DISK_TOOL = qemu-img
+NBD = /dev/nbd0
+SUDO = sudo
 
 LIMINE_DIR = limine
 LIMINE_BINARIES = $(LIMINE_DIR)/limine-bios.sys $(LIMINE_DIR)/limine-bios-cd.bin
@@ -120,6 +123,31 @@ fat:
 	-DFF_MAX_LFN=255 \
 	-o fat_man 2>&1
 
+disks: fat
+	@set -e; \
+	create_disk() { \
+		file="$$1"; size="$$2"; label="$$3"; \
+		if [ -f "$$file" ]; then \
+			echo "$$file already exists. Skipping."; \
+			return; \
+		fi; \
+		echo "Creating $$file ($$size)..."; \
+		tmp="$$file.tmp"; \
+		rm -f "$$tmp"; \
+		$(DISK_TOOL) create -f vpc "$$tmp" "$$size"; \
+		$(SUDO) qemu-nbd --connect=$(NBD) "$$tmp"; \
+		trap '$(SUDO) qemu-nbd --disconnect $(NBD) >/dev/null 2>&1 || true; rm -f "$$tmp"' EXIT; \
+		$(SUDO) wipefs -a $(NBD); \
+		$(SUDO) mkfs.fat -F 32 -I -n "$$label" $(NBD); \
+		$(SUDO) qemu-nbd --disconnect $(NBD); \
+		trap - EXIT; \
+		mv "$$tmp" "$$file"; \
+		echo "$$file created successfully."; \
+	}; \
+	$(SUDO) modprobe nbd; \
+	create_disk ZenOS.vhd 512M ZENOS; \
+	create_disk Storage.vhd 4G STORAGE
+
 clean:
 	rm -rf $(OBJ) $(DEPS) $(KERNEL) $(ISO_IMAGE) $(ISO_DIR) $(BUILD_DIR) src/cpu/ap.bin
 
@@ -146,6 +174,7 @@ deps:
 	check meson; \
 	check rm; \
 	check cargo; \
+	check python3; \
 	if [ $$missing -ne 0 ]; then \
 		echo ""; \
 		echo "Some dependencies are missing."; \
@@ -183,7 +212,7 @@ qemuExtended:
 	-machine pcspk-audiodev=snd0 \
 	-m 2048M \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
-	-drive file=NqModels.vhd,if=ide,index=1 \
+	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
 	-smp 4 \
 	-serial stdio \
@@ -236,7 +265,7 @@ mlibc:
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 
-.PHONY: all clean run qemu out stop gdb fat funcs mlibc
+.PHONY: all clean run qemu out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init
 
 src/libk/string.o: CFLAGS += -fno-builtin-memcpy -fno-builtin-memmove -fno-builtin-memset -fno-builtin-memcmp -fno-builtin-memchr
 

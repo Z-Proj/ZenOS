@@ -10,3 +10,4 @@ funcs.txt
 userland/sysroot/
 NqModels.vhd
 **/NqM/target/
+*.vhd
