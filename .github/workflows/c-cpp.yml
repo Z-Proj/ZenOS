@@ -14,7 +14,15 @@ jobs:
     - uses: actions/checkout@v4
 
     - name: Install dependencies for building...
-      run: sudo apt update && sudo apt install -y lld clang nasm xorriso meson ninja-build llvm llvm-dev g++-14 libstdc++-14-dev build-essential
+      run: |
+        sudo apt update
+        sudo apt install -y \
+          lld clang nasm xorriso \
+          meson ninja-build llvm llvm-dev \
+          g++-14 libstdc++-14-dev \
+          build-essential python3 python3-pip \
+          python3-venv zip \
+          qemu-system-x86 qemu-utils qemu-block-extra
 
     - name: Creating disks...
       run: make fat disks -j$(nproc) 2>&1
