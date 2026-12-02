@@ -15,6 +15,7 @@ jobs:
 
     - name: Install dependencies for building...
       run: |
+        sudo apt update
         sudo apt install -y \
           lld clang nasm xorriso \
           meson ninja-build llvm llvm-dev \
