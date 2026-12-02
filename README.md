@@ -104,12 +104,12 @@ All good contributions are welcome. Check [ISSUES.md](https://github.com/Z-Proj/
 
 <table>
   <tr>
-    <td><img alt="1" src="https://github.com/user-attachments/assets/58002186-1309-447e-8458-cca25bee3892" /></td>
-    <td><img alt="2" src="https://github.com/user-attachments/assets/859e58b7-56ec-42ae-8ed1-a48f8fbb70e9" /></td>
+    <td><img alt="1" src="https://github.com/user-attachments/assets/8ff742ab-d8a6-43c4-b624-ec73b0814778" /></td>
+    <td><img alt="2" src="https://github.com/user-attachments/assets/a336b534-e855-4e9b-9378-99277d74d493" /></td>
   </tr>
   <tr>
-    <td><img alt="3" src="https://github.com/user-attachments/assets/168cc50b-74b9-4515-8008-37ed2da0d0b9" /></td>
-    <td><img alt="4" src="https://github.com/user-attachments/assets/444320f9-3d0e-4b46-bafb-b275b6b882e0" /></td>
+    <td><img alt="3" src="https://github.com/user-attachments/assets/5b416dcd-678f-496a-9878-fdfa7b99e8e1" /></td>
+    <td><img alt="4" src="https://github.com/user-attachments/assets/f7874866-a396-4b92-8c11-b975dfae74a2" /></td>
   </tr>
 </table>
 
