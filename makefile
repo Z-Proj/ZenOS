@@ -145,6 +145,7 @@ deps:
 	check ninja; \
 	check meson; \
 	check rm; \
+	check cargo; \
 	if [ $$missing -ne 0 ]; then \
 		echo ""; \
 		echo "Some dependencies are missing."; \
@@ -160,11 +161,31 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 2048M \
+	-m 512M \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
 	-smp 2 \
+	-serial stdio \
+	-netdev user,id=net0 \
+	-display sdl \
+	-device e1000,netdev=net0 \
+	-enable-kvm \
+	-cpu host \
+	-device qemu-xhci,id=xhci \
+	-device usb-kbd,bus=xhci.0 \
+	-device usb-mouse,bus=xhci.0
+
+qemuExtended:
+	qemu-system-x86_64 \
+	-cdrom ZenOS.iso \
+	-audiodev pa,id=snd0 \
+	-machine pcspk-audiodev=snd0 \
+	-m 2048M \
+	-drive file=ZenOS.vhd,if=ide,index=0 \
+	-drive file=NqModels.vhd,if=ide,index=1 \
+	-boot d \
+	-smp 4 \
 	-serial stdio \
 	-netdev user,id=net0 \
 	-display sdl \
