@@ -15,13 +15,12 @@ jobs:
 
     - name: Install dependencies for building...
       run: |
-        sudo apt update
         sudo apt install -y \
           lld clang nasm xorriso \
           meson ninja-build llvm llvm-dev \
           g++-14 libstdc++-14-dev \
           build-essential python3 python3-pip \
-          python3-venv zip \
+          python3-venv python3-numpy zip \
           qemu-system-x86 qemu-utils qemu-block-extra
 
     - name: Creating disks...
