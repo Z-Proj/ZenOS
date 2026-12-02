@@ -1,4 +1,4 @@
-# ZenOS&nbsp;&nbsp;[![ZenOS Build Check](https://github.com/Rishies2010/ZenOS/actions/workflows/c-cpp.yml/badge.svg)](https://github.com/Rishies2010/ZenOS/actions/workflows/c-cpp.yml)
+# ZenOS&nbsp;&nbsp;[![ZenOS Build Check](https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml/badge.svg)](https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml)
 
 <img width="100%" alt="ZenOS Logo" src="https://github.com/user-attachments/assets/4a3141c6-4223-465a-9b38-9f5d851f0b83" />
 
@@ -11,56 +11,45 @@
 
 ---
 
-## Key Features
+### Cool Stuff (to grab your attention!):
 
-### Kernel
+- Fully local AI (currently Qwen2.5-1.5B, can be any), via [NqM](https://github.com/Rishies2010/NqM)!
+- **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
+- Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net))
+- Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
+- Networking, and a **package manager** (zen)
+- Custom **compositor** (not magnificent but is neat, does the job)
+- **DOOM**, **Lua**, **BusyBox**, and many more
+(Scroll down for screenshots for more attention grab!)
 
-- 64-bit x86_64 monolithic kernel
-- Symmetric Multiprocessing (SMP)
+#### Kernel
+
+- x86_64 monolithic
 - Preemptive round-robin SMP scheduler
-- ELF64 userspace execution
-- Dynamic loader
-- Unix-style process model
-- High-resolution timing via HPET
-- ACPI-based hardware discovery and power management
 
-### Syscalls
+#### Hardware & Drivers
 
-100+ POSIX-compatible / custom syscalls covering major app and C library needs.
-
-### Hardware & Drivers
-
-- Framebuffer output
-- PS/2 keyboard and mouse
-- USB HID keyboard and mouse (xHCI)
+- PS/2 / USB HID keyboard and mouse (xHCI)
 - PC speaker
-- Serial port for debugging and logging
-- Local APIC and IOAPIC interrupt handling
 - ATA disk driver (DMA/PIO, 28-bit LBA)
-- PCI bus
-- Intel e1000 Ethernet driver
-- RTC, HPET
+- PCI, Intel e1000 Ethernet driver
+- RTC / HPET, etc.
 
-### Networking
+#### Networking
 
 - TCP/IP stack
 - DNS resolution
 - **zen** - a package manager that fetches and installs packages over HTTP
 - **wget** - downloads files over HTTP/1.0
 
-### Filesystem
+#### Filesystem
 
-- VFS layer with support for multiple mountpoints
 - FAT32 via a port of [FatFs](https://elm-chan.org/fsw/ff/) by CHAN
 - Native host-side disk image tooling (`fat_man`)
 
-### Userspace & Libc
+#### Applications
 
-- [mlibc](https://github.com/managarm/mlibc) C library.
-- ELF64 userspace programs.
-- Dynamic ELF loading.
-
-### Applications
+###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
 - **Shell & Core Utils** - shell, echo, yes, sleep, cat, ls, touch, rm, stat, wc, mkdir, rmdir, pwd, mv, cp, rename, settings (Settings GUI)
 - **Process Utils** - ps, kill
@@ -76,13 +65,6 @@
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**
 A separate `Storage.vhd` is present for storage.
 
-### I/O & Display
-
-- USB HID devices like keyboard and mouse via xHCI
-- [Flanterm](https://codeberg.org/mintsuki/flanterm) for early kernel output
-- Clean font rendering via the [FreeType Engine](https://freetype.org/)
-- Structured kernel logging with log levels and serial output
-
 ---
 
 ## Building
@@ -91,65 +73,32 @@ Run `make help` first to see available build commands.
 
 - **Build everything:** `make all` from the repo root
 - Missing dependencies will be reported. Install them and continue.
+- Once `make all` succeeds, you will be ready to run it via `make qemu`, or set up VirtualBox (you need to do it on your own, tips below).
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)
 - **Note:** When using VBox, allocate max video memory, enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop` and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer.
 
+> [!NOTE]
+> ZenOS doesn't (currently) follow the usual method of using a cross-compiler.
+
 ---
 
-## Contributions
+### Contributions
 
 All good contributions are welcome. Check [ISSUES.md](https://github.com/Z-Proj/ZenOS/blob/main/docs/ISSUES.md) for open problems, or add a feature, fix a bug, or improve the codebase.
 
----
 
-## Design Goals
-
-- Clean, minimal codebase
-- Solid foundation for experimenting with:
-  - [x] Kernel subsystems
-  - [x] Filesystems
-  - [x] Scheduling and SMP
-  - [x] Userspace ABI design
-  - [x] Unix-compatible process model (fork/exec/signals/pipes/PTY)
-  - [x] Networking (TCP/IP, DNS, HTTP)
-  - [x] Native C compilation on the OS itself
-  - [ ] Lightweight everyday utilities
-  - [ ] Dual-boot support
-
-ZenOS is a learning-oriented project. Understanding the machine comes first for me.
-
----
-
-## Toolchain / Prerequisites
-
-```bash
-clang
-ld.lld
-nasm
-basename
-ninja
-meson
-xorriso
-qemu-system-x86_64
-gdb
-socat
-```
-
----
-
-## Third Party
+### Third Party
 
 - Check **[CREDITS.md](https://github.com/Z-Proj/ZenOS/blob/main/docs/CREDITS.md)** for the list of **third party apps and libraries**.
 
----
 
-## License
+### License
 
 - **ZenOS** is released under the terms of the **MIT License** : Read **[LICENSE](https://github.com/Z-Proj/ZenOS/blob/main/LICENSE)** for the full document.
 
 ---
 
-## Showcase (a bit outdated, will update)
+## Showcase
 
 <table>
   <tr>
