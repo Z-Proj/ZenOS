@@ -144,7 +144,9 @@ disks:
 		mv "$$tmp" "$$file"; \
 		echo "$$file created successfully."; \
 	}; \
-	$(SUDO) modprobe nbd; \
+	if [ ! -f ZenOS.vhd ] || [ ! -f Storage.vhd ]; then \
+		$(SUDO) modprobe nbd; \
+	fi; \
 	create_disk ZenOS.vhd 512M ZENOS; \
 	create_disk Storage.vhd 4G STORAGE
 

@@ -790,7 +790,7 @@ static void render_about(nk_harp_t *nh)
     nk_layout_row_dynamic(ctx, 6, 1);
     nk_spacing(ctx, 1);
 
-    nk_layout_row_dynamic(ctx, 300, 1);
+    nk_layout_row_dynamic(ctx, 400, 1);
     if (nk_group_begin(ctx, "about_group", NK_WINDOW_BORDER))
     {
         about_row(ctx, "System", u.sysname);
