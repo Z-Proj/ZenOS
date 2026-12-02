@@ -63,6 +63,9 @@ typedef struct task
     fd_table_t *fd_table;
     char **envp;
     uint64_t parent_pid;
+    uint64_t pgid;
+    uint64_t sid;
+    uint8_t stop_reported;
     int wait_status;
     int64_t wait_pid_target;
     pid_t wait_result_pid;
@@ -118,6 +121,11 @@ int sched_kill(uint64_t pid);
 int sched_wait_pid(int64_t pid, int *status, int options);
 pid_t sched_fork(uint64_t syscall_frame_ptr);
 int sched_signal(uint64_t pid, int sig);
+int sched_signal_pgrp(uint64_t pgid, int sig);
+int sched_signal_slave_holders(const void *pty, int sig);
+int sched_getpgid(uint64_t pid, uint64_t *pgid, uint64_t *sid);
+int sched_setpgid(uint64_t pid, uint64_t pgid);
+int64_t sched_setsid(void);
 void sched_set_active_pml4(page_table_t *pml4);
 extern void task_switch(registers_t *old_regs, registers_t *new_regs);
 

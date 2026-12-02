@@ -119,8 +119,22 @@ static key_mapping_t scancode_map[128] = {
     [0x5A] = {10,  10,  KEY_FLAG_SPECIAL},
     [0x5B] = {']', '}', 0},
     [0x5D] = {'\\','|', 0},
-    [0x66] = {8,   8,   KEY_FLAG_SPECIAL},
+    [0x66] = {127, 127, KEY_FLAG_SPECIAL},
     [0x76] = {27,  27,  KEY_FLAG_SPECIAL},
+    [0x70] = {'0', '0', 0},
+    [0x69] = {'1', '1', 0},
+    [0x72] = {'2', '2', 0},
+    [0x7A] = {'3', '3', 0},
+    [0x6B] = {'4', '4', 0},
+    [0x73] = {'5', '5', 0},
+    [0x74] = {'6', '6', 0},
+    [0x6C] = {'7', '7', 0},
+    [0x75] = {'8', '8', 0},
+    [0x7D] = {'9', '9', 0},
+    [0x71] = {'.', '.', 0},
+    [0x79] = {'+', '+', 0},
+    [0x7B] = {'-', '-', 0},
+    [0x7C] = {'*', '*', 0},
 };
 
 #define EXT_SCANCODE_UP    0x75
@@ -277,9 +291,110 @@ static char process_key(uint8_t scancode)
     else
         result = shift_active ? mapping.shifted : mapping.normal;
 
+    if (result && (modifiers.left_ctrl || modifiers.right_ctrl)) {
+        char base = mapping.normal;
+        if (base >= 'a' && base <= 'z')
+            return (char)(base - 'a' + 1);
+        switch (base) {
+        case '[':  return 27;
+        case '\\': return 28;
+        case ']':  return 29;
+        case '6':  return 30;
+        case '-':  return 31;
+        case '/':  return 31;
+        case '8':  return 127;
+        case ' ':  return 0;
+        default:   break;
+        }
+    }
+
     return result;
 }
 
+
+extern int tty_console_intercept(char c);
+
+static void kbd_emit(char c)
+{
+    if (tty_console_intercept(c))
+        return;
+    buffer_put_char(c);
+}
+
+static void kbd_emit_str(const char *s)
+{
+    while (*s)
+        buffer_put_char(*s++);
+}
+
+static int kbd_mod_param(void)
+{
+    int m = 1;
+    if (modifiers.left_shift || modifiers.right_shift) m += 1;
+    if (modifiers.left_alt || modifiers.right_alt)     m += 2;
+    if (modifiers.left_ctrl || modifiers.right_ctrl)   m += 4;
+    return m;
+}
+
+static void kbd_emit_csi(int number, char final)
+{
+    int mod = kbd_mod_param();
+    char seq[12];
+    int n = 0;
+    seq[n++] = 27;
+    seq[n++] = '[';
+    if (number) {
+        seq[n++] = (char)('0' + number);
+        if (mod > 1) {
+            seq[n++] = ';';
+            seq[n++] = (char)('0' + mod);
+        }
+    } else if (mod > 1) {
+        seq[n++] = '1';
+        seq[n++] = ';';
+        seq[n++] = (char)('0' + mod);
+    }
+    seq[n++] = final;
+    seq[n] = 0;
+    kbd_emit_str(seq);
+}
+
+static void kbd_emit_extended(uint8_t sc)
+{
+    switch (sc) {
+    case 0x75: kbd_emit_csi(0, 'A'); break;
+    case 0x72: kbd_emit_csi(0, 'B'); break;
+    case 0x74: kbd_emit_csi(0, 'C'); break;
+    case 0x6B: kbd_emit_csi(0, 'D'); break;
+    case 0x6C: kbd_emit_csi(0, 'H'); break;
+    case 0x69: kbd_emit_csi(0, 'F'); break;
+    case 0x70: kbd_emit_csi(2, '~'); break;
+    case 0x71: kbd_emit_csi(3, '~'); break;
+    case 0x7D: kbd_emit_csi(5, '~'); break;
+    case 0x7A: kbd_emit_csi(6, '~'); break;
+    case 0x5A: kbd_emit('\n'); break;
+    case 0x4A: kbd_emit('/'); break;
+    default:   break;
+    }
+}
+
+static const char *kbd_function_sequence(uint8_t sc)
+{
+    switch (sc) {
+    case 0x05: return "\x1bOP";
+    case 0x04: return "\x1bOR";
+    case 0x0C: return "\x1bOS";
+    case 0x03: return "\x1b[15~";
+    case 0x0B: return "\x1b[17~";
+    case 0x83: return "\x1b[18~";
+    case 0x0A: return "\x1b[19~";
+    case 0x01: return "\x1b[20~";
+    case 0x09: return "\x1b[21~";
+    case 0x78: return "\x1b[23~";
+    case 0x07: return "\x1b[24~";
+    default:   return 0;
+    }
+}
 
 int font_id = 3;
 
@@ -311,10 +426,7 @@ static void kbd_handle_scancode(uint8_t scancode)
     if (extended) {
         update_modifier_state(scancode, true, true);
         input_enqueue_key(input_keycode_from_scancode(scancode, 1), 1);
-        if (scancode == EXT_SCANCODE_UP)    buffer_put_char(KEY_ARROW_UP);
-        if (scancode == EXT_SCANCODE_DOWN)  buffer_put_char(KEY_ARROW_DOWN);
-        if (scancode == EXT_SCANCODE_LEFT)  buffer_put_char(KEY_ARROW_LEFT);
-        if (scancode == EXT_SCANCODE_RIGHT) buffer_put_char(KEY_ARROW_RIGHT);
+        kbd_emit_extended(scancode);
         return;
     }
 
@@ -333,9 +445,23 @@ static void kbd_handle_scancode(uint8_t scancode)
         }
 
 
+        const char *fseq = kbd_function_sequence(scancode);
+        if (fseq) {
+            kbd_emit_str(fseq);
+            return;
+        }
+
+        if (scancode == SCANCODE_TAB && (modifiers.left_shift || modifiers.right_shift)) {
+            kbd_emit_str("\x1b[Z");
+            return;
+        }
+
         char c = process_key(scancode);
-        if (c != 0)
-            buffer_put_char(c);
+        if (c != 0) {
+            if (modifiers.left_alt || modifiers.right_alt)
+                buffer_put_char(27);
+            kbd_emit(c);
+        }
     }
 }
 
@@ -382,7 +508,13 @@ void init_keyboard(void)
 void keyboard_enqueue_char(char c)
 {
     if (c)
-        buffer_put_char(c);
+        kbd_emit(c);
+}
+
+void keyboard_enqueue_str(const char *s)
+{
+    if (s)
+        kbd_emit_str(s);
 }
 
 char get_key(void)

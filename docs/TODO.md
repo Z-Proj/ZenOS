@@ -2,8 +2,6 @@
 
 > Update the zen pkgmgr website files
 
-> Signaling for programs, timed and keyboardinterrupt
-
 > Upgrade mlibc to latest (7.0.0 as of now)
 
 > Finish pthread working

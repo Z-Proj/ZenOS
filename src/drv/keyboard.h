@@ -45,6 +45,7 @@
 
 void init_keyboard(void);
 void keyboard_enqueue_char(char c);
+void keyboard_enqueue_str(const char *s);
 
 char get_key(void);
 char wait_for_key(void);

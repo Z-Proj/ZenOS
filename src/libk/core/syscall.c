@@ -559,36 +559,105 @@ static int64_t console_read_fallback(void *buffer, uint32_t size)
     return (int64_t)total;
 }
 
-static int64_t console_ioctl_fallback(unsigned long req, void *argp)
+static zen_termios_t console_tio;
+static int console_tio_ready;
+static int32_t console_pgrp;
+static int32_t console_sid;
+static volatile uint32_t console_sig_pending;
+
+static void console_tio_init(void)
 {
-    if (req == ZEN_TCGETS)
-    {
-        if (!argp)
-            return -1;
-        zen_termios_t *tio = (zen_termios_t *)argp;
-        memset(tio, 0, sizeof(*tio));
-        tio->c_iflag = ZEN_ICRNL | ZEN_IXON;
-        tio->c_oflag = ZEN_OPOST | ZEN_ONLCR;
-        tio->c_cflag = ZEN_CS8 | ZEN_CREAD;
-        tio->c_lflag = ZEN_ISIG | ZEN_ICANON | ZEN_ECHO | ZEN_ECHOE | ZEN_ECHOK | ZEN_IEXTEN;
-        tio->c_cc[ZEN_VINTR] = 3;
-        tio->c_cc[ZEN_VQUIT] = 28;
-        tio->c_cc[ZEN_VERASE] = 127;
-        tio->c_cc[ZEN_VKILL] = 21;
-        tio->c_cc[ZEN_VEOF] = 4;
-        tio->c_cc[ZEN_VTIME] = 0;
-        tio->c_cc[ZEN_VMIN] = 1;
-        tio->c_cc[ZEN_VSTART] = 17;
-        tio->c_cc[ZEN_VSTOP] = 19;
-        tio->c_cc[ZEN_VSUSP] = 26;
+    if (console_tio_ready)
+        return;
+    memset(&console_tio, 0, sizeof(console_tio));
+    console_tio.c_iflag = ZEN_ICRNL | ZEN_IXON;
+    console_tio.c_oflag = ZEN_OPOST | ZEN_ONLCR;
+    console_tio.c_cflag = ZEN_CS8 | ZEN_CREAD;
+    console_tio.c_lflag = ZEN_ISIG | ZEN_ICANON | ZEN_ECHO | ZEN_ECHOE | ZEN_ECHOK | ZEN_IEXTEN;
+    console_tio.c_cc[ZEN_VINTR] = 3;
+    console_tio.c_cc[ZEN_VQUIT] = 28;
+    console_tio.c_cc[ZEN_VERASE] = 127;
+    console_tio.c_cc[ZEN_VKILL] = 21;
+    console_tio.c_cc[ZEN_VEOF] = 4;
+    console_tio.c_cc[ZEN_VTIME] = 0;
+    console_tio.c_cc[ZEN_VMIN] = 1;
+    console_tio.c_cc[ZEN_VSTART] = 17;
+    console_tio.c_cc[ZEN_VSTOP] = 19;
+    console_tio.c_cc[ZEN_VSUSP] = 26;
+    console_tio_ready = 1;
+}
+
+int tty_console_intercept(char c)
+{
+    console_tio_init();
+    if (console_pgrp <= 0 || !(console_tio.c_lflag & ZEN_ISIG))
         return 0;
+    uint8_t uc = (uint8_t)c;
+    int sig = 0;
+    if (console_tio.c_cc[ZEN_VINTR] && uc == console_tio.c_cc[ZEN_VINTR])
+        sig = SIGINT;
+    else if (console_tio.c_cc[ZEN_VQUIT] && uc == console_tio.c_cc[ZEN_VQUIT])
+        sig = SIGQUIT;
+    else if (console_tio.c_cc[ZEN_VSUSP] && uc == console_tio.c_cc[ZEN_VSUSP])
+        sig = SIGTSTP;
+    if (!sig)
+        return 0;
+    __atomic_or_fetch(&console_sig_pending, 1u << sig, __ATOMIC_SEQ_CST);
+    sched_wake_io();
+    return 1;
+}
+
+void tty_daemon(void)
+{
+    for (;;)
+    {
+        uint32_t seq = sched_io_seq();
+        uint32_t pend = __atomic_exchange_n(&console_sig_pending, 0, __ATOMIC_SEQ_CST);
+        if (pend && console_pgrp > 0)
+        {
+            for (int sig = 1; sig < 32; sig++)
+                if (pend & (1u << sig))
+                    sched_signal_pgrp((uint64_t)console_pgrp, sig);
+        }
+        sched_wait_io(seq, 50);
     }
-    if (req == ZEN_TCSETS || req == ZEN_TCSETSW || req == ZEN_TCSETSF)
+}
+
+static void pty_signal_foreground(pty_buf_t *pty, int32_t pg, int sig)
+{
+    if (pg > 0 && sched_signal_pgrp((uint64_t)pg, sig) > 0)
+        return;
+    sched_signal_slave_holders(pty, sig);
+}
+
+int tty_console_ioctl(unsigned long req, void *argp)
+{
+    console_tio_init();
+    task_t *c = sched_current_task();
+    int32_t cpg = c ? (int32_t)c->pgid : 0;
+    int32_t csid = c ? (int32_t)c->sid : 0;
+
+    switch (req)
+    {
+    case ZEN_TCGETS:
+        if (!argp)
+            return -14;
+        memcpy(argp, &console_tio, sizeof(console_tio));
         return 0;
-    if (req == ZEN_TIOCGWINSZ)
+    case ZEN_TCSETS:
+    case ZEN_TCSETSW:
+    case ZEN_TCSETSF:
+        if (!argp)
+            return -14;
+        memcpy(&console_tio, argp, sizeof(console_tio));
+        if (req == ZEN_TCSETSF)
+            while (get_key())
+                ;
+        return 0;
+    case ZEN_TIOCGWINSZ:
     {
         if (!argp)
-            return -1;
+            return -14;
         zen_winsize_t *ws = (zen_winsize_t *)argp;
         ws->ws_col = framebuffer_width ? (uint16_t)(framebuffer_width / 8) : 80;
         ws->ws_row = framebuffer_height ? (uint16_t)(framebuffer_height / 16) : 25;
@@ -596,14 +665,62 @@ static int64_t console_ioctl_fallback(unsigned long req, void *argp)
         ws->ws_ypixel = (uint16_t)framebuffer_height;
         return 0;
     }
-    if (req == ZEN_FIONREAD)
-    {
+    case ZEN_FIONREAD:
         if (!argp)
-            return -1;
+            return -14;
         *(int *)argp = (int)kbd_pending_chars();
         return 0;
+    case ZEN_TIOCGPGRP:
+        if (!argp)
+            return -14;
+        *(int *)argp = console_pgrp > 0 ? console_pgrp : cpg;
+        return 0;
+    case ZEN_TIOCSPGRP:
+        if (!argp)
+            return -14;
+        if (*(int *)argp <= 0)
+            return -22;
+        console_pgrp = *(int *)argp;
+        return 0;
+    case ZEN_TIOCSCTTY:
+        console_sid = csid;
+        if (console_pgrp <= 0)
+            console_pgrp = cpg;
+        return 0;
+    case ZEN_TIOCGSID:
+        if (!argp)
+            return -14;
+        *(int *)argp = console_sid ? console_sid : csid;
+        return 0;
+    case ZEN_TCFLSH:
+    {
+        int q = (int)(uintptr_t)argp;
+        if (q == 0 || q == 2)
+            while (get_key())
+                ;
+        return 0;
     }
-    return -1;
+    case ZEN_TIOCOUTQ:
+    case ZEN_TIOCGETD:
+        if (argp)
+            *(int *)argp = 0;
+        return 0;
+    case ZEN_TIOCSWINSZ:
+    case ZEN_TCSBRK:
+    case ZEN_TCXONC:
+    case ZEN_TIOCEXCL:
+    case ZEN_TIOCNXCL:
+    case ZEN_TIOCNOTTY:
+    case ZEN_FIONBIO:
+        return 0;
+    default:
+        return -25;
+    }
+}
+
+static int64_t console_ioctl_fallback(unsigned long req, void *argp)
+{
+    return tty_console_ioctl(req, argp);
 }
 
 static int pty_push_m2s(pty_buf_t *pty, uint8_t ch)
@@ -932,6 +1049,41 @@ static int64_t pty_master_write_impl(pty_buf_t *pty, const uint8_t *src, uint32_
         else if ((pty->iflag & ZEN_INLCR) && ch == '\n')
         {
             ch = '\r';
+        }
+
+        if (pty->lflag & ZEN_ISIG)
+        {
+            int sig = 0;
+            if (pty->cc[ZEN_VINTR] && ch == pty->cc[ZEN_VINTR])
+                sig = SIGINT;
+            else if (pty->cc[ZEN_VQUIT] && ch == pty->cc[ZEN_VQUIT])
+                sig = SIGQUIT;
+            else if (pty->cc[ZEN_VSUSP] && ch == pty->cc[ZEN_VSUSP])
+                sig = SIGTSTP;
+            if (sig)
+            {
+                if (!(pty->lflag & ZEN_NOFLSH))
+                {
+                    pty->m2s_read = 0;
+                    pty->m2s_write = 0;
+                    pty->m2s_count = 0;
+                    pty->m2s_ready = 0;
+                    pty->eof_pending = 0;
+                    pty->esc_state = 0;
+                }
+                if (pty->lflag & ZEN_ECHO)
+                {
+                    pty_write_echo(pty, '^');
+                    pty_write_echo(pty, (uint8_t)(ch + 64));
+                    pty_write_echo(pty, '\r');
+                    pty_write_echo(pty, '\n');
+                }
+                int32_t pg = pty->pgrp;
+                spinlock_release_irqrestore(&pty->lock, rflags);
+                pty_signal_foreground(pty, pg, sig);
+                written++;
+                continue;
+            }
         }
 
         if (pty->lflag & ZEN_ICANON)
@@ -2509,12 +2661,47 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     case SYSCALL_KILL:
     {
-        uint64_t pid = arg1;
+        int64_t spid = (int64_t)arg1;
         int sig = (int)arg2;
+        if (sig < 0 || sig >= NSIG)
+            return (uint64_t)(int64_t)-22;
+        task_t *kc = sched_current_task();
+        if (spid > 0)
+        {
+            if (sig == 0)
+            {
+                uint64_t kpg, ksid;
+                return sched_getpgid((uint64_t)spid, &kpg, &ksid) == 0 ? 0 : (uint64_t)(int64_t)-3;
+            }
+            return sched_signal((uint64_t)spid, sig) == 0 ? 0 : (uint64_t)(int64_t)-3;
+        }
+        if (spid == -1)
+            return (uint64_t)(int64_t)-1;
+        uint64_t kpgrp = spid == 0 ? (kc ? kc->pgid : 0) : (uint64_t)(-spid);
         if (sig == 0)
             return 0;
-        return sched_signal(pid, sig);
+        return sched_signal_pgrp(kpgrp, sig) > 0 ? 0 : (uint64_t)(int64_t)-3;
     }
+
+    case SYSCALL_SETPGID:
+        return (uint64_t)(int64_t)sched_setpgid(arg1, arg2);
+
+    case SYSCALL_GETPGID:
+    {
+        uint64_t gpg = 0, gsid = 0;
+        int gr = sched_getpgid(arg1, &gpg, &gsid);
+        return gr == 0 ? gpg : (uint64_t)(int64_t)gr;
+    }
+
+    case SYSCALL_GETSID:
+    {
+        uint64_t gpg = 0, gsid = 0;
+        int gr = sched_getpgid(arg1, &gpg, &gsid);
+        return gr == 0 ? gsid : (uint64_t)(int64_t)gr;
+    }
+
+    case SYSCALL_SETSID:
+        return (uint64_t)sched_setsid();
 
     case SYSCALL_WAIT_PID:
     {
@@ -2982,6 +3169,9 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return (uint64_t)(int64_t)-1;
         }
 
+        if (e->type == FD_STDIO)
+            return (uint64_t)(int64_t)tty_console_ioctl(req, argp);
+
         if (e->type == FD_PTY_MASTER || e->type == FD_PTY_SLAVE)
         {
             pty_buf_t *pty = e->pty;
@@ -3031,8 +3221,59 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     *out = (int)pty->m2s_count;
                 return 0;
             }
-            if (req == ZEN_TIOCSPTYGID)
+            if (req == ZEN_TIOCGPGRP)
+            {
+                if (!argp)
+                    return (uint64_t)(int64_t)-14;
+                task_t *pc = sched_current_task();
+                *(int *)argp = pty->pgrp > 0 ? (int)pty->pgrp : (pc ? (int)pc->pgid : 0);
                 return 0;
+            }
+            if (req == ZEN_TIOCSPGRP)
+            {
+                if (!argp)
+                    return (uint64_t)(int64_t)-14;
+                if (*(int *)argp <= 0)
+                    return (uint64_t)(int64_t)-22;
+                pty->pgrp = *(int *)argp;
+                return 0;
+            }
+            if (req == ZEN_TIOCSCTTY)
+            {
+                task_t *pc = sched_current_task();
+                if (pty->pgrp <= 0 && pc)
+                    pty->pgrp = (int32_t)pc->pgid;
+                return 0;
+            }
+            if (req == ZEN_TIOCGSID)
+            {
+                if (!argp)
+                    return (uint64_t)(int64_t)-14;
+                task_t *pc = sched_current_task();
+                *(int *)argp = pc ? (int)pc->sid : 0;
+                return 0;
+            }
+            if (req == ZEN_TCFLSH)
+            {
+                int q = (int)(uintptr_t)argp;
+                if (q == 0 || q == 2)
+                {
+                    zen_termios_t cur;
+                    pty_export_termios(pty, &cur);
+                    pty_import_termios(pty, &cur, 1);
+                }
+                return 0;
+            }
+            if (req == ZEN_TIOCSPTYGID || req == ZEN_TIOCNOTTY || req == ZEN_TCSBRK ||
+                req == ZEN_TCXONC || req == ZEN_TIOCEXCL || req == ZEN_TIOCNXCL ||
+                req == ZEN_FIONBIO)
+                return 0;
+            if (req == ZEN_TIOCOUTQ || req == ZEN_TIOCGETD)
+            {
+                if (argp)
+                    *(int *)argp = 0;
+                return 0;
+            }
             return 0;
         }
         if (e->type == FD_DEV)
@@ -3042,7 +3283,9 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 return (uint64_t)(int64_t)-1;
             return (uint64_t)(int64_t)d->ioctl(req, argp);
         }
-        return 0;
+        if (req == ZEN_FIONREAD || req == ZEN_FIONBIO)
+            return 0;
+        return (uint64_t)(int64_t)-25;
     }
 
     case SYSCALL_SHM_CREATE:

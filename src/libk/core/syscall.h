@@ -123,9 +123,55 @@
 #define SYSCALL_GETPPID          101
 #define SYSCALL_POLL            102
 #define SYSCALL_MOUSE_SET_POS   103
+#define SYSCALL_SETPGID         104
+#define SYSCALL_GETPGID         105
+#define SYSCALL_GETSID          106
+#define SYSCALL_SETSID          107
 #define ZEN_TIOCGWINSZ  0x5413  
 #define ZEN_TIOCSWINSZ  0x5414  
-#define ZEN_TIOCSPTYGID 0x5420  
+#define ZEN_TIOCSPTYGID 0x5420
+#ifndef ZEN_TCSBRK
+#define ZEN_TCSBRK 0x5409
+#endif
+#ifndef ZEN_TCXONC
+#define ZEN_TCXONC 0x540A
+#endif
+#ifndef ZEN_TCFLSH
+#define ZEN_TCFLSH 0x540B
+#endif
+#ifndef ZEN_TIOCEXCL
+#define ZEN_TIOCEXCL 0x540C
+#endif
+#ifndef ZEN_TIOCNXCL
+#define ZEN_TIOCNXCL 0x540D
+#endif
+#ifndef ZEN_TIOCSCTTY
+#define ZEN_TIOCSCTTY 0x540E
+#endif
+#ifndef ZEN_TIOCGPGRP
+#define ZEN_TIOCGPGRP 0x540F
+#endif
+#ifndef ZEN_TIOCSPGRP
+#define ZEN_TIOCSPGRP 0x5410
+#endif
+#ifndef ZEN_TIOCOUTQ
+#define ZEN_TIOCOUTQ 0x5411
+#endif
+#ifndef ZEN_FIONBIO
+#define ZEN_FIONBIO 0x5421
+#endif
+#ifndef ZEN_TIOCNOTTY
+#define ZEN_TIOCNOTTY 0x5422
+#endif
+#ifndef ZEN_TIOCGETD
+#define ZEN_TIOCGETD 0x5424
+#endif
+#ifndef ZEN_TIOCGSID
+#define ZEN_TIOCGSID 0x5429
+#endif
+#ifndef ZEN_NOFLSH
+#define ZEN_NOFLSH 0x00000080
+#endif
 #define ZEN_TCGETS      0x5401
 #define ZEN_TCSETS      0x5402
 #define ZEN_TCSETSW     0x5403
@@ -294,5 +340,9 @@ void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);
 void syscall_prepare_sysret_return(uint64_t gs_base);
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr);
+
+int tty_console_ioctl(unsigned long req, void *argp);
+int tty_console_intercept(char c);
+void tty_daemon(void);
 
 #endif

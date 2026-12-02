@@ -679,18 +679,34 @@ pid_t sys_getppid() {
 }
 
 int sys_getpgid(pid_t pid, pid_t *pgid) {
-	*pgid = pid ? pid : sys_getpid();
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_GETPGID, pid);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*pgid = ret;
 	return 0;
 }
 
 int sys_getsid(pid_t pid, pid_t *sid) {
-	*sid = pid ? pid : sys_getpid();
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_GETSID, pid);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*sid = ret;
 	return 0;
 }
 
 int sys_setpgid(pid_t pid, pid_t pgid) {
-	(void)pid;
-	(void)pgid;
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_SETPGID, pid, pgid);
+	return sc_error(ret);
+}
+
+int sys_setsid(pid_t *sid) {
+	long ret = zenos_do_syscall0(ZENOS_SYSCALL_SETSID);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*sid = ret;
 	return 0;
 }
 

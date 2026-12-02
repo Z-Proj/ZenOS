@@ -80,7 +80,15 @@ static void emit_ascii(uint8_t key, uint8_t mods)
         return;
     int shift = (mods & 0x22) != 0;
     int alpha = normal >= 'a' && normal <= 'z';
-    keyboard_enqueue_char(alpha ? (shift ^ caps_lock ? shifted : normal) : (shift ? shifted : normal));
+    char out = alpha ? (shift ^ caps_lock ? shifted : normal) : (shift ? shifted : normal);
+    if (out >= 1 && out <= 4) {
+        static const char *const arrows[] = {0, "\x1b[A", "\x1b[B", "\x1b[D", "\x1b[C"};
+        keyboard_enqueue_str(arrows[(int)out]);
+        return;
+    }
+    if ((mods & 0x11) && (out | 0x20) >= 'a' && (out | 0x20) <= 'z')
+        out &= 0x1F;
+    keyboard_enqueue_char(out);
 }
 
 void usb_hid_keyboard_report(const uint8_t *report, uint32_t len)
