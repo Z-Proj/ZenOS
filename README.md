@@ -1,11 +1,13 @@
-# ZenOS&nbsp;&nbsp;[![ZenOS Build Check](https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml/badge.svg)](https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml)
+# <div align=center>ZenOS</div>
 
 <img width="100%" alt="ZenOS Logo" src="https://github.com/user-attachments/assets/4a3141c6-4223-465a-9b38-9f5d851f0b83" />
 
-> [!WARNING]
-> There might be dragons and bugs.
-
-## Overview
+<h2>
+  Overview
+  <a href="https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml">
+    <img src="https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml/badge.svg" alt="ZenOS Build Check" align="right">
+  </a>
+</h2>
 
 **ZenOS** is a 64-bit SMP preemptive operating system built from scratch in **C** and **x86_64 assembly**, bootstrapped with the **Limine** bootloader.
 
