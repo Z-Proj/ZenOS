@@ -50,7 +50,7 @@
     used). This file should reside in the directory specified by
     DEFAULTFONTDIR.
 ---------------------------------------------------------------------------*/
-#define DEFAULTFONTDIR "/mnt/drv0/share/fonts"
+#define DEFAULTFONTDIR "/share/fonts"
 #ifndef DEFAULTFONTFILE
 #define DEFAULTFONTFILE "standard.flf"
 #endif

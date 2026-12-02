@@ -48,7 +48,7 @@
 #define WIN_H 600
 #define NAV_W 150
 
-#define DRIVE_ROOT "/mnt/drv0"
+#define DRIVE_ROOT ""
 #define BOOT_PATH DRIVE_ROOT "/sys/init.run"
 #define HARP_DOCK_CFG DRIVE_ROOT "/lib/harp/harp.cfg"
 #define HARP_BG_CFG DRIVE_ROOT "/lib/harp/wallpaper.cfg"
@@ -850,7 +850,7 @@ int main(void)
     load_dock();
 
     nk_harp_t *nh = nk_harp_init("Settings", 90, 50, WIN_W, WIN_H,
-                                 "/mnt/drv0/lib/fonts/default.ttf");
+                                 "/lib/fonts/default.ttf");
     if (!nh)
         return 1;
 

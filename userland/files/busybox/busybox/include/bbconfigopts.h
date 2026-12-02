@@ -34,7 +34,7 @@ static const char bbconfig_config[] ALIGN1 =
 "# CONFIG_FEATURE_SUID_CONFIG is not set\n"
 "# CONFIG_FEATURE_SUID_CONFIG_QUIET is not set\n"
 "CONFIG_FEATURE_PREFER_APPLETS=y\n"
-"CONFIG_BUSYBOX_EXEC_PATH=\"/mnt/drv0/bin/busybox\"\n"
+"CONFIG_BUSYBOX_EXEC_PATH=\"/bin/busybox\"\n"
 "# CONFIG_SELINUX is not set\n"
 "# CONFIG_FEATURE_CLEAN_UP is not set\n"
 "# CONFIG_FEATURE_SYSLOG_INFO is not set\n"

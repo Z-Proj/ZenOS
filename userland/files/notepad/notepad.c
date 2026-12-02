@@ -13,7 +13,7 @@
 static char text[BUF_CAP];
 static int  text_len = 0;
 
-static char path[PATH_CAP] = "/mnt/drv0/notepad.txt";
+static char path[PATH_CAP] = "/notepad.txt";
 static int  path_len = 22;
 
 static char status[64] = "";
@@ -47,7 +47,7 @@ int main(void)
     memset(text, 0, sizeof(text));
 
     nk_harp_t *nh = nk_harp_init("Notepad", 120, 80, WIN_W, WIN_H,
-                                  "/mnt/drv0/lib/fonts/default.ttf");
+                                  "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
     while (!nh->close_req) {

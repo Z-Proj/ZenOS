@@ -20,9 +20,9 @@ RUSTFLAGS = --cfg=zenos --check-cfg=cfg(zenos) \
             -C link-arg=_start \
             -C link-arg=-z \
             -C link-arg=max-page-size=0x1000 \
-            -C link-arg=--dynamic-linker=/mnt/drv0/usr/lib/ld.so \
+            -C link-arg=--dynamic-linker=/usr/lib/ld.so \
             -C link-arg=-rpath \
-            -C link-arg=/mnt/drv0/usr/lib \
+            -C link-arg=/usr/lib \
             -C link-arg=--sysroot=$(SYSROOT) \
             -C link-arg=-L$(LIBDIR) \
             -C link-arg=$(LIBDIR)/crti.o \

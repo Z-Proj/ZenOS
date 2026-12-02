@@ -90,9 +90,9 @@ A separate `Storage.vhd` is present for storage.
 Run `make help` first to see available build commands.
 
 - **Build everything:** `make all` from the repo root
-- Missing dependencies will be reported with clear errors
+- Missing dependencies will be reported. Install them and continue.
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)
-- **Note:** When using VBox, I recommend you allocate max video memory, enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop` and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer mode.
+- **Note:** When using VBox, allocate max video memory, enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop` and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer.
 
 ---
 

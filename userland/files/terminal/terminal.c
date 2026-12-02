@@ -111,22 +111,17 @@ static int  esc_len;
 static void get_drive_root(char out[32])
 {
     char cwd[256];
-    if (!getcwd(cwd, sizeof(cwd))) {
-        strcpy(out, "/mnt/drv0");
+    strcpy(out, "");
+    if (!getcwd(cwd, sizeof(cwd)))
         return;
-    }
-    if (strncmp(cwd, "/mnt/drv", 8) != 0) {
-        strcpy(out, "/mnt/drv0");
+    if (strncmp(cwd, "/mnt/drv", 8) != 0)
         return;
-    }
     char *slash = cwd + 8;
     while (*slash && *slash != '/')
         slash++;
     size_t len = (size_t)(slash - cwd);
-    if (len == 0 || len >= 32) {
-        strcpy(out, "/mnt/drv0");
+    if (len == 0 || len >= 32)
         return;
-    }
     memcpy(out, cwd, len);
     out[len] = 0;
 }
@@ -684,10 +679,10 @@ int main(void)
     get_drive_root(drive_root);
     snprintf(font_path, sizeof(font_path), "%s/lib/fonts/monospace.ttf", drive_root);
     font = font_load(font_path);
-    if (!font && strcmp(font_path, "/mnt/drv0/lib/fonts/monospace.ttf") != 0)
-        font = font_load("/mnt/drv0/lib/fonts/monospace.ttf");
+    if (!font && strcmp(font_path, "/lib/fonts/monospace.ttf") != 0)
+        font = font_load("/lib/fonts/monospace.ttf");
     if (!font)
-        font = font_load("/mnt/drv0/lib/fonts/default.ttf");
+        font = font_load("/lib/fonts/default.ttf");
     if (!font) {
         zen_log("terminal: font load failed", 2, 1);
         cleanup_terminal();
@@ -774,9 +769,9 @@ int main(void)
         dup2(slave_fd, 2);
         if (slave_fd > 2) close(slave_fd);
         if (master_fd > 2) close(master_fd);
-        execv("/mnt/drv0/bin/ash", (char *[]){"/mnt/drv0/bin/ash", NULL});
-        execv("/mnt/drv0/bin/shell",    (char *[]){"/mnt/drv0/bin/shell",    NULL});
-        execv("/mnt/drv0/bin/sh",    (char *[]){"/mnt/drv0/bin/sh",    NULL});
+        execv("/bin/ash", (char *[]){"/bin/ash", NULL});
+        execv("/bin/shell",    (char *[]){"/bin/shell",    NULL});
+        execv("/bin/sh",    (char *[]){"/bin/sh",    NULL});
         write(1, "shell not found\n", 16);
         _exit(1);
     }

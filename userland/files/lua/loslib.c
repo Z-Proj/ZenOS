@@ -133,7 +133,7 @@ static int os_tmpname(lua_State *L)
 
 static int run_shell_command(const char *cmd, int *status_out)
 {
-    const char *shell = "/mnt/drv0/bin/sh";
+    const char *shell = "/bin/sh";
 
     if (!cmd)
         return access(shell, X_OK) == 0 ? 0 : -1;

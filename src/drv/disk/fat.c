@@ -607,9 +607,11 @@ int fat_closedir_entry(fd_entry_t *e) {
     if (!e || !e->used || e->type != FD_DIR || !e->dir) return -1;
     e->dir->refcount--;
     if (e->dir->refcount <= 0) {
-        fat_lock();
-        f_closedir(&e->dir->dir);
-        fat_unlock();
+        if (!e->dir->virt_only) {
+            fat_lock();
+            f_closedir(&e->dir->dir);
+            fat_unlock();
+        }
         kfree(e->dir);
     }
     e->used = 0;

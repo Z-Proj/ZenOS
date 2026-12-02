@@ -23,7 +23,7 @@ int main(void)
              (unsigned long long)fb.width, (unsigned long long)fb.height, fb.bpp);
 
     nk_harp_t *nh = nk_harp_init("System Info", 140, 90, WIN_W, WIN_H,
-                                  "/mnt/drv0/lib/fonts/default.ttf");
+                                  "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
     while (!nh->close_req) {

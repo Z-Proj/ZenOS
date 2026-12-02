@@ -16,12 +16,12 @@
 #undef CONFIG_TCC_BCHECK
 
 #ifndef CONFIG_TCCDIR
-#define CONFIG_TCCDIR "/mnt/drv0/lib/tcc"
+#define CONFIG_TCCDIR "/lib/tcc"
 #endif
 
 #define CONFIG_TCC_PREDEFS 1
-#define CONFIG_TCC_SYSINCLUDEPATHS "{B}/include:/mnt/drv0/usr/include"
-#define CONFIG_TCC_LIBPATHS "/mnt/drv0/usr/lib"
-#define CONFIG_TCC_CRTPREFIX "/mnt/drv0/usr/lib"
+#define CONFIG_TCC_SYSINCLUDEPATHS "{B}/include:/usr/include"
+#define CONFIG_TCC_LIBPATHS "/usr/lib"
+#define CONFIG_TCC_CRTPREFIX "/usr/lib"
 
 #define TCC_LIBTCC1 ""

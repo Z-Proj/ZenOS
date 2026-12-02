@@ -189,12 +189,12 @@ static void get_drive_root_from_cwd(void)
     char cwd[256];
     if (!getcwd(cwd, sizeof(cwd)))
     {
-        strcpy(drive_root, "/mnt/drv0");
+        strcpy(drive_root, "");
         return;
     }
     if (strncmp(cwd, "/mnt/drv", 8) != 0)
     {
-        strcpy(drive_root, "/mnt/drv0");
+        strcpy(drive_root, "");
         return;
     }
     char *slash = cwd + 8;
@@ -203,7 +203,7 @@ static void get_drive_root_from_cwd(void)
     size_t len = (size_t)(slash - cwd);
     if (len == 0 || len >= sizeof(drive_root))
     {
-        strcpy(drive_root, "/mnt/drv0");
+        strcpy(drive_root, "");
         return;
     }
     memcpy(drive_root, cwd, len);
@@ -1110,8 +1110,8 @@ int main(int argc, char *argv[])
     bake_dash_backdrop();
 
     s_font = font_load(font_path);
-    if (!s_font && strcmp(font_path, "/mnt/drv0/lib/fonts/default.ttf") != 0)
-        s_font = font_load("/mnt/drv0/lib/fonts/default.ttf");
+    if (!s_font && strcmp(font_path, "/lib/fonts/default.ttf") != 0)
+        s_font = font_load("/lib/fonts/default.ttf");
     if (!s_font)
     {
         fprintf(stderr, "harp: failed to load font: %s\n", font_path);

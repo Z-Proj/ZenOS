@@ -73,7 +73,7 @@ int main(void)
     uint32_t bg_col = 0;
 
     nk_harp_t *nh = nk_harp_init("Paint", 90, 60, WIN_W, WIN_H,
-                                  "/mnt/drv0/lib/fonts/default.ttf");
+                                  "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
     bg_col = nk_color_to_u32(nh->ctx.style.window.background);

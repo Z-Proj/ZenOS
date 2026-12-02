@@ -1,7 +1,7 @@
 #
 # Automatically generated make config: don't edit
 # Busybox version: 1.37.0
-# Mon Jul 20 19:44:49 2026
+# Wed Dec  2 09:15:44 2026
 #
 CONFIG_HAVE_DOT_CONFIG=y
 
@@ -32,7 +32,7 @@ CONFIG_BUSYBOX=y
 # CONFIG_FEATURE_SUID_CONFIG is not set
 # CONFIG_FEATURE_SUID_CONFIG_QUIET is not set
 CONFIG_FEATURE_PREFER_APPLETS=y
-CONFIG_BUSYBOX_EXEC_PATH="/mnt/drv0/bin/busybox"
+CONFIG_BUSYBOX_EXEC_PATH="/bin/busybox"
 # CONFIG_SELINUX is not set
 # CONFIG_FEATURE_CLEAN_UP is not set
 # CONFIG_FEATURE_SYSLOG_INFO is not set

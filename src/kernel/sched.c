@@ -511,7 +511,7 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
     }
     else
     {
-        strncpy(task->cwd, "/mnt/drv0", sizeof(task->cwd) - 1);
+        strncpy(task->cwd, "/", sizeof(task->cwd) - 1);
         task->cwd[sizeof(task->cwd) - 1] = '\0';
     }
     memset(task->sighandlers, 0, sizeof(task->sighandlers));

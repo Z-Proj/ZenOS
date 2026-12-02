@@ -82,7 +82,7 @@ user:
 	$(USER_DIR)/build_elf.sh
 
 init:
-	@printf "/mnt/drv0/bin/harp\n# /mnt/drv0/bin/ash" > init.run
+	@printf "/bin/harp\n# /bin/ash" > init.run
 	./fat_man ZenOS.vhd mkdir /sys
 	./fat_man ZenOS.vhd import init.run /sys/init.run
 	@rm init.run
@@ -217,7 +217,7 @@ mlibc:
 			-Dposix_option=enabled \
 			-Dglibc_option=disabled \
 			-Dbsd_option=disabled \
-			"-Ddefault_library_paths=['/mnt/drv0/lib','/mnt/drv0/usr/lib']"; \
+			"-Ddefault_library_paths=['/lib','/usr/lib']"; \
 	fi
 	ninja -C mlibc-build-zenos-shared
 	@echo "Building mlibc (static)..."
@@ -231,7 +231,7 @@ mlibc:
 			-Dposix_option=enabled \
 			-Dglibc_option=disabled \
 			-Dbsd_option=disabled \
-			"-Ddefault_library_paths=['/mnt/drv0/lib','/mnt/drv0/usr/lib']"; \
+			"-Ddefault_library_paths=['/lib','/usr/lib']"; \
 	fi
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh

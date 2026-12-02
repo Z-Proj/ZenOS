@@ -84,13 +84,20 @@ vfs_mount_t *vfs_mount_find(const char *path, const char **rel_out)
 
     for (vfs_mount_t *m = mount_list; m; m = m->next) {
         size_t mlen = strlen(m->path);
-        if (strncmp(path, m->path, mlen) != 0) continue;
-        char next_ch = path[mlen];
-        if (next_ch != '\0' && next_ch != '/') continue;
+        const char *rel;
+        if (mlen == 1 && m->path[0] == '/') {
+            if (path[0] != '/') continue;
+            rel = path;
+        } else {
+            if (strncmp(path, m->path, mlen) != 0) continue;
+            char next_ch = path[mlen];
+            if (next_ch != '\0' && next_ch != '/') continue;
+            rel = (next_ch == '/') ? path + mlen : "/";
+        }
         if (mlen > best_len) {
             best     = m;
             best_len = mlen;
-            best_rel = (next_ch == '/') ? path + mlen : "/";
+            best_rel = rel;
         }
     }
 

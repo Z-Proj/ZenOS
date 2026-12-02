@@ -129,7 +129,7 @@ int main(void)
     memset(edit_buf, 0, sizeof(edit_buf));
 
     nk_harp_t *nh = nk_harp_init("Nuklear Demo", 80, 60, WIN_W, WIN_H,
-                                  "/mnt/drv0/lib/fonts/default.ttf");
+                                  "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
     float   prev_r     = slider_r, prev_g = slider_g, prev_b = slider_b;

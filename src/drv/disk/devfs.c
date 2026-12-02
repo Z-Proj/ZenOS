@@ -339,9 +339,85 @@ static int devfs_notsup3(void *fs_data, const char *path)
     return devfs_notsup(fs_data, path);
 }
 
+static int devfs_dir_next(fd_dir_t *d, char *name_out, int *is_dir_out)
+{
+    const char *dir = d->drel;
+    size_t dlen = strlen(dir);
+    while (d->dcursor < dev_count)
+    {
+        int i = d->dcursor++;
+        const char *name = dev_table[i].name;
+        const char *child = name;
+        if (dlen)
+        {
+            if (strncmp(name, dir, dlen) != 0 || name[dlen] != '/')
+                continue;
+            child = name + dlen + 1;
+        }
+        size_t clen = 0;
+        while (child[clen] && child[clen] != '/')
+            clen++;
+        if (clen == 0 || clen > 254)
+            continue;
+        int duplicate = 0;
+        for (int j = 0; j < i; j++)
+        {
+            const char *prev = dev_table[j].name;
+            const char *prev_child = prev;
+            if (dlen)
+            {
+                if (strncmp(prev, dir, dlen) != 0 || prev[dlen] != '/')
+                    continue;
+                prev_child = prev + dlen + 1;
+            }
+            if (strncmp(prev_child, child, clen) == 0 &&
+                (prev_child[clen] == '\0' || prev_child[clen] == '/'))
+            {
+                duplicate = 1;
+                break;
+            }
+        }
+        if (duplicate)
+            continue;
+        if (name_out)
+        {
+            memcpy(name_out, child, clen);
+            name_out[clen] = '\0';
+        }
+        if (is_dir_out)
+            *is_dir_out = child[clen] == '/';
+        return 1;
+    }
+    return 0;
+}
+
+static int devfs_opendir(void *fs_data, const char *path, fd_entry_t *out)
+{
+    (void)fs_data;
+    const char *dir = devfs_skip_slashes(path);
+    if (!devfs_is_dir(dir))
+        return -1;
+    fd_dir_t *d = (fd_dir_t *)kmalloc(sizeof(fd_dir_t));
+    if (!d)
+        return -1;
+    memset(d, 0, sizeof(*d));
+    d->virt_only = 1;
+    d->first_read = 1;
+    d->refcount = 1;
+    d->vnext = devfs_dir_next;
+    strncpy(d->drel, dir, sizeof(d->drel) - 1);
+    size_t n = strlen(d->drel);
+    while (n > 0 && d->drel[n - 1] == '/')
+        d->drel[--n] = '\0';
+    out->type = FD_DIR;
+    out->used = 1;
+    out->dir = d;
+    return 0;
+}
+
 static fs_ops_t devfs_ops = {
     .open    = devfs_open,
-    .opendir = NULL,
+    .opendir = devfs_opendir,
     .readdir = devfs_readdir,
     .mkdir   = devfs_notsup3,
     .rmdir   = devfs_notsup3,

@@ -15,8 +15,8 @@ clang --sysroot="$SYSROOT" -isystem "$USR/include" -I ../../ -O2 -std=c99 \
   ltablib.c lstrlib.c lutf8lib.c loadlib.c linit.c loslib.c lua.c \
   "$USR/lib/crti.o" "$USR/lib/crt0.o" "$USR/lib/crtn.o" \
   -fuse-ld=lld -Wl,-m,elf_x86_64 -Wl,-pie -Wl,-e,_start \
-  -Wl,-z,max-page-size=0x1000 -Wl,-dynamic-linker,/mnt/drv0/usr/lib/ld.so \
-  -Wl,-rpath,/mnt/drv0/usr/lib -L"$USR/lib" -lc -lm \
+  -Wl,-z,max-page-size=0x1000 -Wl,-dynamic-linker,/usr/lib/ld.so \
+  -Wl,-rpath,/usr/lib -L"$USR/lib" -lc -lm \
   -o lua
 
 "$ROOT/fat_man" "$ROOT/ZenOS.vhd" delete /bin/lua || true

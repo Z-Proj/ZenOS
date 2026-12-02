@@ -113,7 +113,7 @@ int main(int argc, char *argv[])
         _exit_proc(1);
     }
 
-    _bfd = (int)_sc_ret(_syscall3(10, (uint64_t)"/mnt/drv0/sys/init.run", 0, 0));
+    _bfd = (int)_sc_ret(_syscall3(10, (uint64_t)"/sys/init.run", 0, 0));
     if (_bfd < 0) {
         MSG("\x1b[38;2;255;50;50mInit: fatal: /sys/init.run not found\x1b[0m\n");
         _exit_proc(3);

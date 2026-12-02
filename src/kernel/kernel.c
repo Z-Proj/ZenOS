@@ -153,10 +153,10 @@ void _start(void)
     input_register_devfs();
     if (!(framebuffer_bpp == 32))
         log("\nZenOS only supports 32bpp displays right now.\n", -1, 1);
-    if (vga_boot_splash_load_tga("/mnt/drv0/sys/splash.tga") < 0)
+    if (vga_boot_splash_load_tga("/sys/splash.tga") < 0)
         vga_boot_splash_status("Starting apps..."); // Boot screen
     char *init_argv[] = {"kernel"};
-    if (elf_exec("/mnt/drv0/bin/init", 1, init_argv) < 0)
+    if (elf_exec("/bin/init", 1, init_argv) < 0)
         log("No init program found.", 0, 1);
     for(int i = 0; i < framebuffer_width; i++)
         for(int j = 0; j < framebuffer_height; j++)

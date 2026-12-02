@@ -457,11 +457,11 @@ static int file_exists(const char *name) {
     char *path;
     int fd;
     int result = 0;
-    path = malloc(strlen("/mnt/drv0/bin/") + strlen(name) + 1);
+    path = malloc(strlen("/bin/") + strlen(name) + 1);
     if (!path) {
         return 0;
     }
-    strcpy(path, "/mnt/drv0/bin/");
+    strcpy(path, "/bin/");
     strcat(path, name);
     fd = open(path, O_RDONLY);
     if (fd >= 0) { 
@@ -505,9 +505,9 @@ static int execute_command(void) {
             fputs("builtin\n", stdout);
         } else {
             fputs("file\n", stdout);
-            char *path = malloc(strlen("/mnt/drv0/bin/") + strlen(argv[0]) + 1);
+            char *path = malloc(strlen("/bin/") + strlen(argv[0]) + 1);
             if (path) {
-                strcpy(path, "/mnt/drv0/bin/");
+                strcpy(path, "/bin/");
                 strcat(path, argv[0]);
                 run_file(path, argc, argv);
                 free(path);
@@ -544,9 +544,9 @@ static int execute_command(void) {
     }
     else {
         if (file_exists(argv[0])) {
-            char *path = malloc(strlen("/mnt/drv0/bin/") + strlen(argv[0]) + 1);
+            char *path = malloc(strlen("/bin/") + strlen(argv[0]) + 1);
             if (path) {
-                strcpy(path, "/mnt/drv0/bin/");
+                strcpy(path, "/bin/");
                 strcat(path, argv[0]);
                 run_file(path, argc, argv);
                 free(path);

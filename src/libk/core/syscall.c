@@ -29,6 +29,7 @@
 #include "../../kernel/signal.h"
 #include "../../kernel/sched.h"
 #include "../../drv/hpet.h"
+#include "../../drv/rtc.h"
 #include "../../cpu/acpi/acpi.h"
 #include "../../cpu/gdt.h"
 #include "../../cpu/smp.h"
@@ -1108,6 +1109,39 @@ static int64_t pty_slave_write(pty_buf_t *pty, const uint8_t *src, uint32_t size
     return r;
 }
 
+static void wall_clock_now(uint64_t *sec, uint32_t *nsec)
+{
+    static volatile int state = 0;
+    static uint64_t base_real_ns;
+    static uint64_t base_mono_ns;
+    if (!hpet_monotonic_ns())
+    {
+        *sec = rtc_unix_time();
+        *nsec = 0;
+        return;
+    }
+    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2)
+    {
+        int expected = 0;
+        if (__atomic_compare_exchange_n(&state, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        {
+            base_real_ns = rtc_unix_time() * 1000000000ULL;
+            base_mono_ns = hpet_monotonic_ns();
+            __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
+        }
+        else
+        {
+            while (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2)
+                asm volatile("pause");
+        }
+    }
+    uint64_t mono = hpet_monotonic_ns();
+    uint64_t delta = mono >= base_mono_ns ? mono - base_mono_ns : 0;
+    uint64_t ns = base_real_ns + delta;
+    *sec = ns / 1000000000ULL;
+    *nsec = (uint32_t)(ns % 1000000000ULL);
+}
+
 static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr);
 
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
@@ -1845,15 +1879,32 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 return -2;
             is_dir = 1;
         }
-        uint32_t sz = is_dir ? 0 : vfs_size_entry(&tmp);
-        int64_t mt = is_dir ? 0 : vfs_mtime_entry(&tmp);
+        int is_dev = !is_dir && tmp.type == FD_DEV;
+        uint32_t sz = (is_dir || is_dev) ? 0 : vfs_size_entry(&tmp);
+        int64_t mt = (is_dir || is_dev) ? 0 : vfs_mtime_entry(&tmp);
+        uint32_t st_ino_v = 0;
+        uint32_t st_dev_v = 0;
+        if (is_dir && tmp.dir)
+        {
+            st_ino_v = tmp.dir->ino;
+            st_dev_v = tmp.dir->devid;
+        }
+        else if (is_dev)
+            st_ino_v = (uint32_t)(uintptr_t)tmp.dev_ops;
+        else if (tmp.type == FD_FILE && tmp.file)
+        {
+            st_ino_v = tmp.file->ino;
+            st_dev_v = tmp.file->devid;
+        }
         if (is_dir)
             vfs_closedir_entry(&tmp);
         else
             vfs_close_entry(&tmp);
 
         memset(st, 0, sizeof(*st));
-        st->st_mode = is_dir ? 0040755 : 0100644;
+        st->st_mode = is_dev ? 0020666 : (is_dir ? 0040755 : 0100644);
+        st->st_ino = st_ino_v;
+        st->st_dev = st_dev_v;
         st->st_nlink = 1;
         st->st_size = sz;
         st->st_blksize = 512;
@@ -1886,6 +1937,14 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         fd_entry_t *e = &cur->fd_table->entries[fd];
         if (!e->used)
             return -9;
+        if (e->type == FD_DEV)
+        {
+            st->st_mode = 0020666;
+            st->st_ino = (uint32_t)(uintptr_t)e->dev_ops;
+            st->st_nlink = 1;
+            st->st_blksize = 512;
+            return 0;
+        }
         if (e->type == FD_PTY_MASTER || e->type == FD_PTY_SLAVE ||
             e->type == FD_PIPE_READ || e->type == FD_PIPE_WRITE ||
             e->type == FD_DEV || e->type == FD_STDIO)
@@ -1905,6 +1964,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (e->type == FD_DIR)
         {
             st->st_mode = 0040755;
+            if (e->dir)
+            {
+                st->st_ino = e->dir->ino;
+                st->st_dev = e->dir->devid;
+            }
             st->st_nlink = 1;
             st->st_blksize = 512;
             return 0;
@@ -1914,6 +1978,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         uint32_t sz = vfs_size_entry(e);
         int64_t mt = vfs_mtime_entry(e);
         st->st_mode = 0100644;
+        if (e->file)
+        {
+            st->st_ino = e->file->ino;
+            st->st_dev = e->file->devid;
+        }
         st->st_nlink = 1;
         st->st_size = sz;
         st->st_blksize = 512;
@@ -2167,18 +2236,20 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
     case SYSCALL_GETTIMEOFDAY:
     {
         timeval_t *tv = (timeval_t *)arg1;
-        if (!tv)
-            return -1;
-
-        static const uint16_t days_before_month[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
-        rtc_time_t t = rtc_get_time();
-        uint32_t year = 2000 + t.year;
-        uint32_t yday = days_before_month[t.month - 1] + t.day - 1;
-        if (t.month > 2 && (year % 4 == 0))
-            yday++;
-        uint32_t days = (year - 1970) * 365 + (year - 1969) / 4 + yday;
-        tv->tv_sec = (uint64_t)days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
-        tv->tv_usec = (uint64_t)t.milliseconds * 1000ULL;
+        int32_t *tz = (int32_t *)arg2;
+        if (tv)
+        {
+            uint64_t sec;
+            uint32_t nsec;
+            wall_clock_now(&sec, &nsec);
+            tv->tv_sec = (int64_t)sec;
+            tv->tv_usec = (int64_t)(nsec / 1000U);
+        }
+        if (tz)
+        {
+            tz[0] = 0;
+            tz[1] = 0;
+        }
         return 0;
     }
 
@@ -2187,19 +2258,17 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         int clk_id = (int)arg1;
         timespec_t *tp = (timespec_t *)arg2;
         if (!tp)
-            return -1;
+            return -14;
+        if (clk_id < 0 || clk_id > 11)
+            return -22;
 
         if (clk_id == 0 || clk_id == 5 || clk_id == 11)
         {
-            static const uint16_t days_before_month[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
-            rtc_time_t t = rtc_get_time();
-            uint32_t year = 2000 + t.year;
-            uint32_t yday = days_before_month[t.month - 1] + t.day - 1;
-            if (t.month > 2 && (year % 4 == 0))
-                yday++;
-            uint32_t days = (year - 1970) * 365 + (year - 1969) / 4 + yday;
-            tp->tv_sec = (uint64_t)days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
-            tp->tv_nsec = (uint64_t)t.milliseconds * 1000000ULL;
+            uint64_t sec;
+            uint32_t nsec;
+            wall_clock_now(&sec, &nsec);
+            tp->tv_sec = (int64_t)sec;
+            tp->tv_nsec = (int64_t)nsec;
         }
         else
         {

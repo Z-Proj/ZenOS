@@ -59,8 +59,8 @@ exec "$real_cc" \
 	-Wl,-pie \
 	-Wl,-e,_start \
 	-Wl,-z,max-page-size=0x1000 \
-	-Wl,-dynamic-linker,/mnt/drv0/usr/lib/ld.so \
-	-Wl,-rpath,/mnt/drv0/usr/lib \
+	-Wl,-dynamic-linker,/usr/lib/ld.so \
+	-Wl,-rpath,/usr/lib \
 	-L"$usr_lib" \
 	-lc \
 	"$usr_lib/crtn.o"

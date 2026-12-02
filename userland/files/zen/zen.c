@@ -44,7 +44,7 @@
 #define PKG_SERVER_HOST "zenos.nekoweb.org"
 #define PKG_SERVER_PORT 80
 #define PKG_BASE_PATH "/packages"
-#define INSTALL_DIR "/mnt/drv0/bin"
+#define INSTALL_DIR "/bin"
 
 static int my_atoi(const char *s)
 {

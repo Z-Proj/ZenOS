@@ -87,6 +87,8 @@ typedef struct
     uint16_t fdate;
     uint16_t ftime;
     int refcount;
+    uint32_t ino;
+    uint32_t devid;
 } fd_file_t;
 
 typedef struct pipe_buf
@@ -103,12 +105,20 @@ typedef struct pipe_buf
     spinlock_t lock;
 } pipe_buf_t;
 
-typedef struct
+typedef struct fd_dir
 {
     DIR dir;
     FILINFO fno;
     int first_read;
     int refcount;
+    int virt_only;
+    int vcursor;
+    char vpath[256];
+    int dcursor;
+    char drel[64];
+    uint32_t ino;
+    uint32_t devid;
+    int (*vnext)(struct fd_dir *d, char *name_out, int *is_dir_out);
 } fd_dir_t;
 
 struct dev_entry;

@@ -2,7 +2,7 @@
  * Automatically generated C config: don't edit
  * Busybox version: 1.37.0
  */
-#define AUTOCONF_TIMESTAMP "2026-07-20 19:44:53 IST"
+#define AUTOCONF_TIMESTAMP "2026-12-02 09:15:47 IST"
 
 #define CONFIG_HAVE_DOT_CONFIG 1
 #define ENABLE_HAVE_DOT_CONFIG 1
@@ -148,7 +148,7 @@
 # define IF_FEATURE_PREFER_APPLETS(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_PREFER_APPLETS(...)
-#define CONFIG_BUSYBOX_EXEC_PATH "/mnt/drv0/bin/busybox"
+#define CONFIG_BUSYBOX_EXEC_PATH "/bin/busybox"
 #define ENABLE_BUSYBOX_EXEC_PATH 1
 #ifdef MAKE_SUID
 # define IF_BUSYBOX_EXEC_PATH(...) __VA_ARGS__ "CONFIG_BUSYBOX_EXEC_PATH"

@@ -439,7 +439,7 @@ void vga_crash_screen(const char *name, const char *title, const char *info)
     char path[96];
     int loaded = -1;
     if (name && name[0]) {
-        snprintf(path, sizeof(path), "/mnt/drv0/sys/crash/%s.tga", name);
+        snprintf(path, sizeof(path), "/sys/crash/%s.tga", name);
         loaded = vga_load_tga_unlocked(path, 0, 0);
     }
 

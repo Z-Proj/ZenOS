@@ -28,8 +28,8 @@ COMMON_CFLAGS := \
 COMMON_LDFLAGS := \
 	-m elf_x86_64 -pie -e _start \
 	-z max-page-size=0x1000 \
-	-dynamic-linker /mnt/drv0/usr/lib/ld.so \
-	-rpath /mnt/drv0/usr/lib \
+	-dynamic-linker /usr/lib/ld.so \
+	-rpath /usr/lib \
 	-L$(MLIBC_USR)/lib
 
 all: $(APP)

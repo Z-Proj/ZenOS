@@ -46,7 +46,7 @@ COMMON_CFLAGS := -m64 -g0 -ffreestanding -mno-red-zone \
                  -fno-asynchronous-unwind-tables
 
 COMMON_LDFLAGS := -m elf_x86_64 -pie -e _start -z max-page-size=0x1000 \
-                  -dynamic-linker /mnt/drv0/usr/lib/ld.so -rpath /mnt/drv0/usr/lib \
+                  -dynamic-linker /usr/lib/ld.so -rpath /usr/lib \
                   -L$(MLIBC_USR)/lib \
                   --as-needed \
                   -O3 \
