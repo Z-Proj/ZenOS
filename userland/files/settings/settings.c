@@ -52,7 +52,7 @@
 #define BOOT_PATH DRIVE_ROOT "/sys/init.run"
 #define HARP_DOCK_CFG DRIVE_ROOT "/lib/harp/harp.cfg"
 #define HARP_BG_CFG DRIVE_ROOT "/lib/harp/wallpaper.cfg"
-#define HARP_BG_DEFAULT DRIVE_ROOT "/lib/harp/bg.png"
+#define HARP_BG_DEFAULT DRIVE_ROOT "/lib/harp/bg1.jpg"
 
 #define MAX_BOOT 40
 #define MAX_DOCK 8
