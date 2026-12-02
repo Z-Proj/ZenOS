@@ -58,7 +58,7 @@ KERNEL = $(BUILD_DIR)/kernel.bin
 
 ISO_IMAGE = ZenOS.iso
 
-all: deps fat $(ISO_IMAGE) mlibc init user
+all: deps fat disks $(ISO_IMAGE) mlibc init user
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -123,7 +123,7 @@ fat:
 	-DFF_MAX_LFN=255 \
 	-o fat_man 2>&1
 
-disks: fat
+disks:
 	@set -e; \
 	create_disk() { \
 		file="$$1"; size="$$2"; label="$$3"; \
