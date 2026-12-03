@@ -65,8 +65,13 @@ static void paint_stroke(float x0, float y0, float x1, float y1)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
 
     float prev_x = 0, prev_y = 0;
     int   was_down = 0;

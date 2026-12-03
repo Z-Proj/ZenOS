@@ -667,11 +667,15 @@ static void cleanup_terminal(void)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
     win = harp_open("Terminal", 60, 60, WIN_W, WIN_H);
     if (!win) {
-        zen_log("terminal: harp not available", 2, 1);
         return 1;
     }
 

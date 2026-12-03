@@ -14,6 +14,7 @@
 [BITS 64]
 section .text
 global syscall_entry
+global sig_return_iret
 extern syscall_handler
 
 syscall_entry:
@@ -61,3 +62,28 @@ syscall_entry:
     swapgs
 
     o64 sysret
+
+sig_return_iret:
+    cli
+    mov rsp, rdi
+    pop rax
+    mov ds, ax
+    mov es, ax
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop r11
+    pop r10
+    pop r9
+    pop r8
+    pop rbp
+    pop rdi
+    pop rsi
+    pop rdx
+    pop rcx
+    pop rbx
+    pop rax
+    add rsp, 16
+    swapgs
+    iretq

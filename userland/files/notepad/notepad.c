@@ -42,8 +42,13 @@ static void do_load(void)
     snprintf(status, sizeof(status), "Loaded.");
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
     memset(text, 0, sizeof(text));
 
     nk_harp_t *nh = nk_harp_init("Notepad", 120, 80, WIN_W, WIN_H,

@@ -8,8 +8,13 @@
 #define WIN_W 250
 #define WIN_H 180
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
     utsname_t u;
     memset(&u, 0, sizeof(u));
     uname(&u);

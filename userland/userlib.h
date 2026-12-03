@@ -231,6 +231,12 @@ static inline void zen_speaker(uint32_t hz) { _syscall1(8, hz); }
 static inline void zen_speaker_off(void) { _syscall0(9); }
 static inline int zen_ls(char *buf, size_t sz) { return (int)_sc_ret(_syscall2(44, (uint64_t)buf, sz)); }
 static inline int zen_fbinfo(fb_info_t *fb) { return (int)_sc_ret(_syscall1(45, (uint64_t)fb)); }
+typedef struct
+{
+    uint32_t ncpu;
+    uint32_t busy_pct[16];
+} zen_cpustat_t;
+static inline int zen_cpustat(zen_cpustat_t *cs) { return (int)_sc_ret(_syscall1(108, (uint64_t)cs)); }
 static inline int zen_is_focused(void) { return (int)_syscall0(46); }
 static inline int zen_list_tasks(task_info_t *infos, uint32_t max)
 {

@@ -1039,6 +1039,80 @@ void sched_abort_current(int exit_code)
     }
 }
 
+#define LOAD_FSHIFT 11
+#define LOAD_FIXED_1 (1 << LOAD_FSHIFT)
+#define LOAD_EXP_1 1884
+#define LOAD_EXP_5 2014
+#define LOAD_EXP_15 2037
+#define LOAD_FREQ_TICKS (SCHED_HZ * 5)
+#define SI_LOAD_SHIFT_K 16
+
+static uint64_t avenrun[3];
+
+static uint64_t load_calc(uint64_t load, uint64_t exp, uint64_t active)
+{
+    load *= exp;
+    load += active * (LOAD_FIXED_1 - exp);
+    return load >> LOAD_FSHIFT;
+}
+
+static void sched_sample_load(void)
+{
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    uint64_t running = 0;
+    task_t *t = task_list_head;
+    if (t)
+    {
+        do
+        {
+            if (!t->is_idle_task && !t->stopped &&
+                (t->state == TASK_READY || t->state == TASK_RUNNING))
+                running++;
+            t = t->next;
+        } while (t != task_list_head);
+    }
+    spinlock_release_irqrestore(&sched_lock, rflags);
+
+    uint64_t active = running * LOAD_FIXED_1;
+    __atomic_store_n(&avenrun[0], load_calc(avenrun[0], LOAD_EXP_1, active), __ATOMIC_RELAXED);
+    __atomic_store_n(&avenrun[1], load_calc(avenrun[1], LOAD_EXP_5, active), __ATOMIC_RELAXED);
+    __atomic_store_n(&avenrun[2], load_calc(avenrun[2], LOAD_EXP_15, active), __ATOMIC_RELAXED);
+}
+
+void sched_loadavg(uint64_t out[3])
+{
+    for (int i = 0; i < 3; i++)
+        out[i] = __atomic_load_n(&avenrun[i], __ATOMIC_RELAXED) << (SI_LOAD_SHIFT_K - LOAD_FSHIFT);
+}
+
+uint32_t sched_cpu_count(void)
+{
+    uint32_t n = smp_cpu_count();
+    if (n == 0)
+        n = 1;
+    if (n > MAX_CPUS)
+        n = MAX_CPUS;
+    return n;
+}
+
+uint32_t sched_task_count(void)
+{
+    uint32_t count = 0;
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    task_t *t = task_list_head;
+    if (t)
+    {
+        do
+        {
+            if (t->state != TASK_DEAD && !t->is_idle_task)
+                count++;
+            t = t->next;
+        } while (t != task_list_head);
+    }
+    spinlock_release_irqrestore(&sched_lock, rflags);
+    return count;
+}
+
 static void sched_account_tick(uint32_t cpu_index, sched_cpu_state_t *st, task_t *cur)
 {
     st->total_ticks++;
@@ -1046,7 +1120,11 @@ static void sched_account_tick(uint32_t cpu_index, sched_cpu_state_t *st, task_t
         st->busy_ticks++;
 
     if (cpu_index == smp_bsp_cpu_index())
-        __atomic_add_fetch(&sched_ticks, 1, __ATOMIC_RELAXED);
+    {
+        uint64_t ticks = __atomic_add_fetch(&sched_ticks, 1, __ATOMIC_RELAXED);
+        if ((ticks % LOAD_FREQ_TICKS) == 0)
+            sched_sample_load();
+    }
 
     if ((st->total_ticks % SCHED_HZ) == 0)
     {

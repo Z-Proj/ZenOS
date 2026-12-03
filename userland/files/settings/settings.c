@@ -760,7 +760,11 @@ static void render_about(nk_harp_t *nh)
     struct sysinfo si;
     memset(&si, 0, sizeof(si));
     sysinfo(&si);
-    int ncpu = get_nprocs();
+    zen_cpustat_t cs;
+    memset(&cs, 0, sizeof(cs));
+    int ncpu = zen_cpustat(&cs) == 0 && cs.ncpu > 0 ? (int)cs.ncpu : get_nprocs();
+    if (ncpu > 16)
+        ncpu = 16;
 
     char line_res[64];
     snprintf(line_res, sizeof(line_res), "%llu x %llu, %u bpp",
@@ -781,9 +785,16 @@ static void render_about(nk_harp_t *nh)
     snprintf(line_cpu, sizeof(line_cpu), "%d", ncpu);
     char line_procs[24];
     snprintf(line_procs, sizeof(line_procs), "%u", si.procs);
-    char line_load[48];
-    snprintf(line_load, sizeof(line_load), "%lu%% (0 %lu%%, 1 %lu%%)",
-             (unsigned long)si.loads[0], (unsigned long)si.loads[1], (unsigned long)si.loads[2]);
+    char line_load[64];
+    {
+        unsigned long l[3];
+        for (int i = 0; i < 3; i++)
+            l[i] = (unsigned long)(((si.loads[i] & 0xFFFFUL) * 100UL) >> 16);
+        snprintf(line_load, sizeof(line_load), "%lu.%02lu, %lu.%02lu, %lu.%02lu",
+                 (unsigned long)(si.loads[0] >> 16), l[0],
+                 (unsigned long)(si.loads[1] >> 16), l[1],
+                 (unsigned long)(si.loads[2] >> 16), l[2]);
+    }
 
     nk_layout_row_dynamic(ctx, 20, 1);
     nk_label(ctx, "About This PC", NK_TEXT_LEFT);
@@ -803,7 +814,24 @@ static void render_about(nk_harp_t *nh)
         about_row(ctx, "Memory", line_ram);
         about_row(ctx, "Uptime", line_up);
         about_row(ctx, "Processes", line_procs);
-        about_row(ctx, "CPU busy", line_load);
+        about_row(ctx, "Load average", line_load);
+        nk_layout_row_dynamic(ctx, 22, 1);
+        nk_label(ctx, "CPU busy", NK_TEXT_LEFT);
+        for (int i = 0; i < ncpu; i += 2)
+        {
+            nk_layout_row_dynamic(ctx, 22, 2);
+            for (int j = i; j < i + 2; j++)
+            {
+                if (j < ncpu)
+                {
+                    char cell[32];
+                    snprintf(cell, sizeof(cell), "CPU %d: %u%%", j, cs.busy_pct[j]);
+                    nk_label(ctx, cell, NK_TEXT_LEFT);
+                }
+                else
+                    nk_spacing(ctx, 1);
+            }
+        }
         nk_group_end(ctx);
     }
 }
@@ -842,8 +870,13 @@ static void blit_thumbnail(nk_harp_t *nh, struct nk_rect b)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
     load_wall();
     generate_thumbnail(wall_path);
     load_boot();

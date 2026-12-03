@@ -451,4 +451,7 @@ void irq_handler(registers_t *regs)
 
     if (regs->int_no != IRQ3)
         LocalApicSendEOI();
+
+    if ((regs->cs & 3) == 3)
+        signal_deliver_on_interrupt(regs);
 }

@@ -583,6 +583,10 @@ static void print_usage(void)
 
 int main(int argc, char **argv)
 {
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
     if (argc == 1)
         return run_viewer(NULL);
     if (argc == 2 && strcmp(argv[1], "--help") == 0) {

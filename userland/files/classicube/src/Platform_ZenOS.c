@@ -247,7 +247,7 @@ cc_result Platform_Decrypt(const void* data, int len, cc_string* dst) {
 
 int main(int argc, char** argv) {
 	if (!harp_online()) {
-		zen_log("ClassiCube: WM unreachable.", 2, 1);
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
 		return -1;
 	}
 	cc_result res;

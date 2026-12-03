@@ -124,8 +124,13 @@ static void do_ui(nk_harp_t *nh)
     nk_end(&nh->ctx);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    (void)argc; (void)argv;
+	if (!harp_online()) {
+        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
+		return -1;
+	}
     memset(edit_buf, 0, sizeof(edit_buf));
 
     nk_harp_t *nh = nk_harp_init("Nuklear Demo", 80, 60, WIN_W, WIN_H,

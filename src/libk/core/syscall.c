@@ -517,6 +517,7 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         sf[3] = frame[6];
         sf[4] = task->sig_mask;
         sf[5] = user_rsp;
+        sf[7] = 0;
         tramp[0] = 0xB8;
         tramp[1] = (uint8_t)(SYSCALL_SIGRETURN & 0xFF);
         tramp[2] = (uint8_t)((SYSCALL_SIGRETURN >> 8) & 0xFF);
@@ -529,6 +530,102 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         frame[7] = sa->handler;
         frame[8] = S;
         frame[9] = (uint64_t)sig;
+        return;
+    }
+}
+
+#define ASYNC_SIG_MAGIC 0x5A4E53494741594EULL
+#define ASYNC_REGS_OFF 64
+#define ASYNC_FPU_OFF (ASYNC_REGS_OFF + ((sizeof(registers_t) + 63) & ~(size_t)63))
+#define ASYNC_SIGFRAME_SIZE (ASYNC_FPU_OFF + 64 + FPU_STATE_AREA)
+#define USER_CS_SEL 0x23
+#define USER_SS_SEL 0x1B
+
+extern void sig_return_iret(registers_t *regs) __attribute__((noreturn));
+
+static void signal_kill_current(task_t *task, int code)
+{
+    task->exit_code = code;
+    task->state = TASK_DEAD;
+    sched_yield();
+}
+
+void signal_deliver_on_interrupt(registers_t *regs)
+{
+    if ((regs->cs & 3) != 3)
+        return;
+    task_t *task = sched_current_task();
+    if (!task || task->is_kernel_task || task->is_idle_task)
+        return;
+
+    for (;;)
+    {
+        uint64_t avail = __atomic_load_n(&task->sig_pending, __ATOMIC_ACQUIRE) & ~task->sig_mask;
+        if (!avail)
+            return;
+
+        int sig = 1;
+        while (sig < NSIG && !(avail & (1ull << sig)))
+            sig++;
+        if (sig >= NSIG)
+            return;
+
+        __atomic_fetch_and(&task->sig_pending, ~(1ull << sig), __ATOMIC_ACQ_REL);
+        zen_sigaction_t *sa = &task->sighandlers[sig];
+
+        if (sa->handler == SIG_DFL || sa->handler == 0)
+        {
+            if (sig == SIGCHLD || sig == SIGCONT || sig == SIGURG || sig == SIGWINCH)
+                continue;
+            if (sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU)
+            {
+                sched_stop_current();
+                continue;
+            }
+            signal_kill_current(task, sig);
+            return;
+        }
+
+        if (sa->handler == SIG_IGN)
+            continue;
+
+        uint64_t user_rsp = regs->userrsp;
+        if (user_rsp >= USER_SPACE_END || user_rsp < USER_SPACE_START + 128 + ASYNC_SIGFRAME_SIZE)
+        {
+            signal_kill_current(task, SIGSEGV);
+            return;
+        }
+        uint64_t S = ((user_rsp - 128 - ASYNC_SIGFRAME_SIZE) & ~(uint64_t)0x3F) - 8;
+        if (!user_range_mapped(task, S, ASYNC_SIGFRAME_SIZE))
+        {
+            signal_kill_current(task, SIGSEGV);
+            return;
+        }
+
+        uint64_t *sf = (uint64_t *)S;
+        uint8_t *tramp = (uint8_t *)(S + 48);
+        sf[0] = S + 48;
+        sf[1] = regs->rax;
+        sf[2] = regs->rip;
+        sf[3] = regs->rflags;
+        sf[4] = task->sig_mask;
+        sf[5] = user_rsp;
+        sf[7] = ASYNC_SIG_MAGIC;
+        tramp[0] = 0xB8;
+        tramp[1] = (uint8_t)(SYSCALL_SIGRETURN & 0xFF);
+        tramp[2] = (uint8_t)((SYSCALL_SIGRETURN >> 8) & 0xFF);
+        tramp[3] = 0;
+        tramp[4] = 0;
+        tramp[5] = 0x0F;
+        tramp[6] = 0x05;
+        memcpy((void *)(S + ASYNC_REGS_OFF), regs, sizeof(registers_t));
+        fpu_save_state((void *)(S + ASYNC_FPU_OFF));
+
+        task->sig_mask |= sa->mask | (1ull << sig);
+        regs->rip = sa->handler;
+        regs->userrsp = S;
+        regs->rdi = (uint64_t)sig;
+        regs->rflags &= ~0x400ULL;
         return;
     }
 }
@@ -1946,11 +2043,21 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         info->totalram = get_total_memory();
         info->freeram = get_free_memory();
         info->mem_unit = 1;
-        task_info_t tasks[64];
-        info->procs = (uint16_t)sched_list_tasks(tasks, 64);
-        info->loads[1] = sched_cpu_busy_pct(0);
-        info->loads[2] = sched_cpu_busy_pct(1);
-        info->loads[0] = (info->loads[1] + info->loads[2]) / 2;
+        info->procs = (uint16_t)sched_task_count();
+        sched_loadavg(info->loads);
+        return 0;
+    }
+
+    case SYSCALL_CPUSTAT:
+    {
+        cpustat_t *cs = (cpustat_t *)arg1;
+        task_t *cur = sched_current_task();
+        if (!cs || !cur || !user_range_mapped(cur, (uint64_t)cs, sizeof(*cs)))
+            return -14;
+        memset(cs, 0, sizeof(*cs));
+        cs->ncpu = sched_cpu_count();
+        for (uint32_t i = 0; i < cs->ncpu; i++)
+            cs->busy_pct[i] = sched_cpu_busy_pct(i);
         return 0;
     }
 
@@ -2937,6 +3044,35 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return 0;
         }
         uint64_t *sf = (uint64_t *)S;
+        if (sf[7] == ASYNC_SIG_MAGIC)
+        {
+            if (!user_range_mapped(cur, S, ASYNC_SIGFRAME_SIZE))
+            {
+                cur->exit_code = SIGSEGV;
+                cur->state = TASK_DEAD;
+                sched_yield();
+                return 0;
+            }
+            registers_t saved;
+            memcpy(&saved, (void *)(S + ASYNC_REGS_OFF), sizeof(saved));
+            if (saved.rip < USER_SPACE_START || saved.rip >= USER_SPACE_END ||
+                saved.userrsp < USER_SPACE_START || saved.userrsp >= USER_SPACE_END)
+            {
+                cur->exit_code = SIGSEGV;
+                cur->state = TASK_DEAD;
+                sched_yield();
+                return 0;
+            }
+            saved.cs = USER_CS_SEL;
+            saved.ss = USER_SS_SEL;
+            saved.ds = USER_SS_SEL;
+            saved.rflags = (saved.rflags & 0xCD5ULL) | 0x202ULL;
+            saved.int_no = 0;
+            saved.err_code = 0;
+            cur->sig_mask = sf[4] & ~((1ull << SIGKILL) | (1ull << SIGSTOP));
+            fpu_restore_state((void *)(S + ASYNC_FPU_OFF));
+            sig_return_iret(&saved);
+        }
         uint64_t saved_rax = sf[1];
         if (sf[2] < USER_SPACE_START || sf[2] >= USER_SPACE_END ||
             sf[5] < USER_SPACE_START || sf[5] >= USER_SPACE_END)

@@ -127,6 +127,7 @@
 #define SYSCALL_GETPGID         105
 #define SYSCALL_GETSID          106
 #define SYSCALL_SETSID          107
+#define SYSCALL_CPUSTAT         108
 #define ZEN_TIOCGWINSZ  0x5413  
 #define ZEN_TIOCSWINSZ  0x5414  
 #define ZEN_TIOCSPTYGID 0x5420
@@ -290,6 +291,11 @@ typedef struct {
     uint64_t freehigh;
     uint32_t mem_unit;
 } sysinfo_t;
+
+typedef struct {
+    uint32_t ncpu;
+    uint32_t busy_pct[16];
+} cpustat_t;
 
 typedef struct {
     uint64_t addr;

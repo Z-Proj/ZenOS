@@ -73,5 +73,6 @@ typedef void (*isr_handler_t)(registers_t *);
 void register_interrupt_handler(uint8_t interrupt, isr_handler_t handler, const char *handler_name);
 void isr_handler(registers_t *regs);
 void irq_handler(registers_t *regs);
+void signal_deliver_on_interrupt(registers_t *regs);
 
 #endif
