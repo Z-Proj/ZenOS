@@ -93,13 +93,19 @@ static inline char *__mlibc_gnu_basename(char *__path) {
 
 #endif /* !__MLIBC_ABI_ONLY */
 
+#if __MLIBC_POSIX_OPTION
+#	include <bits/posix/posix_string.h>
+#endif
+#if !__MLIBC_GLIBC_OPTION && defined(_GNU_SOURCE)
+void *mempcpy(void *__restrict __dest, const void *__restrict __src, size_t __n);
+void explicit_bzero(void *__s, size_t __n);
+int strverscmp(const char *__s1, const char *__s2);
+#endif
+
 #ifdef __cplusplus
 }
 #endif
 
-#if __MLIBC_POSIX_OPTION
-#	include <bits/posix/posix_string.h>
-#endif
 #if __MLIBC_GLIBC_OPTION
 #	include <bits/glibc/glibc_string.h>
 #endif
