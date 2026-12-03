@@ -11,3 +11,5 @@ userland/sysroot/
 NqModels.vhd
 **/NqM/target/
 *.vhd
+pkgfetch.py
+pkgfetch.cfg

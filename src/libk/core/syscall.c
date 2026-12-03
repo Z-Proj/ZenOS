@@ -30,7 +30,7 @@
 #include "../../kernel/sched.h"
 #include "../../drv/hpet.h"
 #include "../../drv/rtc.h"
-#include "../../cpu/acpi/acpi.h"
+#include "../../cpu/uACPI/acpi.h"
 #include "../../cpu/gdt.h"
 #include "../../cpu/smp.h"
 #include "../string.h"

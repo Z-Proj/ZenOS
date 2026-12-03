@@ -16,7 +16,7 @@
 #include "local_apic.h"
 #include "../cpu/idt.h"
 #include "../cpu/isr.h"
-#include "../cpu/acpi/acpi.h"
+#include "../cpu/uACPI/acpi.h"
 #include "../drv/hpet.h"
 #include "../kernel/sched.h"
 #include "../libk/debug/log.h"

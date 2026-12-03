@@ -16,7 +16,7 @@
 #ifndef SMP_H
 #define SMP_H
 #include "stdint.h"
-#include "acpi/acpi.h"
+#include "uACPI/acpi.h"
 
 #define MAX_CPUS 16
 

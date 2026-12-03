@@ -2,32 +2,26 @@
 #ifndef _SCHED_H
 #define _SCHED_H
 
-#include <abi-bits/pid_t.h>
-#include <bits/cpu_set.h>
-#include <bits/threads.h>
-#include <bits/size_t.h>
 #include <mlibc-config.h>
 
-/* MISSING: time_t, struct timespec */
+#include <abi-bits/pid_t.h>
+#include <abi-bits/sched_param.h>
+#include <bits/ansi/time_t.h>
+#include <bits/ansi/timespec.h>
+#include <bits/threads.h>
+#include <bits/cpu_set.h>
+#include <bits/size_t.h>
 
-/* MISSING: POSIX [PS], [SS] and [TSP] options */
+/* MISSING: parts of POSIX [PS], [SS] and [TSP] options */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-#if __MLIBC_LINUX_OPTION
+#if __MLIBC_LINUX_OPTION && defined(_GNU_SOURCE)
 #include <bits/linux/linux_sched.h>
 #include <bits/linux/cpu_set.h>
 #endif
-
-#define SCHED_OTHER 0
-#define SCHED_FIFO 1
-#define SCHED_RR 2
-#define SCHED_BATCH 3
-#define SCHED_IDLE 5
-#define SCHED_DEADLINE 6
-#define SCHED_RESET_ON_FORK 0x40000000
 
 #ifndef __MLIBC_ABI_ONLY
 
@@ -37,6 +31,7 @@ int sched_get_priority_max(int __policy);
 int sched_get_priority_min(int __policy);
 
 int sched_setscheduler(pid_t __pid, int __policy, const struct sched_param *__param);
+int sched_getscheduler(pid_t __pid);
 
 int sched_getparam(pid_t __pid, struct sched_param *__param);
 int sched_setparam(pid_t __pid, const struct sched_param *__param);
@@ -51,3 +46,4 @@ int sched_getaffinity(pid_t __pid, size_t __cpusetsize, cpu_set_t *__mask);
 #endif
 
 #endif /* _SCHED_H */
+

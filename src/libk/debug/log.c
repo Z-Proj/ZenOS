@@ -19,7 +19,7 @@
 #include "serial.h"
 #include "../../drv/vga.h"
 #include "../ports.h"
-#include "../../cpu/acpi/acpi.h"
+#include "../../cpu/uACPI/acpi.h"
 #include "../../cpu/idt.h"
 #include "../string.h"
 #include "../core/mem.h"

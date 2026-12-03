@@ -16,7 +16,7 @@
 #include "vga.h"
 #include "ioapic.h"
 #include "local_apic.h"
-#include "../cpu/acpi/acpi.h"
+#include "../cpu/uACPI/acpi.h"
 #include "../libk/debug/log.h"
 
 uint8_t *g_ioApicAddr;

@@ -3,6 +3,7 @@
 
 #include <abi-bits/pid_t.h>
 #include <abi-bits/sigevent.h>
+#include <abi-bits/sigset_t.h>
 #include <abi-bits/uid_t.h>
 #include <bits/size_t.h>
 
@@ -56,6 +57,7 @@ typedef void (*__sighandler)(int);
 #define SIGPROF 27
 #define SIGWINCH 28
 #define SIGIO 29
+#define SIGPOLL SIGIO
 #define SIGPWR 30
 #define SIGSYS 31
 #define SIGRTMIN 32
@@ -83,7 +85,6 @@ typedef void (*__sighandler)(int);
 #define SS_ONSTACK 1
 #define SS_DISABLE 2
 
-typedef unsigned long sigset_t;
 
 typedef struct __stack {
 	void *ss_sp;

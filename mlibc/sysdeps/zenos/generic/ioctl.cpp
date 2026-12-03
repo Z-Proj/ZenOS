@@ -3,7 +3,7 @@
 #include <sys/ioctl.h>
 
 #include <bits/ensure.h>
-#include <mlibc/posix-sysdeps.hpp>
+#include <mlibc/all-sysdeps.hpp>
 
 int ioctl(int fd, unsigned long request, ...) {
 	va_list args;
@@ -12,8 +12,8 @@ int ioctl(int fd, unsigned long request, ...) {
 	va_end(args);
 
 	int result;
-	MLIBC_CHECK_OR_ENOSYS(mlibc::sys_ioctl, -1);
-	if(int e = mlibc::sys_ioctl(fd, request, arg, &result); e) {
+	
+	if(int e = mlibc::sysdep<Ioctl>(fd, request, arg, &result); e) {
 		errno = e;
 		return -1;
 	}

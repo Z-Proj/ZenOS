@@ -117,40 +117,40 @@ static size_t bounded_length(const char *s, size_t limit) {
 
 namespace mlibc {
 
-void sys_libc_log(const char *message) {
+void Sysdeps<LibcLog>::operator()(const char *message) {
 	zenos_do_syscall3(ZENOS_SYSCALL_LOG, reinterpret_cast<long>(message), 1, 0);
 }
 
-[[noreturn]] void sys_libc_panic() {
-	sys_libc_log("mlibc panic");
-	sys_exit(1);
+[[noreturn]] void Sysdeps<LibcPanic>::operator()() {
+	sysdep<LibcLog>("mlibc panic");
+	sysdep<Exit>(1);
 }
 
-[[noreturn]] void sys_exit(int status) {
+[[noreturn]] void Sysdeps<Exit>::operator()(int status) {
 	zenos_do_syscall1(ZENOS_SYSCALL_EXIT, status);
 	__builtin_unreachable();
 }
 
-int sys_tcb_set(void *pointer) {
+int Sysdeps<TcbSet>::operator()(void *pointer) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_ARCH_PRCTL,
 			ARCH_SET_FS, reinterpret_cast<long>(pointer));
 	return sc_error(ret);
 }
 
-int sys_futex_wait(int *pointer, int expected, const struct timespec *time) {
+int Sysdeps<FutexWait>::operator()(int *pointer, int expected, const struct timespec *time) {
 	(void)time;
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_FUTEX,
 			reinterpret_cast<long>(pointer), ZENOS_FUTEX_WAIT, expected);
 	return sc_error(ret);
 }
 
-int sys_futex_wake(int *pointer) {
+int Sysdeps<FutexWake>::operator()(int *pointer, bool all) {
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_FUTEX,
-			reinterpret_cast<long>(pointer), ZENOS_FUTEX_WAKE, 1);
+			reinterpret_cast<long>(pointer), ZENOS_FUTEX_WAKE, all ? 0x7fffffff : 1);
 	return sc_error(ret);
 }
 
-int sys_vm_map(void *hint, size_t size, int prot, int flags, int fd, off_t offset, void **window) {
+int Sysdeps<VmMap>::operator()(void *hint, size_t size, int prot, int flags, int fd, off_t offset, void **window) {
 	if(fd != -1 || offset)
 		return ENOSYS;
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_MMAP, reinterpret_cast<long>(hint),
@@ -162,27 +162,27 @@ int sys_vm_map(void *hint, size_t size, int prot, int flags, int fd, off_t offse
 	return 0;
 }
 
-int sys_vm_unmap(void *pointer, size_t size) {
+int Sysdeps<VmUnmap>::operator()(void *pointer, size_t size) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_MUNMAP, reinterpret_cast<long>(pointer), size);
 	return sc_error(ret);
 }
 
-int sys_anon_allocate(size_t size, void **pointer) {
-	return sys_vm_map(nullptr, size, PROT_READ | PROT_WRITE,
+int Sysdeps<AnonAllocate>::operator()(size_t size, void **pointer) {
+	return sysdep<VmMap>(nullptr, size, PROT_READ | PROT_WRITE,
 			MAP_PRIVATE | MAP_ANONYMOUS, -1, 0, pointer);
 }
 
-int sys_anon_free(void *pointer, size_t size) {
-	return sys_vm_unmap(pointer, size);
+int Sysdeps<AnonFree>::operator()(void *pointer, size_t size) {
+	return sysdep<VmUnmap>(pointer, size);
 }
 
-int sys_vm_protect(void *pointer, size_t size, int prot) {
+int Sysdeps<VmProtect>::operator()(void *pointer, size_t size, int prot) {
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_MPROTECT,
 			reinterpret_cast<long>(pointer), size, prot);
 	return sc_error(ret);
 }
 
-int sys_openat(int dirfd, const char *path, int flags, mode_t mode, int *fd) {
+int Sysdeps<Openat>::operator()(int dirfd, const char *path, int flags, mode_t mode, int *fd) {
 	(void)mode;
 	if(dirfd != AT_FDCWD)
 		return ENOSYS;
@@ -190,16 +190,16 @@ int sys_openat(int dirfd, const char *path, int flags, mode_t mode, int *fd) {
 			reinterpret_cast<long>(path), flags), fd);
 }
 
-int sys_open(const char *path, int flags, mode_t mode, int *fd) {
-	return sys_openat(AT_FDCWD, path, flags, mode, fd);
+int Sysdeps<Open>::operator()(const char *path, int flags, mode_t mode, int *fd) {
+	return sysdep<Openat>(AT_FDCWD, path, flags, mode, fd);
 }
 
-int sys_open_dir(const char *path, int *handle) {
+int Sysdeps<OpenDir>::operator()(const char *path, int *handle) {
 	return finish_fd(zenos_do_syscall1(ZENOS_SYSCALL_OPENDIR,
 			reinterpret_cast<long>(path)), handle);
 }
 
-int sys_read_entries(int handle, void *buffer, size_t max_size, size_t *bytes_read) {
+int Sysdeps<ReadEntries>::operator()(int handle, void *buffer, size_t max_size, size_t *bytes_read) {
 	size_t written = 0;
 
 	while(written + offsetof(struct dirent, d_name) + 2 <= max_size) {
@@ -232,7 +232,7 @@ int sys_read_entries(int handle, void *buffer, size_t max_size, size_t *bytes_re
 	return 0;
 }
 
-int sys_read(int fd, void *buf, size_t count, ssize_t *bytes_read) {
+int Sysdeps<Read>::operator()(int fd, void *buf, size_t count, ssize_t *bytes_read) {
 	if(is_inet_socket(fd)) {
 		long ret = zenos_do_syscall4(ZENOS_SYSCALL_RECV, fd, reinterpret_cast<long>(buf), count, 0);
 		int e = sc_error(ret);
@@ -249,7 +249,7 @@ int sys_read(int fd, void *buf, size_t count, ssize_t *bytes_read) {
 	return 0;
 }
 
-int sys_write(int fd, const void *buf, size_t count, ssize_t *bytes_written) {
+int Sysdeps<Write>::operator()(int fd, const void *buf, size_t count, ssize_t *bytes_written) {
 	if(is_inet_socket(fd)) {
 		long ret = zenos_do_syscall4(ZENOS_SYSCALL_SEND, fd, reinterpret_cast<long>(buf), count, 0);
 		int e = sc_error(ret);
@@ -268,7 +268,7 @@ int sys_write(int fd, const void *buf, size_t count, ssize_t *bytes_written) {
 	return 0;
 }
 
-int sys_seek(int fd, off_t offset, int whence, off_t *new_offset) {
+int Sysdeps<Seek>::operator()(int fd, off_t offset, int whence, off_t *new_offset) {
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_LSEEK, fd, offset, whence);
 	int e = sc_error(ret);
 	if(e)
@@ -277,7 +277,7 @@ int sys_seek(int fd, off_t offset, int whence, off_t *new_offset) {
 	return 0;
 }
 
-int sys_close(int fd) {
+int Sysdeps<Close>::operator()(int fd) {
 	if(is_inet_socket(fd)) {
 		long ret = zenos_do_syscall1(ZENOS_SYSCALL_CLOSESOCKET, fd);
 		set_inet_socket(fd, false);
@@ -287,7 +287,7 @@ int sys_close(int fd) {
 	return sc_error(ret);
 }
 
-int sys_clock_get(int clock, time_t *secs, long *nanos) {
+int Sysdeps<ClockGet>::operator()(int clock, time_t *secs, long *nanos) {
 	struct timespec ts{};
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_CLOCK_GETTIME, clock, reinterpret_cast<long>(&ts));
 	int e = sc_error(ret);
@@ -298,14 +298,14 @@ int sys_clock_get(int clock, time_t *secs, long *nanos) {
 	return 0;
 }
 
-int sys_clock_getres(int clock, time_t *secs, long *nanos) {
+int Sysdeps<ClockGetres>::operator()(int clock, time_t *secs, long *nanos) {
 	(void)clock;
 	*secs = 0;
 	*nanos = 1;
 	return 0;
 }
 
-int sys_sleep(time_t *secs, long *nanos) {
+int Sysdeps<Sleep>::operator()(time_t *secs, long *nanos) {
 	struct timespec req{};
 	req.tv_sec = *secs;
 	req.tv_nsec = *nanos;
@@ -318,46 +318,46 @@ int sys_sleep(time_t *secs, long *nanos) {
 	return 0;
 }
 
-int sys_isatty(int fd) {
+int Sysdeps<Isatty>::operator()(int fd) {
 	struct winsize ws{};
 	int ignored = 0;
-	if(!sys_ioctl(fd, TIOCGWINSZ, &ws, &ignored))
+	if(!sysdep<Ioctl>(fd, TIOCGWINSZ, &ws, &ignored))
 		return 0;
 	return ENOTTY;
 }
 
-int sys_ttyname(int fd, char *buf, size_t size) {
+int Sysdeps<Ttyname>::operator()(int fd, char *buf, size_t size) {
 	static constexpr const char path[] = "/dev/tty";
 	if(size < sizeof(path))
 		return ERANGE;
-	if(int e = sys_isatty(fd); e)
+	if(int e = sysdep<Isatty>(fd); e)
 		return e;
 	memcpy(buf, path, sizeof(path));
 	return 0;
 }
 
-int sys_getcwd(char *buffer, size_t size) {
+int Sysdeps<GetCwd>::operator()(char *buffer, size_t size) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_GETCWD, reinterpret_cast<long>(buffer), size);
 	return sc_error(ret);
 }
 
-int sys_chdir(const char *path) {
+int Sysdeps<Chdir>::operator()(const char *path) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_CHDIR, reinterpret_cast<long>(path));
 	return sc_error(ret);
 }
 
-int sys_mkdir(const char *path, mode_t mode) {
+int Sysdeps<Mkdir>::operator()(const char *path, mode_t mode) {
 	(void)mode;
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_MKDIR, reinterpret_cast<long>(path));
 	return sc_error(ret);
 }
 
-int sys_rmdir(const char *path) {
+int Sysdeps<Rmdir>::operator()(const char *path) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_RMDIR, reinterpret_cast<long>(path));
 	return sc_error(ret);
 }
 
-int sys_unlinkat(int dirfd, const char *path, int flags) {
+int Sysdeps<Unlinkat>::operator()(int dirfd, const char *path, int flags) {
 	if(dirfd != AT_FDCWD)
 		return ENOSYS;
 	long ret = flags & AT_REMOVEDIR
@@ -366,32 +366,32 @@ int sys_unlinkat(int dirfd, const char *path, int flags) {
 	return sc_error(ret);
 }
 
-int sys_rename(const char *path, const char *new_path) {
+int Sysdeps<Rename>::operator()(const char *path, const char *new_path) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_RENAME,
 			reinterpret_cast<long>(path), reinterpret_cast<long>(new_path));
 	return sc_error(ret);
 }
 
-int sys_renameat(int olddirfd, const char *old_path, int newdirfd, const char *new_path) {
+int Sysdeps<Renameat>::operator()(int olddirfd, const char *old_path, int newdirfd, const char *new_path) {
 	if(olddirfd != AT_FDCWD || newdirfd != AT_FDCWD)
 		return ENOSYS;
-	return sys_rename(old_path, new_path);
+	return sysdep<Rename>(old_path, new_path);
 }
 
-int sys_access(const char *path, int mode) {
+int Sysdeps<Access>::operator()(const char *path, int mode) {
 	(void)mode;
 	struct stat st{};
-	return sys_stat(fsfd_target::path, -1, path, 0, &st);
+	return sysdep<Stat>(fsfd_target::path, -1, path, 0, &st);
 }
 
-int sys_faccessat(int dirfd, const char *pathname, int mode, int flags) {
+int Sysdeps<Faccessat>::operator()(int dirfd, const char *pathname, int mode, int flags) {
 	(void)flags;
 	if(dirfd != AT_FDCWD)
 		return ENOSYS;
-	return sys_access(pathname, mode);
+	return sysdep<Access>(pathname, mode);
 }
 
-int sys_stat(fsfd_target fsfdt, int fd, const char *path, int flags, struct stat *statbuf) {
+int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int fd, const char *path, int flags, struct stat *statbuf) {
 	(void)flags;
 	zenos_stat zst{};
 	long ret = -1;
@@ -414,7 +414,7 @@ int sys_stat(fsfd_target fsfdt, int fd, const char *path, int flags, struct stat
 	return 0;
 }
 
-int sys_statvfs(const char *path, struct statvfs *out) {
+int Sysdeps<Statvfs>::operator()(const char *path, struct statvfs *out) {
 	zenos_statfs zst{};
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_STATFS,
 			reinterpret_cast<long>(path), reinterpret_cast<long>(&zst));
@@ -425,7 +425,7 @@ int sys_statvfs(const char *path, struct statvfs *out) {
 	return 0;
 }
 
-int sys_fstatvfs(int fd, struct statvfs *out) {
+int Sysdeps<Fstatvfs>::operator()(int fd, struct statvfs *out) {
 	zenos_statfs zst{};
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_FSTATFS,
 			fd, reinterpret_cast<long>(&zst));
@@ -436,18 +436,18 @@ int sys_fstatvfs(int fd, struct statvfs *out) {
 	return 0;
 }
 
-int sys_dup(int fd, int flags, int *newfd) {
+int Sysdeps<Dup>::operator()(int fd, int flags, int *newfd) {
 	(void)flags;
 	return finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, 0), newfd);
 }
 
-int sys_dup2(int fd, int flags, int newfd) {
+int Sysdeps<Dup2>::operator()(int fd, int flags, int newfd) {
 	(void)flags;
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_DUP2, fd, newfd);
 	return sc_error(ret);
 }
 
-int sys_fcntl(int fd, int request, va_list args, int *result) {
+int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 	switch(request) {
 		case F_GETFD:
 			*result = 0;
@@ -473,7 +473,7 @@ int sys_fcntl(int fd, int request, va_list args, int *result) {
 	}
 }
 
-int sys_poll(struct pollfd *fds, nfds_t count, int timeout, int *num_events) {
+int Sysdeps<Poll>::operator()(struct pollfd *fds, nfds_t count, int timeout, int *num_events) {
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_POLL,
 			reinterpret_cast<long>(fds), count, timeout);
 	if(int e = sc_error(ret))
@@ -482,11 +482,11 @@ int sys_poll(struct pollfd *fds, nfds_t count, int timeout, int *num_events) {
 	return 0;
 }
 
-int sys_readv(int fd, const struct iovec *iovs, int iovc, ssize_t *bytes_read) {
+int Sysdeps<Readv>::operator()(int fd, const struct iovec *iovs, int iovc, ssize_t *bytes_read) {
 	ssize_t total = 0;
 	for(int i = 0; i < iovc; i++) {
 		ssize_t chunk = 0;
-		int e = sys_read(fd, iovs[i].iov_base, iovs[i].iov_len, &chunk);
+		int e = sysdep<Read>(fd, iovs[i].iov_base, iovs[i].iov_len, &chunk);
 		if(e)
 			return e;
 		total += chunk;
@@ -497,11 +497,11 @@ int sys_readv(int fd, const struct iovec *iovs, int iovc, ssize_t *bytes_read) {
 	return 0;
 }
 
-int sys_writev(int fd, const struct iovec *iovs, int iovc, ssize_t *bytes_written) {
+int Sysdeps<Writev>::operator()(int fd, const struct iovec *iovs, int iovc, ssize_t *bytes_written) {
 	ssize_t total = 0;
 	for(int i = 0; i < iovc; i++) {
 		ssize_t chunk = 0;
-		int e = sys_write(fd, iovs[i].iov_base, iovs[i].iov_len, &chunk);
+		int e = sysdep<Write>(fd, iovs[i].iov_base, iovs[i].iov_len, &chunk);
 		if(e)
 			return e;
 		total += chunk;
@@ -512,37 +512,37 @@ int sys_writev(int fd, const struct iovec *iovs, int iovc, ssize_t *bytes_writte
 	return 0;
 }
 
-int sys_pread(int fd, void *buf, size_t n, off_t off, ssize_t *bytes_read) {
+int Sysdeps<Pread>::operator()(int fd, void *buf, size_t n, off_t off, ssize_t *bytes_read) {
 	off_t old_off = 0;
-	int e = sys_seek(fd, 0, SEEK_CUR, &old_off);
+	int e = sysdep<Seek>(fd, 0, SEEK_CUR, &old_off);
 	if(e)
 		return e;
 	off_t target = 0;
-	e = sys_seek(fd, off, SEEK_SET, &target);
+	e = sysdep<Seek>(fd, off, SEEK_SET, &target);
 	if(e)
 		return e;
-	e = sys_read(fd, buf, n, bytes_read);
+	e = sysdep<Read>(fd, buf, n, bytes_read);
 	off_t ignored = 0;
-	sys_seek(fd, old_off, SEEK_SET, &ignored);
+	sysdep<Seek>(fd, old_off, SEEK_SET, &ignored);
 	return e;
 }
 
-int sys_pwrite(int fd, const void *buf, size_t n, off_t off, ssize_t *bytes_written) {
+int Sysdeps<Pwrite>::operator()(int fd, const void *buf, size_t n, off_t off, ssize_t *bytes_written) {
 	off_t old_off = 0;
-	int e = sys_seek(fd, 0, SEEK_CUR, &old_off);
+	int e = sysdep<Seek>(fd, 0, SEEK_CUR, &old_off);
 	if(e)
 		return e;
 	off_t target = 0;
-	e = sys_seek(fd, off, SEEK_SET, &target);
+	e = sysdep<Seek>(fd, off, SEEK_SET, &target);
 	if(e)
 		return e;
-	e = sys_write(fd, buf, n, bytes_written);
+	e = sysdep<Write>(fd, buf, n, bytes_written);
 	off_t ignored = 0;
-	sys_seek(fd, old_off, SEEK_SET, &ignored);
+	sysdep<Seek>(fd, old_off, SEEK_SET, &ignored);
 	return e;
 }
 
-int sys_ioctl(int fd, unsigned long request, void *arg, int *result) {
+int Sysdeps<Ioctl>::operator()(int fd, unsigned long request, void *arg, int *result) {
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_IOCTL, fd, request, reinterpret_cast<long>(arg));
 	int e = sc_error(ret);
 	if(e)
@@ -551,15 +551,15 @@ int sys_ioctl(int fd, unsigned long request, void *arg, int *result) {
 	return 0;
 }
 
-int sys_tcgetattr(int fd, struct termios *attr) {
+int Sysdeps<Tcgetattr>::operator()(int fd, struct termios *attr) {
 	int result = 0;
-	int e = sys_ioctl(fd, TCGETS, attr, &result);
+	int e = sysdep<Ioctl>(fd, TCGETS, attr, &result);
 	if(e)
 		return e;
 	return 0;
 }
 
-int sys_tcsetattr(int fd, int optional_action, const struct termios *attr) {
+int Sysdeps<Tcsetattr>::operator()(int fd, int optional_action, const struct termios *attr) {
 	unsigned long req = TCSETS;
 	switch(optional_action) {
 		case TCSANOW:
@@ -575,24 +575,24 @@ int sys_tcsetattr(int fd, int optional_action, const struct termios *attr) {
 			return EINVAL;
 	}
 	int result = 0;
-	return sys_ioctl(fd, req, const_cast<struct termios *>(attr), &result);
+	return sysdep<Ioctl>(fd, req, const_cast<struct termios *>(attr), &result);
 }
 
-int sys_tcdrain(int fd) {
-	return sys_isatty(fd);
+int Sysdeps<Tcdrain>::operator()(int fd) {
+	return sysdep<Isatty>(fd);
 }
 
-int sys_tcflow(int fd, int action) {
+int Sysdeps<Tcflow>::operator()(int fd, int action) {
 	(void)action;
-	return sys_isatty(fd);
+	return sysdep<Isatty>(fd);
 }
 
-int sys_tcflush(int fd, int queue) {
+int Sysdeps<Tcflush>::operator()(int fd, int queue) {
 	(void)queue;
-	return sys_isatty(fd);
+	return sysdep<Isatty>(fd);
 }
 
-int sys_sigaction(int sig, const struct sigaction *act, struct sigaction *oldact) {
+int Sysdeps<Sigaction>::operator()(int sig, const struct sigaction *act, struct sigaction *oldact) {
 	zenos_sigaction kact{};
 	zenos_sigaction kold{};
 	if(act) {
@@ -622,7 +622,7 @@ int sys_sigaction(int sig, const struct sigaction *act, struct sigaction *oldact
 	return 0;
 }
 
-int sys_sigprocmask(int how, const sigset_t *set, sigset_t *retrieve) {
+int Sysdeps<Sigprocmask>::operator()(int how, const sigset_t *set, sigset_t *retrieve) {
 	uint64_t new_mask = set ? static_cast<uint64_t>(*set) : 0;
 	uint64_t old_mask = 0;
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_SIGPROCMASK, how,
@@ -636,18 +636,18 @@ int sys_sigprocmask(int how, const sigset_t *set, sigset_t *retrieve) {
 	return 0;
 }
 
-void sys_yield() {
+void Sysdeps<Yield>::operator()() {
 	zenos_do_syscall0(ZENOS_SYSCALL_YIELD);
 }
 
-int sys_pipe(int *fds, int flags) {
+int Sysdeps<Pipe>::operator()(int *fds, int flags) {
 	if(flags)
 		return ENOSYS;
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_PIPE, reinterpret_cast<long>(fds));
 	return sc_error(ret);
 }
 
-int sys_fork(pid_t *child) {
+int Sysdeps<Fork>::operator()(pid_t *child) {
 	long ret = zenos_do_syscall0(ZENOS_SYSCALL_FORK);
 	int e = sc_error(ret);
 	if(e)
@@ -656,13 +656,13 @@ int sys_fork(pid_t *child) {
 	return 0;
 }
 
-int sys_execve(const char *path, char *const argv[], char *const envp[]) {
+int Sysdeps<Execve>::operator()(const char *path, char *const argv[], char *const envp[]) {
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_EXEC, reinterpret_cast<long>(path),
 			compute_argc(argv), reinterpret_cast<long>(argv), reinterpret_cast<long>(envp));
 	return sc_error(ret);
 }
 
-int sys_waitpid(pid_t pid, int *status, int flags, struct rusage *ru, pid_t *ret_pid) {
+int Sysdeps<Waitpid>::operator()(pid_t pid, int *status, int flags, struct rusage *ru, pid_t *ret_pid) {
 	(void)ru;
 	if(status)
 		*status = 0;
@@ -670,15 +670,15 @@ int sys_waitpid(pid_t pid, int *status, int flags, struct rusage *ru, pid_t *ret
 	return translate_status(ret, status, ret_pid);
 }
 
-pid_t sys_getpid() {
+pid_t Sysdeps<GetPid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETPID);
 }
 
-pid_t sys_getppid() {
+pid_t Sysdeps<GetPpid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETPPID);
 }
 
-int sys_getpgid(pid_t pid, pid_t *pgid) {
+int Sysdeps<GetPgid>::operator()(pid_t pid, pid_t *pgid) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_GETPGID, pid);
 	int e = sc_error(ret);
 	if(e)
@@ -687,7 +687,7 @@ int sys_getpgid(pid_t pid, pid_t *pgid) {
 	return 0;
 }
 
-int sys_getsid(pid_t pid, pid_t *sid) {
+int Sysdeps<GetSid>::operator()(pid_t pid, pid_t *sid) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_GETSID, pid);
 	int e = sc_error(ret);
 	if(e)
@@ -696,12 +696,12 @@ int sys_getsid(pid_t pid, pid_t *sid) {
 	return 0;
 }
 
-int sys_setpgid(pid_t pid, pid_t pgid) {
+int Sysdeps<SetPgid>::operator()(pid_t pid, pid_t pgid) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_SETPGID, pid, pgid);
 	return sc_error(ret);
 }
 
-int sys_setsid(pid_t *sid) {
+int Sysdeps<SetSid>::operator()(pid_t *sid) {
 	long ret = zenos_do_syscall0(ZENOS_SYSCALL_SETSID);
 	int e = sc_error(ret);
 	if(e)
@@ -710,66 +710,41 @@ int sys_setsid(pid_t *sid) {
 	return 0;
 }
 
-uid_t sys_getuid() {
+uid_t Sysdeps<GetUid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETUID);
 }
 
-gid_t sys_getgid() {
+gid_t Sysdeps<GetGid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETGID);
 }
 
-uid_t sys_geteuid() {
+uid_t Sysdeps<GetEuid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETEUID);
 }
 
-gid_t sys_getegid() {
+gid_t Sysdeps<GetEgid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETEGID);
 }
 
-int sys_getaffinity(pid_t pid, size_t cpusetsize, cpu_set_t *mask) {
+int Sysdeps<GetAffinity>::operator()(pid_t pid, size_t cpusetsize, cpu_set_t *mask) {
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_SCHED_GETAFFINITY,
 			pid, cpusetsize, reinterpret_cast<long>(mask));
 	return sc_error(ret);
 }
 
-int sys_sysinfo(struct sysinfo *info) {
-	zenos_sysinfo zi{};
-	long ret = zenos_do_syscall1(ZENOS_SYSCALL_SYSINFO, reinterpret_cast<long>(&zi));
-	int e = sc_error(ret);
-	if(e)
-		return e;
-
-	memset(info, 0, sizeof(*info));
-	info->uptime = zi.uptime;
-	info->loads[0] = zi.loads[0];
-	info->loads[1] = zi.loads[1];
-	info->loads[2] = zi.loads[2];
-	info->totalram = zi.totalram;
-	info->freeram = zi.freeram;
-	info->sharedram = zi.sharedram;
-	info->bufferram = zi.bufferram;
-	info->totalswap = zi.totalswap;
-	info->freeswap = zi.freeswap;
-	info->procs = zi.procs;
-	info->totalhigh = zi.totalhigh;
-	info->freehigh = zi.freehigh;
-	info->mem_unit = zi.mem_unit;
-	return 0;
-}
-
-int sys_kill(int pid, int signal) {
+int Sysdeps<Kill>::operator()(int pid, int signal) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_KILL, pid, signal);
 	return sc_error(ret);
 }
 
-int sys_uname(struct utsname *buf) {
+int Sysdeps<Uname>::operator()(struct utsname *buf) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_UNAME, reinterpret_cast<long>(buf));
 	return sc_error(ret);
 }
 
-int sys_gethostname(char *buffer, size_t bufsize) {
+int Sysdeps<GetHostname>::operator()(char *buffer, size_t bufsize) {
 	struct utsname uts{};
-	int e = sys_uname(&uts);
+	int e = sysdep<Uname>(&uts);
 	if(e)
 		return e;
 	size_t len = bounded_length(uts.nodename, sizeof(uts.nodename));
@@ -780,68 +755,68 @@ int sys_gethostname(char *buffer, size_t bufsize) {
 	return 0;
 }
 
-int sys_mkdirat(int dirfd, const char *path, mode_t mode) {
+int Sysdeps<Mkdirat>::operator()(int dirfd, const char *path, mode_t mode) {
 	if(dirfd != AT_FDCWD)
 		return ENOSYS;
-	return sys_mkdir(path, mode);
+	return sysdep<Mkdir>(path, mode);
 }
 
-int sys_ftruncate(int fd, size_t size) {
+int Sysdeps<Ftruncate>::operator()(int fd, size_t size) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_FTRUNCATE, fd, size);
 	return sc_error(ret);
 }
 
-int sys_fsync(int fd) {
+int Sysdeps<Fsync>::operator()(int fd) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_FSYNC, fd);
 	return sc_error(ret);
 }
 
-int sys_fdatasync(int fd) {
-	return sys_fsync(fd);
+int Sysdeps<Fdatasync>::operator()(int fd) {
+	return sysdep<Fsync>(fd);
 }
 
-int sys_chmod(const char *pathname, mode_t mode) {
+int Sysdeps<Chmod>::operator()(const char *pathname, mode_t mode) {
 	(void)mode;
 	struct stat st{};
-	return sys_stat(fsfd_target::path, -1, pathname, 0, &st);
+	return sysdep<Stat>(fsfd_target::path, -1, pathname, 0, &st);
 }
 
-int sys_fchmod(int fd, mode_t mode) {
+int Sysdeps<Fchmod>::operator()(int fd, mode_t mode) {
 	(void)mode;
 	struct stat st{};
-	return sys_stat(fsfd_target::fd, fd, nullptr, 0, &st);
+	return sysdep<Stat>(fsfd_target::fd, fd, nullptr, 0, &st);
 }
 
-int sys_fchmodat(int fd, const char *pathname, mode_t mode, int flags) {
+int Sysdeps<Fchmodat>::operator()(int fd, const char *pathname, mode_t mode, int flags) {
 	(void)flags;
 	if(fd != AT_FDCWD)
 		return ENOSYS;
-	return sys_chmod(pathname, mode);
+	return sysdep<Chmod>(pathname, mode);
 }
 
-int sys_fchownat(int dirfd, const char *pathname, uid_t owner, gid_t group, int flags) {
+int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, gid_t group, int flags) {
 	(void)owner;
 	(void)group;
 	(void)flags;
 	if(dirfd != AT_FDCWD)
 		return ENOSYS;
 	struct stat st{};
-	return sys_stat(fsfd_target::path, -1, pathname, 0, &st);
+	return sysdep<Stat>(fsfd_target::path, -1, pathname, 0, &st);
 }
 
-int sys_clone(void *tcb, pid_t *pid_out, void *stack) {
+int Sysdeps<Clone>::operator()(void *tcb, pid_t *pid_out, void *stack) {
 	(void)tcb;
 	(void)pid_out;
 	(void)stack;
 	return ENOSYS;
 }
 
-[[noreturn]] void sys_thread_exit() {
+[[noreturn]] void Sysdeps<ThreadExit>::operator()() {
 	zenos_do_syscall1(ZENOS_SYSCALL_EXIT, 0);
 	__builtin_unreachable();
 }
 
-int sys_socket(int domain, int type, int protocol, int *fd) {
+int Sysdeps<Socket>::operator()(int domain, int type, int protocol, int *fd) {
 	int base_type = type & ~(SOCK_CLOEXEC | SOCK_NONBLOCK);
 	if(domain == AF_INET) {
 		if(base_type != SOCK_STREAM)
@@ -858,25 +833,25 @@ int sys_socket(int domain, int type, int protocol, int *fd) {
 	return finish_fd(ret, fd);
 }
 
-int sys_bind(int fd, const struct sockaddr *addr, socklen_t addrlen) {
+int Sysdeps<Bind>::operator()(int fd, const struct sockaddr *addr, socklen_t addrlen) {
 	(void)addrlen;
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_UNIX_BIND,
 			fd, reinterpret_cast<long>(addr));
 	return sc_error(ret);
 }
 
-int sys_listen(int fd, int backlog) {
+int Sysdeps<Listen>::operator()(int fd, int backlog) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_UNIX_LISTEN, fd, backlog);
 	return sc_error(ret);
 }
 
-int sys_accept(int fd, int *newfd, struct sockaddr *addr, socklen_t *addrlen, int flags) {
+int Sysdeps<Accept>::operator()(int fd, int *newfd, struct sockaddr *addr, socklen_t *addrlen, int flags) {
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_UNIX_ACCEPT, fd,
 			reinterpret_cast<long>(addr), reinterpret_cast<long>(addrlen), flags);
 	return finish_fd(ret, newfd);
 }
 
-int sys_connect(int fd, const struct sockaddr *addr, socklen_t addrlen) {
+int Sysdeps<Connect>::operator()(int fd, const struct sockaddr *addr, socklen_t addrlen) {
 	if((addr && addr->sa_family == AF_INET) || is_inet_socket(fd)) {
 		if(!addr || addrlen < sizeof(struct sockaddr_in))
 			return EINVAL;
@@ -892,7 +867,7 @@ int sys_connect(int fd, const struct sockaddr *addr, socklen_t addrlen) {
 	return sc_error(ret);
 }
 
-int sys_msg_send(int fd, const struct msghdr *msg, int flags, ssize_t *bytes_written) {
+int Sysdeps<MsgSend>::operator()(int fd, const struct msghdr *msg, int flags, ssize_t *bytes_written) {
 	if (!msg || !msg->msg_iov || msg->msg_iovlen == 0)
 		return EINVAL;
 	ssize_t total = 0;
@@ -927,7 +902,7 @@ int sys_msg_send(int fd, const struct msghdr *msg, int flags, ssize_t *bytes_wri
 	return 0;
 }
 
-int sys_msg_recv(int fd, struct msghdr *msg, int flags, ssize_t *bytes_read) {
+int Sysdeps<MsgRecv>::operator()(int fd, struct msghdr *msg, int flags, ssize_t *bytes_read) {
 	if (!msg || !msg->msg_iov || msg->msg_iovlen == 0)
 		return EINVAL;
 	ssize_t total = 0;
@@ -965,7 +940,7 @@ int sys_msg_recv(int fd, struct msghdr *msg, int flags, ssize_t *bytes_read) {
 	return 0;
 }
 
-int sys_sockname(int fd, struct sockaddr *addr, socklen_t max_addr_length,
+int Sysdeps<Sockname>::operator()(int fd, struct sockaddr *addr, socklen_t max_addr_length,
 		socklen_t *actual_length) {
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_GETSOCKNAME,
 			fd, reinterpret_cast<long>(addr), max_addr_length,
@@ -974,17 +949,17 @@ int sys_sockname(int fd, struct sockaddr *addr, socklen_t max_addr_length,
 	return e;
 }
 
-int sys_getsockopt(int fd, int layer, int number, void *buffer, socklen_t *size) {
+int Sysdeps<GetSockopt>::operator()(int fd, int layer, int number, void *buffer, socklen_t *size) {
 	(void)fd; (void)layer; (void)number; (void)buffer; (void)size;
 	return ENOSYS;
 }
 
-int sys_setsockopt(int fd, int layer, int number, const void *buffer, socklen_t size) {
+int Sysdeps<SetSockopt>::operator()(int fd, int layer, int number, const void *buffer, socklen_t size) {
 	(void)fd; (void)layer; (void)number; (void)buffer; (void)size;
 	return 0;
 }
 
-int sys_shutdown(int fd, int how) {
+int Sysdeps<Shutdown>::operator()(int fd, int how) {
 	if(is_inet_socket(fd)) {
 		long ret = zenos_do_syscall2(ZENOS_SYSCALL_CLOSESOCKET, fd, how);
 		return sc_error(ret);
@@ -993,7 +968,7 @@ int sys_shutdown(int fd, int how) {
 	return sc_error(ret);
 }
 
-int sys_peername(int fd, struct sockaddr *addr, socklen_t max_addr_length,
+int Sysdeps<Peername>::operator()(int fd, struct sockaddr *addr, socklen_t max_addr_length,
 		socklen_t *actual_length) {
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_GETPEERNAME,
 			fd, reinterpret_cast<long>(addr), max_addr_length,
@@ -1001,7 +976,7 @@ int sys_peername(int fd, struct sockaddr *addr, socklen_t max_addr_length,
 	return sc_error(ret);
 }
 
-int sys_socketpair(int domain, int type_and_flags, int proto, int *fds) {
+int Sysdeps<Socketpair>::operator()(int domain, int type_and_flags, int proto, int *fds) {
 	(void)proto;
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_UNIX_SOCKETPAIR, domain,
 			type_and_flags, reinterpret_cast<long>(fds));

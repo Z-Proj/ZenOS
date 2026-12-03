@@ -20,7 +20,7 @@ LD := ld.lld
 endif
 KERNEL_OPT ?= -O3
 
-CFLAGS = -mcmodel=kernel -m64 \
+CFLAGS = -Isrc/cpu/uACPI/include -mcmodel=kernel -m64 \
          -march=x86-64 -mtune=generic \
          -ffreestanding -fno-stack-protector \
          -fno-pie -fno-pic \
@@ -216,7 +216,7 @@ qemuExtended:
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
-	-smp 4 \
+	-smp 16 \
 	-serial stdio \
 	-netdev user,id=net0 \
 	-display sdl \

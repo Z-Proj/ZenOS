@@ -131,7 +131,10 @@ $(APP): $(OBJS)
 install: $(APP)
 	$(FATMAN) $(VHD) mkdir /ClassiCube || true
 	$(FATMAN) $(VHD) mkdir /ClassiCube/texpacks || true
+	$(FATMAN) $(VHD) mkdir /ClassiCube/maps || true
 	$(FATMAN) $(VHD) import default.zip /ClassiCube/texpacks/default.zip || true
+	$(FATMAN) $(VHD) import Contest.cw /ClassiCube/maps/Contest.cw || true
+	$(FATMAN) $(VHD) import Christmas.cw /ClassiCube/maps/Christmas.cw || true
 	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
 	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 	@$(INSTALL_HOOK)

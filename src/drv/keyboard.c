@@ -24,7 +24,7 @@
 #include "../libk/string.h"
 #include "../libk/core/mem.h"
 #include "../kernel/sched.h"
-#include "../cpu/acpi/acpi.h"
+#include "../cpu/uACPI/acpi.h"
 #include <stdbool.h>
 
 #define PS2_DATA_PORT        0x60

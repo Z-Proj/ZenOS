@@ -62,7 +62,7 @@
 #include "../drv/net/e1000.h"
 #include "../drv/net/pci.h"
 #include "../drv/net/net.h"
-#include "../cpu/acpi/acpi.h"
+#include "../cpu/uACPI/acpi.h"
 #include "../drv/speaker.h"
 #include "../libk/core/elf.h"
 #include "../drv/keyboard.h"
