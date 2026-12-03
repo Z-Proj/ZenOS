@@ -16,7 +16,7 @@ void uacpi_log(uacpi_log_level, const uacpi_char*, ...);
 #endif
 
 #ifndef UACPI_END_OF_LOG_MSG
-#define UACPI_END_OF_LOG_MSG "\n"
+#define UACPI_END_OF_LOG_MSG ""
 #endif
 
 #define uacpi_log_lvl(lvl, fmt, ...)                                    \

@@ -10,33 +10,44 @@ deps_libbb/xconnect.o := \
     $(wildcard include/config/feature/unix/local.h) \
     $(wildcard include/config/feature/prefer/ipv4/address.h) \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/types.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/size_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ssize_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/off_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/id_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/uid_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/gid_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/pid_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/mode_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/dev_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/types.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/ino_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/blksize_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/mlibc-config.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/blkcnt_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/nlink_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ansi/time_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/suseconds_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/types.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/blksize_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ansi/clock_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/clockid_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/dev_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/fsblkcnt_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/fsfilcnt_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/fd_set.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/gid_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/id_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/ino_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/mode_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/nlink_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/off_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/pid_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/pthread_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/reclen_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/size_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ssize_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/suseconds_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ansi/time_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/timer_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/uid_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/pthread_types.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/pthread_attr_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/pthread_sizes.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/fd_set.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/endian.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/stdint.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/wchar.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/select.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/signal.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/sigevent.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/sigval.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/sigset_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ansi/timespec.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/timeval.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/timeval.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/socket.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/socklen_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/iovec.h \
@@ -50,9 +61,9 @@ deps_libbb/xconnect.o := \
   /usr/bin/../lib/clang/22/include/__stddef_offsetof.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/netinet/in.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/in.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/mlibc-config.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/in_addr_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/in_port_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/sa_family_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/arpa/inet.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/net/if.h \
     $(wildcard include/config/namesize.h) \
@@ -139,10 +150,11 @@ deps_libbb/xconnect.o := \
     $(wildcard include/config/nommu.h) \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/limits.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/limits.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/sig-limits.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/byteswap.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/endian.h \
   /usr/bin/../lib/clang/22/include/stdbool.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/unistd.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/null.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/access.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/seek-whence.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/ctype.h \
@@ -153,6 +165,9 @@ deps_libbb/xconnect.o := \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/errno.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/fcntl.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/fcntl.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/stat.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/stat.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/stat.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/inttypes.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/wchar_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/netdb.h \
@@ -160,20 +175,17 @@ deps_libbb/xconnect.o := \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/machine.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/signal.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/posix_signal.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/pthread_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/threads.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/clockid_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/cpu_set.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/sigset_t.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/glibc/glibc_signal.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/paths.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/stdio.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/null.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/file.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/posix_stdio.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/stdlib.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/alloca.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/wait.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/alloca.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/posix_stdlib.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/glibc/glibc_stdlib.h \
   /usr/bin/../lib/clang/22/include/stdarg.h \
   /usr/bin/../lib/clang/22/include/__stdarg_header_macro.h \
   /usr/bin/../lib/clang/22/include/__stdarg___gnuc_va_list.h \
@@ -184,32 +196,29 @@ deps_libbb/xconnect.o := \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/string.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/strings.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/posix_string.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/glibc/glibc_string.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/libgen.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/poll.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/poll.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/poll.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/ioctl.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/ioctls.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/asm/ioctls.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/asm/ioctl.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/winsize.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/mman.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/vm-flags.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/resource.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/resource.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/rlim_t.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/stat.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/stat.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/stat.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/time.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/posix_sys_time.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/time.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/timer_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/sysmacros.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/wait.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/termios.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/termios.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/winsize.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/ttydefaults.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/time.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ansi/tm.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/posix/posix_time.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/sys/param.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/pwd.h \

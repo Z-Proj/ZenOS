@@ -22,7 +22,7 @@
  * Optional string to suffix all uACPI log messages with.
  */
 #ifndef UACPI_END_OF_LOG_MSG
-    #define UACPI_END_OF_LOG_MSG "\n"
+    #define UACPI_END_OF_LOG_MSG ""
 #endif
 
 #ifndef UACPI_DEFAULT_LOG_LEVEL

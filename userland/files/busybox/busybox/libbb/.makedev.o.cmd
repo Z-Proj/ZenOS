@@ -8,7 +8,9 @@ deps_libbb/makedev.o := \
     $(wildcard include/config/little/endian.h) \
     $(wildcard include/config/nommu.h) \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/limits.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/mlibc-config.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/limits.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/abi-bits/sig-limits.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/byteswap.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/endian.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/stdint.h \
@@ -16,7 +18,7 @@ deps_libbb/makedev.o := \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/wchar.h \
   /usr/bin/../lib/clang/22/include/stdbool.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/unistd.h \
-  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/mlibc-config.h \
+  /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/null.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/size_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/ssize_t.h \
   /home/nqetm/Documents/OSDev/ZenOS/userland/files/busybox/../../sysroot/usr/include/bits/off_t.h \
