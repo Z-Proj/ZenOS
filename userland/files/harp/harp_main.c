@@ -57,7 +57,7 @@
 
 #define BLUR_R 6
 #define DARKEN_PCT 255
-#define DASH_H 52
+#define DASH_H 46
 #define DASH_MARGIN 8
 #define TITLEBAR_H 28
 

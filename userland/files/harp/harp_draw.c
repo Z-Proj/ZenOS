@@ -40,22 +40,22 @@
 #include "harp_draw.h"
 #include "harp_wm.h"
 
-#define FONT_SIZE    24
+#define FONT_SIZE    16
 #define BASELINE(y)  ((y) + FONT_SIZE + 1)
-#define LAUNCH_FONT_SIZE 16
+#define LAUNCH_FONT_SIZE 14
 #define LAUNCH_BASELINE(y) ((y) + LAUNCH_FONT_SIZE + 1)
 #define TITLEBAR_H   28
 #define WIN_R        12
-#define DASH_H       52
+#define DASH_H       46
 #define DASH_MARGIN   8
 #define DASH_GAP      8
 #define DASH_PAD     10
-#define DASH_R       16
+#define DASH_R       14
 #define LAUNCH_PAD    6
-#define LAUNCH_ICON  40
+#define LAUNCH_ICON  34
 #define LAUNCH_GAP    6
 #define LAUNCH_R     14
-#define BTN_H        40
+#define BTN_H        34
 #define BTN_W        96
 #define BTN_R        12
 #define BTN_GAP       6
