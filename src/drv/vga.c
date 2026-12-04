@@ -114,7 +114,7 @@ static uint32_t blend_argb(uint32_t dst, uint32_t src)
         |  ((sb * a + db * ia) / 255);
 }
 
-static void splash_put_pixel(uint32_t x, uint32_t y, uint32_t color)
+static void image_put_pixel(uint32_t x, uint32_t y, uint32_t color)
 {
     if (x >= framebuffer_width || y >= framebuffer_height)
         return;
@@ -128,98 +128,45 @@ static void fill_rect(uint32_t x, uint32_t y, uint32_t w, uint32_t h, uint32_t c
             put_pixel(x + xx, y + yy, color);
 }
 
-static void draw_boot_fallback(const char *status)
+void printc(char c)
 {
-    if (!framebuffer_addr || !framebuffer_width || !framebuffer_height)
+    if (!ft_ctx || !flanterm)
         return;
-    fill_rect(0, 0, framebuffer_width, framebuffer_height, 0x000000);
 
-    uint32_t cx = (uint32_t)(framebuffer_width / 2);
-    uint32_t cy = (uint32_t)(framebuffer_height / 2);
-
-    uint32_t box_w = framebuffer_width > 560 ? 520 : (uint32_t)(framebuffer_width - 40);
-    uint32_t box_h = 136;
-
-    uint32_t box_x = cx - box_w / 2;
-    uint32_t box_y = cy - box_h / 2;
-    fill_rect(box_x, box_y, box_w, box_h, 0xff1b1f24);
-    fill_rect(box_x, box_y, box_w, 2, 0xff6ea8c7);
-    fill_rect(box_x, box_y + box_h - 1, box_w, 1, 0xff2b3138);
-    fill_rect(box_x, box_y, 1, box_h, 0xff2b3138);
-    fill_rect(box_x + box_w - 1, box_y, 1, box_h, 0xff2b3138);
-    draw_text_at(
-        "ZenOS",
-        box_x + 32,
-        box_y + 34,
-        0xfff5f7fa
-    );
-    draw_text_at(
-        "Zen",
-        box_x + 33,
-        box_y + 34,
-        0xfff5f7fa
-    );
-    draw_text_at(
-        "ZenOS",
-        box_x + 32,
-        box_y + 35,
-        0xfff5f7fa
-    );
-    draw_text_at(
-        "Zen",
-        box_x + 33,
-        box_y + 35,
-        0xfff5f7fa
-    );
-    draw_text_at(
-        status ? status : "Booting system...",
-        box_x + 32,
-        box_y + 74,
-        0xffa7b0ba
-    );
-    uint32_t bar_x = box_x + 32;
-    uint32_t bar_y = box_y + 104;
-    uint32_t bar_w = box_w - 64;
-    fill_rect(bar_x, bar_y, bar_w, 6, 0xff2a3036);
-    fill_rect(bar_x, bar_y, bar_w / 2, 6, 0xff7fb4d6);
-}
-
-void vga_boot_splash_show(const char *status)
-{
     spinlock_acquire(&vga_lock);
-    draw_boot_fallback(status);
+    flanterm_write(ft_ctx, &c, 1);
     spinlock_release(&vga_lock);
 }
 
-void vga_boot_splash_status(const char *status)
+void font(uint32_t num)
 {
-    if (!status)
+    if (!ft_ctx || !flanterm)
         return;
 
     spinlock_acquire(&vga_lock);
-
-    uint32_t box_w = framebuffer_width > 560
-        ? 520
-        : (uint32_t)(framebuffer_width - 40);
-
-    uint32_t box_x = (uint32_t)(framebuffer_width / 2) - box_w / 2;
-    uint32_t box_y = (uint32_t)(framebuffer_height / 2) - 68;
-
-    fill_rect(
-        box_x + 28,
-        box_y + 66,
-        box_w - 56,
-        25,
-        0xff1b1f24
+    flanterm_write(ft_ctx, "\033[2J\033[H", 7);
+    flanterm_deinit(ft_ctx, flanterm_kfree_wrapper);
+    ft_ctx = flanterm_fb_init(
+        kmalloc,
+        flanterm_kfree_wrapper,
+        (uint32_t *)framebuffer_addr,
+        framebuffer_width,
+        framebuffer_height,
+        framebuffer_pitch,
+        red_size, red_shift,
+        green_size, green_shift,
+        blue_size, blue_shift,
+        NULL,
+        NULL, NULL,
+        NULL, NULL,
+        NULL, NULL,
+        (num == 0 ? font_8x16 : (num == 1 ? font1_8x16 : (num == 2 ? font2_8x16 : NULL))),
+        8, 16,
+        0,
+        0, 0,
+        0,
+        0
     );
-
-    draw_text_at(
-        status,
-        box_x + 32,
-        box_y + 74,
-        0xfff5f7fa
-    );
-
     spinlock_release(&vga_lock);
 }
 
@@ -237,7 +184,7 @@ static uint32_t tga_decode_pixel_kernel(const uint8_t *p, int bytes)
     return ((uint32_t)a << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
 }
 
-static int tga_draw_from_memory(const uint8_t *data, size_t size, int centered, int boot_fallback)
+static int tga_draw_from_memory(const uint8_t *data, size_t size)
 {
     if (!data || size < sizeof(tga_hdr_t))
         return -1;
@@ -275,16 +222,13 @@ static int tga_draw_from_memory(const uint8_t *data, size_t size, int centered, 
 
     int crop_w = iw < (int)framebuffer_width ? iw : (int)framebuffer_width;
     int crop_h = ih < (int)framebuffer_height ? ih : (int)framebuffer_height;
-    int src_x0 = centered ? (iw - crop_w) / 2 : 0;
-    int src_y0 = centered ? (ih - crop_h) / 2 : 0;
-    int dst_x0 = centered ? ((int)framebuffer_width - crop_w) / 2 : 0;
-    int dst_y0 = centered ? ((int)framebuffer_height - crop_h) / 2 : 0;
+    int src_x0 = 0;
+    int src_y0 = 0;
+    int dst_x0 = 0;
+    int dst_y0 = 0;
     int flip_v = !(h->descriptor & 0x20);
 
-    if (boot_fallback)
-        draw_boot_fallback("Loading");
-    else
-        fill_rect(0, 0, framebuffer_width, framebuffer_height, 0x000000);
+    fill_rect(0, 0, framebuffer_width, framebuffer_height, 0x000000);
 
     if (h->data_type == 1 || h->data_type == 2 || h->data_type == 3) {
         size_t row_bytes = (size_t)iw * (size_t)pixel_bytes;
@@ -302,7 +246,7 @@ static int tga_draw_from_memory(const uint8_t *data, size_t size, int centered, 
                 const uint8_t *p = row + (size_t)(src_x0 + x) * pixel_bytes;
                 uint32_t color = is_cmap ? cmap[p[0] < h->cmap_length ? p[0] : 0]
                                          : tga_decode_pixel_kernel(p, pixel_bytes);
-                splash_put_pixel((uint32_t)(dst_x0 + x), (uint32_t)(dst_y0 + sy - src_y0), color);
+                image_put_pixel((uint32_t)(dst_x0 + x), (uint32_t)(dst_y0 + sy - src_y0), color);
             }
         }
     } else if (h->data_type == 9 || h->data_type == 10 || h->data_type == 11) {
@@ -321,7 +265,7 @@ static int tga_draw_from_memory(const uint8_t *data, size_t size, int centered, 
                     int sx = i % iw;
                     int sy = flip_v ? (ih - 1 - i / iw) : i / iw;
                     if (sx >= src_x0 && sx < src_x0 + crop_w && sy >= src_y0 && sy < src_y0 + crop_h)
-                        splash_put_pixel((uint32_t)(dst_x0 + sx - src_x0), (uint32_t)(dst_y0 + sy - src_y0), color);
+                        image_put_pixel((uint32_t)(dst_x0 + sx - src_x0), (uint32_t)(dst_y0 + sy - src_y0), color);
                 }
             } else {
                 for (int k = 0; k < run && i < total; k++, i++) {
@@ -333,7 +277,7 @@ static int tga_draw_from_memory(const uint8_t *data, size_t size, int centered, 
                     int sx = i % iw;
                     int sy = flip_v ? (ih - 1 - i / iw) : i / iw;
                     if (sx >= src_x0 && sx < src_x0 + crop_w && sy >= src_y0 && sy < src_y0 + crop_h)
-                        splash_put_pixel((uint32_t)(dst_x0 + sx - src_x0), (uint32_t)(dst_y0 + sy - src_y0), color);
+                        image_put_pixel((uint32_t)(dst_x0 + sx - src_x0), (uint32_t)(dst_y0 + sy - src_y0), color);
                 }
             }
         }
@@ -347,7 +291,7 @@ static int tga_draw_from_memory(const uint8_t *data, size_t size, int centered, 
     return 0;
 }
 
-int vga_boot_splash_load_tga(const char *path)
+static int vga_load_tga_unlocked(const char *path)
 {
     if (!path)
         return -1;
@@ -377,45 +321,7 @@ int vga_boot_splash_load_tga(const char *path)
         return -1;
     }
 
-    spinlock_acquire(&vga_lock);
-    ret = tga_draw_from_memory(buf, bytes_read, 1, 1);
-    spinlock_release(&vga_lock);
-
-    kfree(buf);
-    return ret;
-}
-
-static int vga_load_tga_unlocked(const char *path, int centered, int boot_fallback)
-{
-    if (!path)
-        return -1;
-
-    fd_entry_t file;
-    memset(&file, 0, sizeof(file));
-    if (vfs_open_entry(path, 0, &file) < 0)
-        return -1;
-
-    uint32_t size = vfs_size_entry(&file);
-    if (size < sizeof(tga_hdr_t) || size > 16 * 1024 * 1024) {
-        vfs_close_entry(&file);
-        return -1;
-    }
-
-    uint8_t *buf = (uint8_t *)kmalloc(size);
-    if (!buf) {
-        vfs_close_entry(&file);
-        return -1;
-    }
-
-    uint32_t bytes_read = 0;
-    int ret = vfs_read_entry(&file, buf, size, &bytes_read);
-    vfs_close_entry(&file);
-    if (ret < 0 || bytes_read != size) {
-        kfree(buf);
-        return -1;
-    }
-
-    ret = tga_draw_from_memory(buf, bytes_read, centered, boot_fallback);
+    ret = tga_draw_from_memory(buf, bytes_read);
     kfree(buf);
     return ret;
 }
@@ -440,7 +346,7 @@ void vga_crash_screen(const char *name, const char *title, const char *info)
     int loaded = -1;
     if (name && name[0]) {
         snprintf(path, sizeof(path), "/sys/crash/%s.tga", name);
-        loaded = vga_load_tga_unlocked(path, 0, 0);
+        loaded = vga_load_tga_unlocked(path);
     }
 
     if (loaded < 0) {
@@ -583,38 +489,6 @@ void vga_init(void)
         framebuffer_width, framebuffer_height, framebuffer_bpp);
 }
 
-void font(uint32_t num)
-{
-    if (!ft_ctx || !flanterm)
-        return;
-
-    spinlock_acquire(&vga_lock);
-    flanterm_write(ft_ctx, "\033[2J\033[H", 7);
-    flanterm_deinit(ft_ctx, flanterm_kfree_wrapper);
-        ft_ctx = flanterm_fb_init(
-        kmalloc,
-        flanterm_kfree_wrapper,
-        (uint32_t *)framebuffer_addr,
-        framebuffer_width,
-        framebuffer_height,
-        framebuffer_pitch,
-        red_size, red_shift,
-        green_size, green_shift,
-        blue_size, blue_shift,
-        NULL,
-        NULL, NULL,
-        NULL, NULL,
-        NULL, NULL,
-        (num==0?font_8x16:(num==1?font1_8x16:(num==2?font2_8x16:NULL))),
-        8, 16,
-        0,
-        0, 0,
-        0,
-        0
-    );
-    spinlock_release(&vga_lock);
-}
-
 void plotchar(char c, uint32_t x, uint32_t y, uint32_t fg)
 {
     if ((uint8_t)c > 255)
@@ -660,16 +534,6 @@ void prints(const char *str)
 
     spinlock_acquire(&vga_lock);
     flanterm_write(ft_ctx, str, strlen(str));
-    spinlock_release(&vga_lock);
-}
-
-void printc(char c)
-{
-    if (!ft_ctx || !flanterm)
-        return;
-
-    spinlock_acquire(&vga_lock);
-    flanterm_write(ft_ctx, &c, 1);
     spinlock_release(&vga_lock);
 }
 

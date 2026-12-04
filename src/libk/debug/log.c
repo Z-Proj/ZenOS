@@ -32,7 +32,7 @@
 #include "../../kernel/sched.h"
 
 spinlock_t loglock __attribute__((section(".data"))) = {0};
-char *os_version = env == 0 ? "1.0.0 (Stable)" : (env == 1 ? "1.0.0 DeveloperDEBUG" : "1.0.0 (Unstable)");
+char *os_version = env == 0 ? "1.0.0 (Stable)" : (env == 1 ? "1.0.0 DEV_DEBUG" : "1.0.0 (Unstable)");
 
 void sound_err()
 {

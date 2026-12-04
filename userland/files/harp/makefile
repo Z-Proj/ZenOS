@@ -54,30 +54,32 @@ install: $(APP)
 	$(FATMAN) $(VHD) mkdir /lib/harp/scrshot || true
 	$(FATMAN) $(VHD) mkdir /lib/fonts || true
 	$(FATMAN) $(VHD) delete /lib/fonts/default.ttf || true
-	$(FATMAN) $(VHD) import default.ttf /lib/fonts/default.ttf
-	$(FATMAN) $(VHD) import bg1.jpg /lib/harp/bg1.jpg
-	$(FATMAN) $(VHD) import bg2.jpg /lib/harp/bg2.jpg
-	$(FATMAN) $(VHD) import bg3.jpg /lib/harp/bg3.jpg
-	$(FATMAN) $(VHD) import bg4.jpg /lib/harp/bg4.jpg
-	$(FATMAN) $(VHD) import bg5.jpg /lib/harp/bg5.jpg
-	$(FATMAN) $(VHD) import bg6.jpg /lib/harp/bg6.jpg
-	$(FATMAN) $(VHD) import bg7.jpg /lib/harp/bg7.jpg
-	$(FATMAN) $(VHD) import bg8.jpg /lib/harp/bg8.jpg
-	$(FATMAN) $(VHD) import bg9.jpg /lib/harp/bg9.jpg
-	$(FATMAN) $(VHD) import splash.tga /sys/splash.tga
+	$(FATMAN) $(VHD) import assets/fonts/default.ttf /lib/fonts/default.ttf
+	$(FATMAN) $(VHD) import assets/bg/bg1.jpg /lib/harp/bg1.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg2.jpg /lib/harp/bg2.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg3.jpg /lib/harp/bg3.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg4.jpg /lib/harp/bg4.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg5.jpg /lib/harp/bg5.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg6.jpg /lib/harp/bg6.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg7.jpg /lib/harp/bg7.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg8.jpg /lib/harp/bg8.jpg
+	$(FATMAN) $(VHD) import assets/bg/bg9.jpg /lib/harp/bg9.jpg
+	$(FATMAN) $(VHD) import assets/other/splash.tga /sys/splash.tga
 	$(FATMAN) $(VHD) mkdir sys/crash
-	$(FATMAN) $(VHD) import crash/AC.tga sys/crash/AC.tga
-	$(FATMAN) $(VHD) import crash/DF.tga sys/crash/DF.tga
-	$(FATMAN) $(VHD) import crash/DIV0.tga sys/crash/DIV0.tga
-	$(FATMAN) $(VHD) import crash/EXCEPTION.tga sys/crash/EXCEPTION.tga
-	$(FATMAN) $(VHD) import crash/GPF.tga sys/crash/GPF.tga
-	$(FATMAN) $(VHD) import crash/MC.tga sys/crash/MC.tga
-	$(FATMAN) $(VHD) import crash/PF.tga sys/crash/PF.tga
-	$(FATMAN) $(VHD) import crash/SIMD.tga sys/crash/SIMD.tga
-	$(FATMAN) $(VHD) import crash/SNP.tga sys/crash/SNP.tga
-	$(FATMAN) $(VHD) import crash/SS.tga sys/crash/SS.tga
-	$(FATMAN) $(VHD) import crash/TSS.tga sys/crash/TSS.tga
-	$(FATMAN) $(VHD) import crash/UD.tga sys/crash/UD.tga
+	$(FATMAN) $(VHD) import assets/crash/AC.tga sys/crash/AC.tga
+	$(FATMAN) $(VHD) import assets/crash/DF.tga sys/crash/DF.tga
+	$(FATMAN) $(VHD) import assets/crash/DIV0.tga sys/crash/DIV0.tga
+	$(FATMAN) $(VHD) import assets/crash/EXCEPTION.tga sys/crash/EXCEPTION.tga
+	$(FATMAN) $(VHD) import assets/crash/GPF.tga sys/crash/GPF.tga
+	$(FATMAN) $(VHD) import assets/crash/MC.tga sys/crash/MC.tga
+	$(FATMAN) $(VHD) import assets/crash/PF.tga sys/crash/PF.tga
+	$(FATMAN) $(VHD) import assets/crash/SIMD.tga sys/crash/SIMD.tga
+	$(FATMAN) $(VHD) import assets/crash/SNP.tga sys/crash/SNP.tga
+	$(FATMAN) $(VHD) import assets/crash/SS.tga sys/crash/SS.tga
+	$(FATMAN) $(VHD) import assets/crash/TSS.tga sys/crash/TSS.tga
+	$(FATMAN) $(VHD) import assets/crash/UD.tga sys/crash/UD.tga
+	$(FATMAN) $(VHD) mkdir /lib/harp/icons || true
+	$(FATMAN) $(VHD) import assets/icons/ICON.png /lib/harp/icons/ICON.png
 
 clean:
 	rm -f $(OBJS) $(APP).elf

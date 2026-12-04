@@ -19,7 +19,12 @@
 #include "stdbool.h"
 #include "../spinlock.h"
 
-#define env 2
+// ZenOS Build Type is set with the below env
+// env 0 = Stable build
+// env 1 = Debug build (Developer mode)
+// env 2 = Unstable release
+#define env 0
+
 extern spinlock_t loglock;
 extern char* os_version;
 

@@ -80,9 +80,7 @@ void _start(void)
     log("\nZenOS v%s\n", 1, 0, os_version);
     enable_sse_and_fpu();
     vga_init(); // Display initializes here
-    vga_boot_splash_show("Initializing kernel");
     smp_prepare(); // prep and check core needs
-    vga_boot_splash_status("Initializing CPU tables");
     init_gdt_for_cpu(smp_bsp_cpu_index());
     init_idt();
     AcpiInit();
@@ -92,7 +90,6 @@ void _start(void)
     IoApicSetIrqMapped(14, 0x2E);
     IoApicSetIrqMapped(15, 0x2F);
     IoApicSetIrqMapped(8, 0x28);
-    vga_boot_splash_status("Initializing timers and PCI");
     rtc_initialize();
     sched_init();
     pci_initialize_system();
@@ -103,7 +100,6 @@ void _start(void)
     input_init();
     IoApicSetIrqMapped(1, 0x21);
     init_keyboard();
-    vga_boot_splash_status("Mounting boot disk");
     ata_init();
     uint8_t boot_drive = 0;
     for (int i = 0; i < 4; i++)
@@ -133,28 +129,25 @@ void _start(void)
     }
     IoApicSetIrqMapped(12, 0x2C);
     mouse_init();
-    vga_boot_splash_status("Initializing USB"); // xHCI is better than nothing
-    usb_init();
+    usb_init(); // xHCI is better than nothing
     init_smp();
-    vga_boot_splash_status("Initializing Networking");
     e1000_init(); // ehh, mostly VMs only :(
     net_init();
     socket_init();
     unix_sock_init();
-#if debug
-    log("Running In Debug Mode.", 2, 1);
+#if env == 1
+    log("\n\nRunning In Debug Mode.\n", 2, 1);
     detect_cpu_info(0);
     print_mem_info(1);
     char fat_debug_buf[4096];
     fat_list(fat_debug_buf, sizeof(fat_debug_buf));
     log(fat_debug_buf, 1, 1);
+    log("This build is not for general use.\n", 2, 1);
 #endif
     vfs_init();
     input_register_devfs();
     if (!(framebuffer_bpp == 32))
         log("\nZenOS only supports 32bpp displays right now.\n", -1, 1);
-    if (vga_boot_splash_load_tga("/sys/splash.tga") < 0)
-        vga_boot_splash_status("Starting apps..."); // Boot screen
     char *init_argv[] = {"kernel"};
     if (elf_exec("/bin/init", 1, init_argv) < 0)
         log("No init program found.", 0, 1);
