@@ -24,6 +24,10 @@
 #include "lwip/etharp.h"
 #include "lwip/pbuf.h"
 #include "netif/ethernet.h"
+#include "lwip/ip4.h"
+#include "lwip/icmp.h"
+#include "lwip/inet_chksum.h"
+#include "lwip/prot/ip.h"
 #include "../../libk/core/mem.h"
 #include "../../libk/string.h"
 #include "../../libk/spinlock.h"
@@ -80,6 +84,25 @@ static uint32_t dhcp_started_at = 0;
 static uint32_t rng_state = 0x9E3779B9u;
 static uint8_t rx_scratch[2048];
 static uint8_t tx_scratch[2048];
+
+#define PING_ID 0x5A45
+static uint16_t ping_seq;
+static volatile uint16_t ping_got;
+static uint64_t ping_rx_ns;
+
+static void ping_snoop(const uint8_t *f, int len)
+{
+    if (len < 42 || f[12] != 0x08 || f[13] != 0x00 || f[23] != 1)
+        return;
+    int off = 14 + (f[14] & 0x0F) * 4;
+    if (len < off + 8 || f[off] != 0)
+        return;
+    if (((f[off + 4] << 8) | f[off + 5]) != PING_ID)
+        return;
+    ping_rx_ns = hpet_monotonic_ns();
+    ping_got = (uint16_t)((f[off + 6] << 8) | f[off + 7]);
+    sched_wake_io();
+}
 
 long strtol(const char *s, char **end, int base)
 {
@@ -184,6 +207,7 @@ static int drain_rx(void)
         if (got <= 0)
             break;
         n++;
+        ping_snoop(rx_scratch, got);
         struct pbuf *p = pbuf_alloc(PBUF_RAW, (u16_t)got, PBUF_POOL);
         if (!p)
             continue;
@@ -799,6 +823,48 @@ int zsock_names(zsock_t *z, int peer, uint8_t ip[4], uint16_t *port)
     }
     unlock_net(fl);
     return 0;
+}
+
+int net_ping(const uint8_t ip[4], uint32_t timeout_ms)
+{
+    if (!net_ready || wait_addr(DHCP_FALLBACK_MS + 4000) < 0)
+        return -E_NETUNREACH;
+
+    ip4_addr_t dst;
+    IP4_ADDR(&dst, ip[0], ip[1], ip[2], ip[3]);
+
+    uint64_t fl = lock_net();
+    struct pbuf *p = pbuf_alloc(PBUF_IP, sizeof(struct icmp_echo_hdr) + 32, PBUF_RAM);
+    if (!p)
+    {
+        unlock_net(fl);
+        return -E_NOMEM;
+    }
+    uint16_t seq_no = ++ping_seq;
+    struct icmp_echo_hdr *h = (struct icmp_echo_hdr *)p->payload;
+    memset(p->payload, 0, p->len);
+    ICMPH_TYPE_SET(h, ICMP_ECHO);
+    ICMPH_CODE_SET(h, 0);
+    h->id = lwip_htons(PING_ID);
+    h->seqno = lwip_htons(seq_no);
+    h->chksum = inet_chksum(p->payload, p->len);
+    uint64_t sent_ns = hpet_monotonic_ns();
+    err_t e = ip4_output_if(p, netif_ip4_addr(&zif), &dst, ICMP_TTL, 0, IP_PROTO_ICMP, &zif);
+    pbuf_free(p);
+    unlock_net(fl);
+    if (e != ERR_OK)
+        return -E_NETUNREACH;
+
+    uint32_t start = sys_now();
+    for (;;)
+    {
+        uint32_t seq = sched_io_seq();
+        if (ping_got == seq_no)
+            return (int)((ping_rx_ns - sent_ns) / 1000ULL);
+        if ((uint32_t)(sys_now() - start) > timeout_ms)
+            return -E_TIMEDOUT;
+        sched_wait_io(seq, 10);
+    }
 }
 
 struct dns_wait

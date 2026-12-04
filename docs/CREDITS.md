@@ -7,6 +7,7 @@
 - [FatFs](https://elm-chan.org/fsw/ff/) — FAT32 library by CHAN
 - [uACPI](https://github.com/uACPI/uACPI) — A portable and easy-to-integrate implementation of the Advanced Configuration and Power Interface (ACPI).
 - [lwIP](https://www.nongnu.org/lwip/) — Open-source TCP/IP stack designed for embedded systems
+- [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
 
 ## Userspace Level:
 

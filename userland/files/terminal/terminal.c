@@ -50,6 +50,16 @@
 #define C_FG     0xFFCDD6F4
 #define C_CURSOR 0xFFCDD6F4
 
+#define HIST_LINES  1000
+#define SCROLL_STEP 3
+
+#ifndef KEY_KP8
+#define KEY_KP8 72
+#endif
+#ifndef KEY_KP2
+#define KEY_KP2 80
+#endif
+
 #ifndef KEY_HOME
 #define KEY_HOME 102
 #endif
@@ -78,6 +88,10 @@ typedef struct { char ch; uint32_t fg; uint32_t bg; } cell_t;
 static harp_window_t *win;
 static font_face_t   *font;
 static cell_t        *screen;
+static cell_t        *history;
+static int            hist_head;
+static int            hist_count;
+static int            view_off;
 
 static int term_cols;
 static int term_rows;
@@ -182,9 +196,8 @@ static inline void buf_fill_rect(int x, int y, int w, int h, uint32_t c)
     }
 }
 
-static void render_cell(int row, int col)
+static void draw_cell(int row, int col, const cell_t *c)
 {
-    cell_t *c = cell_at(row, col);
     int x = col * cell_w;
     int y = row * cell_h;
     buf_fill_rect(x, y, cell_w, cell_h, c->bg);
@@ -194,6 +207,11 @@ static void render_cell(int row, int col)
                             c->fg, c->bg, (uint32_t)(unsigned char)c->ch);
     }
     mark_dirty_cell(row, col);
+}
+
+static void render_cell(int row, int col)
+{
+    draw_cell(row, col, cell_at(row, col));
 }
 
 static void cursor_show(int vis)
@@ -208,8 +226,45 @@ static void cursor_show(int vis)
     mark_dirty_rect(x, y, cell_w, 3);
 }
 
+static void set_view(int off)
+{
+    if (off > hist_count)
+        off = hist_count;
+    if (off < 0)
+        off = 0;
+    if (off == view_off)
+        return;
+    cursor_show(0);
+    view_off = off;
+    buf_fill_rect(0, 0, WIN_W, WIN_H, C_BG);
+    for (int r = 0; r < term_rows; r++) {
+        int line = hist_count - view_off + r;
+        const cell_t *src = line < hist_count
+            ? &history[((hist_head + line) % HIST_LINES) * term_cols]
+            : cell_at(line - hist_count, 0);
+        for (int c = 0; c < term_cols; c++)
+            draw_cell(r, c, &src[c]);
+    }
+    mark_dirty_rect(0, 0, WIN_W, WIN_H);
+    if (!view_off)
+        cursor_show(1);
+}
+
+static void push_history(void)
+{
+    if (!history)
+        return;
+    int slot = (hist_head + hist_count) % HIST_LINES;
+    memcpy(&history[slot * term_cols], screen, (size_t)term_cols * sizeof(*screen));
+    if (hist_count < HIST_LINES)
+        hist_count++;
+    else
+        hist_head = (hist_head + 1) % HIST_LINES;
+}
+
 static void scroll_up(void)
 {
+    push_history();
     size_t scroll_px = (size_t)cell_h * (size_t)WIN_W;
     memmove(win->buf, win->buf + scroll_px,
             (WIN_H - cell_h) * WIN_W * sizeof(uint32_t));
@@ -428,6 +483,7 @@ done:
 
 static void drain_master(void)
 {
+    set_view(0);
     cursor_show(0);
     char buf[1024];
     for (;;) {
@@ -577,6 +633,20 @@ static void send_key_event(const harp_event_t *ev)
     if (ev->value == 0)
         return;
 
+    int shifted = shift_down || (ev->modifiers & HARP_MOD_SHIFT);
+    if (code == KEY_KP8 || (shifted && code == KEY_PAGEUP)) {
+        set_view(view_off + (code == KEY_KP8 ? SCROLL_STEP : term_rows - 1));
+        flush_dirty();
+        return;
+    }
+    if (code == KEY_KP2 || (shifted && code == KEY_PAGEDOWN)) {
+        set_view(view_off - (code == KEY_KP2 ? SCROLL_STEP : term_rows - 1));
+        flush_dirty();
+        return;
+    }
+    set_view(0);
+    flush_dirty();
+
     uint32_t mods = ev->modifiers;
     if (shift_down) mods |= HARP_MOD_SHIFT;
     if (ctrl_down)  mods |= HARP_MOD_CTRL;
@@ -657,6 +727,8 @@ static void cleanup_terminal(void)
 {
     free(screen);
     screen = NULL;
+    free(history);
+    history = NULL;
     if (font) {
         font_free(font);
         font = NULL;
@@ -721,6 +793,8 @@ int main(int argc, char **argv)
         cleanup_terminal();
         return 1;
     }
+
+    history = (cell_t *)calloc((size_t)HIST_LINES * (size_t)term_cols, sizeof(*history));
 
     cur_row = 0;
     cur_col = 0;

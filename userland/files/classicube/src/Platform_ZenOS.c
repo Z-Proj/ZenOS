@@ -198,12 +198,6 @@ cc_result Socket_Poll(cc_socket s, int timeoutMS, int mode, cc_bool* success) {
 }
 
 
-void SSLBackend_Init(cc_bool verifyCerts) { }
-cc_bool SSLBackend_DescribeError(cc_result res, cc_string* dst) { return false; }
-cc_result SSL_Init(cc_socket socket, const cc_string* host, void** ctx) { *ctx = NULL; return ERR_NOT_SUPPORTED; }
-cc_result SSL_Read(void* ctx, cc_uint8* data, cc_uint32 count, cc_uint32* read) { *read = 0; return ERR_NOT_SUPPORTED; }
-cc_result SSL_Write(void* ctx, const cc_uint8* data, cc_uint32 count, cc_uint32* sent) { *sent = 0; return ERR_NOT_SUPPORTED; }
-cc_result SSL_Free(void* ctx) { return 0; }
 
 cc_result Directory_Create2(const cc_filepath* path) {
 	return mkdir(path->buffer, 0755) == -1 ? errno : 0;

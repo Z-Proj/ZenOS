@@ -1149,7 +1149,7 @@ int main(int argc, char *argv[])
 
     uint32_t prev_btn = 0;
     int prev_mx = -1, prev_my = -1;
-    int clock_tick = 0;
+    time_t clock_sec = 0;
     int reap_tick = 0;
 
     while (1)
@@ -1330,9 +1330,12 @@ int main(int argc, char *argv[])
 
         flush_pending_redraw(mx, my);
 
-        if (!dragging && ++clock_tick >= 200)
+        struct timeval now;
+        gettimeofday(&now, NULL);
+
+        if (!dragging && now.tv_sec != clock_sec)
         {
-            clock_tick = 0;
+            clock_sec = now.tv_sec;
             draw_dash();
             push_to_fb((uint32_t *)(uintptr_t)fb.addr, mx, my, fb.pitch);
         }

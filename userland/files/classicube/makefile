@@ -56,6 +56,7 @@ SRCS = \
 	src/Screens.c \
 	src/SelOutlineRenderer.c \
 	src/SelectionBox.c \
+	src/SSL.c \
 	src/Server.c \
 	src/Stream.c \
 	src/String.c \
@@ -91,9 +92,9 @@ USER_OPTIMIZATIONS := -fomit-frame-pointer -funroll-loops \
 
 CFLAGS = -std=gnu99 -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-missing-braces -Wno-pointer-sign -Wno-int-conversion -Wno-deprecated-non-prototype
 USER_OPT = -O2
-CPPFLAGS = -I src -DCC_BUILD_MANUAL -DCC_BUILD_ZENOS
+CPPFLAGS = -I src -DCC_BUILD_MANUAL -DCC_BUILD_ZENOS -DDEFAULT_SSL_BACKEND=CC_SSL_BACKEND_BEARSSL
 LDFLAGS ?=
-LDLIBS ?=
+LDLIBS ?= -lbearssl
 INSTALL_HOOK ?= :
 
 COMMON_CPPFLAGS := --sysroot=$(MLIBC_SYSROOT) -isystem $(MLIBC_USR)/include -I ../.. -I .

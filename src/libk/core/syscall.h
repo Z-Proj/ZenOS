@@ -134,6 +134,7 @@
 #define SYSCALL_THREAD_EXIT     112
 #define SYSCALL_GETTID          113
 #define SYSCALL_TGKILL          114
+#define SYSCALL_PING            115
 #define ZEN_TIOCGWINSZ  0x5413  
 #define ZEN_TIOCSWINSZ  0x5414  
 #define ZEN_TIOCSPTYGID 0x5420

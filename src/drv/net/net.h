@@ -57,6 +57,7 @@ int zsock_take_error(zsock_t *z);
 int zsock_rx_avail(zsock_t *z);
 int zsock_names(zsock_t *z, int peer, uint8_t ip[4], uint16_t *port);
 
+int net_ping(const uint8_t ip[4], uint32_t timeout_ms);
 int dns_resolve(const char *hostname, uint8_t ip_out[4]);
 
 #endif

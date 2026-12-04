@@ -3335,6 +3335,17 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         }
     }
 
+    case SYSCALL_PING:
+    {
+        const uint8_t *ip = (const uint8_t *)arg1;
+        uint32_t timeout = (uint32_t)arg2;
+        if (!ip)
+            return (uint64_t)(int64_t)-22;
+        if (timeout > 10000)
+            timeout = 10000;
+        return (uint64_t)(int64_t)net_ping(ip, timeout);
+    }
+
     case SYSCALL_GETHOSTBYNAME:
     {
         const char *hostname = (const char *)arg1;

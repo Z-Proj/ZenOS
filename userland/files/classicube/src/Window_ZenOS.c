@@ -45,8 +45,8 @@ void Window_Init(void) {
 	DisplayInfo.Depth = 32;
 	DisplayInfo.ScaleX = 1.0f;
 	DisplayInfo.ScaleY = 1.0f;
-	DisplayInfo.Width = 1024;
-	DisplayInfo.Height = 768;
+	DisplayInfo.Width = 854;
+	DisplayInfo.Height = 480;
 	Window_Main.UIScaleX = DEFAULT_UI_SCALE_X;
 	Window_Main.UIScaleY = DEFAULT_UI_SCALE_Y;
 	Platform_Flags |= PLAT_FLAG_SINGLE_PROCESS | PLAT_FLAG_APP_EXIT;
@@ -61,6 +61,7 @@ void Window_Free(void) {
 
 static void DoCreateWindow(int width, int height, cc_bool is3d) {
 	if (win) harp_close(win);
+	sleep(2);
 	win = harp_open("ClassiCube", 40, 30, width, height);
 	if (!win) Process_Abort("Failed to open Harp window");
 	Window_Main.Handle.ptr = win;

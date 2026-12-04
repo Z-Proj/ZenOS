@@ -17,7 +17,7 @@
 
 - Fully local AI (currently Qwen2.5-1.5B, can be any), via [NqM](https://github.com/Rishies2010/NqM)!
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
-- Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net))
+- Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
 - Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
 - Networking with [lwIP](https://www.nongnu.org/lwip/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
@@ -41,6 +41,7 @@
 #### Networking
 
 - [lwIP](https://www.nongnu.org/lwip/): TCP/IP, DHCP, DNS
+- [BearSSL](https://bearssl.org/): SSL/TLS Protocols
 - **zen** - a package manager that fetches and installs packages over HTTP
 - **wget** - downloads files over HTTP/1.0
 

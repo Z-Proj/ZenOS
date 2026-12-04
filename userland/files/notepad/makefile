@@ -9,8 +9,8 @@ INSTALL_PATH ?= /bin/$(APP)
 CC  := clang
 LD  := ld.lld
 
-SRCS = nk_impl.c notepad.c
-OBJS = nk_impl.o notepad.o
+SRCS = notepad.c
+OBJS = notepad.o
 
 COMMON_CPPFLAGS := \
 	--sysroot=$(MLIBC_SYSROOT) \
@@ -34,16 +34,13 @@ COMMON_LDFLAGS := \
 
 all: $(APP)
 
-nk_impl.o: nk_impl.c
-	$(CC) $(COMMON_CPPFLAGS) $(COMMON_CFLAGS) -fvisibility=default -c $< -o $@
-
 %.o: %.c
 	$(CC) $(COMMON_CPPFLAGS) $(COMMON_CFLAGS) -c $< -o $@
 
 $(APP): $(OBJS)
 	$(LD) $(COMMON_LDFLAGS) \
 		$(MLIBC_USR)/lib/crti.o $(MLIBC_USR)/lib/crt0.o \
-		$(OBJS) -l:libc.so -l:libm.so \
+		$(OBJS) -l:libnuklear.so -l:libc.so -l:libm.so \
 		$(MLIBC_USR)/lib/libfont.a \
 		$(MLIBC_USR)/lib/libfreetype.a \
 		$(MLIBC_USR)/lib/crtn.o -o $(APP).elf
