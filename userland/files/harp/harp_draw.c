@@ -40,9 +40,9 @@
 #include "harp_draw.h"
 #include "harp_wm.h"
 
-#define FONT_SIZE    16
+#define FONT_SIZE    24
 #define BASELINE(y)  ((y) + FONT_SIZE + 1)
-#define LAUNCH_FONT_SIZE 8
+#define LAUNCH_FONT_SIZE 16
 #define LAUNCH_BASELINE(y) ((y) + LAUNCH_FONT_SIZE + 1)
 #define TITLEBAR_H   28
 #define WIN_R        12
@@ -50,14 +50,14 @@
 #define DASH_MARGIN   8
 #define DASH_GAP      8
 #define DASH_PAD     10
-#define DASH_R       10
+#define DASH_R       16
 #define LAUNCH_PAD    6
-#define LAUNCH_ICON  24
+#define LAUNCH_ICON  40
 #define LAUNCH_GAP    6
-#define LAUNCH_R      7
-#define BTN_H        24
+#define LAUNCH_R     14
+#define BTN_H        40
 #define BTN_W        96
-#define BTN_R         6
+#define BTN_R        12
 #define BTN_GAP       6
 #define LEFT_W      120
 
@@ -73,7 +73,7 @@
 #define C_BTN_F      0xFF303030
 #define C_BTN_TXT    0xFF777777
 #define C_BTN_TXT_F  0xFFEEEEEE
-#define C_CLOCK      0xFFAAAAAA
+#define C_CLOCK      0xFFCCCCCC
 #define C_DRAG       0xFF3A3A3A
 #define C_WHITE      0xFFFFFFFF
 #define C_SHOT       0x0F0F0F0F
@@ -292,15 +292,15 @@ static void draw_power_icon(int x, int y, int sz)
     int cx = x + sz / 2;
     int cy = y + sz / 2 + 2;
     float radius = sz / 3.2f;
-    float thick = 3.0f;
+    float thick = 5.0f;
 
     bb_rrect_alpha(x, y, sz, sz, LAUNCH_R, C_POWER_BG, 232);
-    bb_rect(cx - 1, y + 5, 3, radius + 1, C_POWER_RED);
+    bb_rect(cx - 1, y + 7, 3, radius + 3, C_POWER_RED);
 
     float r_outer = (float)radius;
     float r_inner = (float)(radius - thick);
 
-    int y_offset = -3;
+    int y_offset = -1;
     
     for (int yy = -radius - 1; yy <= radius + 1; yy++) {
         for (int xx = -radius - 1; xx <= radius + 1; xx++) {

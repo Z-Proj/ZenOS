@@ -1,3 +1,4 @@
+- Applications:
 Console
 Ink
 Typer
@@ -8,3 +9,6 @@ Doom
 Settings
 System Info
 Calculator (TO MAKE)
+
+- Other:
+Start Menu
