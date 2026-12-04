@@ -61,7 +61,7 @@ void Window_Free(void) {
 
 static void DoCreateWindow(int width, int height, cc_bool is3d) {
 	if (win) harp_close(win);
-	sleep(2);
+	sleep(1);
 	win = harp_open("ClassiCube", 40, 30, width, height);
 	if (!win) Process_Abort("Failed to open Harp window");
 	Window_Main.Handle.ptr = win;
