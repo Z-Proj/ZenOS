@@ -5,5 +5,6 @@ Shelf
 Glance
 ClassiCube
 Doom
-Internals
+Settings
 System Info
+Calculator (TO MAKE)

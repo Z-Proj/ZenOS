@@ -53,11 +53,11 @@
 
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
-- **Shell & Core Utils** - shell, echo, yes, sleep, cat, ls, touch, rm, stat, wc, mkdir, rmdir, pwd, mv, cp, rename, settings (Settings GUI)
+- **Shell & Core Utils** - shell, echo, yes, sleep, cat, ls, touch, rm, stat, wc, mkdir, rmdir, pwd, mv, cp, rename, settings (Settings)
 - **Process Utils** - ps, kill
 - **System Info** - uname, time, sysinfo (System About)
 - **Math** - calc, primes, fibonacci, counter
-- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), nk_widgets (Nuklear Demo), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima).
+- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima).
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
 - **Networking** - wget, zen package manager

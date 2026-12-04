@@ -45,8 +45,8 @@
 #define LAUNCH_FONT_SIZE 8
 #define LAUNCH_BASELINE(y) ((y) + LAUNCH_FONT_SIZE + 1)
 #define TITLEBAR_H   28
-#define WIN_R         12
-#define DASH_H       36
+#define WIN_R        12
+#define DASH_H       52
 #define DASH_MARGIN   8
 #define DASH_GAP      8
 #define DASH_PAD     10

@@ -49,7 +49,7 @@
 #include "libfont.h"
 #include "harp_draw.h"
 #include "harp_input.h"
-#include "../nk_widgets/stb_image.h"
+#include "stb_image.h"
 #include "stb_image_write.h"
 
 #define FONT_SIZE 14
@@ -57,7 +57,7 @@
 
 #define BLUR_R 6
 #define DARKEN_PCT 255
-#define DASH_H 36
+#define DASH_H 52
 #define DASH_MARGIN 8
 #define TITLEBAR_H 28
 

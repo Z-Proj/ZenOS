@@ -34,11 +34,11 @@
 #include <string.h>
 #include <stdlib.h>
 
-#define DASH_H      36
+#define DASH_H      52
 #define DASH_MARGIN  8
 #define DASH_GAP     8
 #define LAUNCH_PAD   6
-#define LAUNCH_ICON  24
+#define LAUNCH_ICON 24
 #define LAUNCH_GAP   6
 #define BTN_W       96
 #define BTN_H       24
