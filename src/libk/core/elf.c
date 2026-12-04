@@ -697,10 +697,11 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     }
 
     task_t *task = sched_current_task();
-    if (!task || task->is_kernel_task) {
+    if (!task || task->is_kernel_task || task->is_thread) {
         exec_lock_release();
         return -1;
     }
+    sched_kill_other_threads(task);
 
     char **kargv = NULL;
     char **kenvp = NULL;

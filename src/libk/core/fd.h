@@ -37,6 +37,7 @@ typedef enum
     FD_PTY_SLAVE,
     FD_UNIX_SOCK,
     FD_STDIO,
+    FD_INET_SOCK,
 } fd_type_t;
 
 #define PTY_BUF_SIZE 8192
@@ -136,6 +137,7 @@ typedef struct
         struct dev_entry *dev_ops;
         pty_buf_t *pty;
         unix_sock_t *usock;
+        struct zsock *isock;
         int stdio_fd;
     };
 } fd_entry_t;

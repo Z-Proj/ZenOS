@@ -19,7 +19,7 @@
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
 - Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net))
 - Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
-- Networking, and a **package manager** (zen)
+- Networking with [lwIP](https://www.nongnu.org/lwip/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
 - **DOOM**, **Lua**, **BusyBox**, and many more
 (Scroll down for screenshots for more attention grab!)
@@ -31,6 +31,7 @@
 
 #### Hardware & Drivers
 
+- [uACPI](https://github.com/uACPI/uACPI).
 - PS/2 / USB HID keyboard and mouse (xHCI)
 - PC speaker
 - ATA disk driver (DMA/PIO, 28-bit LBA)
@@ -39,8 +40,7 @@
 
 #### Networking
 
-- TCP/IP stack
-- DNS resolution
+- [lwIP](https://www.nongnu.org/lwip/): TCP/IP, DHCP, DNS
 - **zen** - a package manager that fetches and installs packages over HTTP
 - **wget** - downloads files over HTTP/1.0
 

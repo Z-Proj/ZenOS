@@ -1,7 +1,6 @@
 #include "Core.h"
 #define CC_NO_UPDATER
 #define CC_NO_DYNLIB
-#define CC_NO_SOCKETS
 #define CC_NO_THREADING
 #define DEFAULT_COMMANDLINE_FUNC
 #include "Platform.h"
@@ -22,6 +21,12 @@
 #include <sys/time.h>
 #include <time.h>
 #include <unistd.h>
+#include <poll.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <netinet/tcp.h>
+#include "SSL.h"
 #include "_PlatformBase.h"
 #include "main_impl.h"
 #include "../../../include/harp_api.h"
@@ -95,6 +100,110 @@ void Platform_DecodePath(cc_string* dst, const cc_filepath* path) {
 }
 
 void Directory_GetCachePath(cc_string* path) { }
+
+const cc_result ReturnCode_SocketInProgess  = EINPROGRESS;
+const cc_result ReturnCode_SocketWouldBlock = EWOULDBLOCK;
+const cc_result ReturnCode_SocketDropped    = EPIPE;
+
+static cc_bool ParseIPv4(const cc_string* ip, int port, cc_sockaddr* dst) {
+	struct sockaddr_in* addr4 = (struct sockaddr_in*)dst->data;
+	cc_uint32 ip_raw;
+	if (!ParseIPv4Address(ip, &ip_raw)) return false;
+	memset(addr4, 0, sizeof(*addr4));
+	addr4->sin_addr.s_addr = ip_raw;
+	addr4->sin_port        = SockAddr_EncodePort(port);
+	addr4->sin_family      = AF_INET;
+	dst->size = sizeof(*addr4);
+	return true;
+}
+
+static cc_bool ParseIPv6(const char* ip, int port, cc_sockaddr* dst) {
+	return false;
+}
+
+static long zen_sys2(long num, long a1, long a2) {
+	long ret;
+	register long rdi __asm__("rdi") = a1;
+	register long rsi __asm__("rsi") = a2;
+	__asm__ volatile("syscall" : "=a"(ret), "+D"(rdi), "+S"(rsi) : "a"(num)
+		: "rcx", "r11", "rdx", "r10", "r8", "r9", "cc", "memory");
+	return ret;
+}
+
+static cc_result ParseHost(const char* host, int port, cc_sockaddr* addrs, int* numValidAddrs) {
+	cc_uint8 ip[4];
+	struct sockaddr_in* addr4;
+	if (zen_sys2(66, (long)host, (long)ip) < 0) return ERR_INVALID_ARGUMENT;
+	addr4 = (struct sockaddr_in*)addrs[0].data;
+	memset(addr4, 0, sizeof(*addr4));
+	memcpy(&addr4->sin_addr.s_addr, ip, 4);
+	addr4->sin_port   = SockAddr_EncodePort(port);
+	addr4->sin_family = AF_INET;
+	addrs[0].size = sizeof(*addr4);
+	*numValidAddrs = 1;
+	return 0;
+}
+
+cc_bool SockAddr_ToString(const cc_sockaddr* addr, cc_string* dst) {
+	struct sockaddr_in* addr4 = (struct sockaddr_in*)addr->data;
+	if (addr4->sin_family != AF_INET) { dst->length = 0; return false; }
+	return IPv4_ToString(&addr4->sin_addr, &addr4->sin_port, dst);
+}
+
+cc_result Socket_Create(cc_socket* s, cc_sockaddr* addr) {
+	*s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+	return *s == -1 ? errno : 0;
+}
+
+cc_result Socket_SetNonBlocking(cc_socket s, cc_bool nonblocking) {
+	int blocking_raw = nonblocking ? -1 : 0;
+	return ioctl(s, FIONBIO, &blocking_raw) == -1 ? errno : 0;
+}
+
+cc_result Socket_Connect(cc_socket s, cc_sockaddr* addr) {
+	return connect(s, (struct sockaddr*)addr->data, addr->size) == -1 ? errno : 0;
+}
+
+cc_result Socket_Read(cc_socket s, cc_uint8* data, cc_uint32 count, cc_uint32* modified) {
+	int n = recv(s, data, count, 0);
+	if (n != -1) { *modified = n; return 0; }
+	*modified = 0; return errno;
+}
+
+cc_result Socket_Write(cc_socket s, const cc_uint8* data, cc_uint32 count, cc_uint32* modified) {
+	int n = send(s, data, count, 0);
+	if (n != -1) { *modified = n; return 0; }
+	*modified = 0; return errno;
+}
+
+void Socket_Close(cc_socket s) {
+	shutdown(s, SHUT_RDWR);
+	close(s);
+}
+
+cc_result Socket_Poll(cc_socket s, int timeoutMS, int mode, cc_bool* success) {
+	struct pollfd pfd;
+	int flags, err = 0;
+	socklen_t len = sizeof(err);
+	pfd.fd     = s;
+	pfd.events = mode == SOCKET_POLL_READ ? POLLIN : POLLOUT;
+	if (poll(&pfd, 1, timeoutMS) == -1) { *success = false; return errno; }
+	flags = mode == SOCKET_POLL_READ ? (POLLIN | POLLHUP | POLLERR) : (POLLOUT | POLLHUP | POLLERR);
+	*success = (pfd.revents & flags) != 0;
+	if (mode == SOCKET_POLL_WRITE && *success) {
+		getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);
+		return err;
+	}
+	return 0;
+}
+
+
+void SSLBackend_Init(cc_bool verifyCerts) { }
+cc_bool SSLBackend_DescribeError(cc_result res, cc_string* dst) { return false; }
+cc_result SSL_Init(cc_socket socket, const cc_string* host, void** ctx) { *ctx = NULL; return ERR_NOT_SUPPORTED; }
+cc_result SSL_Read(void* ctx, cc_uint8* data, cc_uint32 count, cc_uint32* read) { *read = 0; return ERR_NOT_SUPPORTED; }
+cc_result SSL_Write(void* ctx, const cc_uint8* data, cc_uint32 count, cc_uint32* sent) { *sent = 0; return ERR_NOT_SUPPORTED; }
+cc_result SSL_Free(void* ctx) { return 0; }
 
 cc_result Directory_Create2(const cc_filepath* path) {
 	return mkdir(path->buffer, 0755) == -1 ? errno : 0;

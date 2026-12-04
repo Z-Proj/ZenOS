@@ -160,6 +160,7 @@ void _start(void)
         log("No init program found.", 0, 1);
     extern void tty_daemon(void);
     task_create(tty_daemon, "ttyd");
+    task_create(net_daemon, "netd");
     for(int i = 0; i < framebuffer_width; i++)
         for(int j = 0; j < framebuffer_height; j++)
             put_pixel(i, j, 0x000000);

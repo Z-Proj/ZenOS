@@ -13,6 +13,7 @@
  * 
  */
 
+#include "../../kernel/sched.h"
 #include "e1000.h"
 #include "net.h"
 #include "pci.h"
@@ -369,6 +370,7 @@ void e1000_handle_interrupt(void)
     uint32_t status = e1000_get_interrupt_status();
     if (!status)
         return;
+    sched_wake_io();
 
     if (status & E1000_ICR_LSC)
     {
@@ -378,7 +380,4 @@ void e1000_handle_interrupt(void)
         else
             log("E1000: Link DOWN", 2, 1);
     }
-
-    if (status & (E1000_ICR_RXT0 | E1000_ICR_RXDMT | E1000_ICR_RXO))
-        net_poll();
 }

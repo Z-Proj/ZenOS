@@ -13,6 +13,7 @@
  * 
  */
 
+#include "../../drv/net/net.h"
 #include "fd.h"
 #include "mem.h"
 #include "../../drv/disk/fat.h"
@@ -106,6 +107,8 @@ static void fd_close_entry(fd_entry_t *e)
         e->pty->refcount--;
         if (e->pty->refcount <= 0)
             kfree(e->pty);
+    } else if (e->type == FD_INET_SOCK) {
+        zsock_release(e->isock);
     } else if (e->type == FD_UNIX_SOCK) {
         if (e->usock && e->usock->refcount <= 1)
             unix_sock_shutdown(e->usock);
@@ -150,6 +153,9 @@ int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
         dst->pty->refcount++;
         dst->pty->slave_refs++;
         dst->pty->slave_open = 1;
+    } else if (src->type == FD_INET_SOCK) {
+        dst->isock = src->isock;
+        zsock_retain(dst->isock);
     } else if (src->type == FD_UNIX_SOCK) {
         dst->usock = src->usock;
         unix_sock_retain(dst->usock);

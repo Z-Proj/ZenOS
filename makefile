@@ -20,7 +20,7 @@ LD := ld.lld
 endif
 KERNEL_OPT ?= -O3
 
-CFLAGS = -Isrc/cpu/uACPI/include -mcmodel=kernel -m64 \
+CFLAGS = -Isrc/cpu/uACPI/include -Isrc/drv/net/lwip/include -mcmodel=kernel -m64 \
          -march=x86-64 -mtune=generic \
          -ffreestanding -fno-stack-protector \
          -fno-pie -fno-pic \

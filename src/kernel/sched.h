@@ -91,6 +91,13 @@ typedef struct task
     const void *wait_chan;
     char cwd[256];
     uint8_t fpu_state[FPU_STATE_SIZE] __attribute__((aligned(FPU_STATE_ALIGN)));
+    uint64_t tgid;
+    struct task *group_leader;
+    int group_threads;
+    uint8_t is_thread;
+    uint8_t clean_exit;
+    uint8_t group_killed;
+    void *futex_pml4;
     struct task *next;
 } task_t;
 
@@ -118,7 +125,11 @@ void sched_tick(registers_t *irq_regs);
 task_t *sched_current_task(void);
 task_t *sched_get_task_list(void);
 uint32_t sched_list_tasks(task_info_t *infos, uint32_t max_count);
-int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected);
+int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected, int64_t timeout_ms);
+pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb);
+task_t *task_vm_owner(task_t *t);
+void sched_kill_other_threads(task_t *self);
+uint64_t task_tgid(task_t *t);
 uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count);
 int sched_kill(uint64_t pid);
 int sched_wait_pid(int64_t pid, int *status, int options);

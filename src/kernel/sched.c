@@ -590,8 +590,47 @@ static void reap_push_pending_locked(task_t *t)
     reap_pending = t;
 }
 
+task_t *task_vm_owner(task_t *t)
+{
+    return (t && t->is_thread && t->group_leader) ? t->group_leader : t;
+}
+
+uint64_t task_tgid(task_t *t)
+{
+    t = task_vm_owner(t);
+    return t ? t->pid : 0;
+}
+
+static void kill_group_locked(task_t *src)
+{
+    task_t *leader = task_vm_owner(src);
+    if (src->is_thread)
+        leader->exit_code = src->exit_code;
+    src->group_killed = 1;
+    if (!task_list_head)
+        return;
+    task_t *t = task_list_head;
+    do
+    {
+        if ((t == leader || (t->is_thread && t->group_leader == leader)) && t != src)
+        {
+            t->group_killed = 1;
+            if (t->state != TASK_DEAD)
+                t->state = TASK_DEAD;
+        }
+        t = t->next;
+    } while (t != task_list_head);
+}
+
 static void reap_free_task(task_t *iter)
 {
+    if (iter->is_thread)
+    {
+        if (iter->kernel_stack)
+            free_task_kernel_stack(iter->kernel_stack);
+        kfree(iter);
+        return;
+    }
     if (iter->fd_table)
     {
         fd_table_free(iter->fd_table);
@@ -665,6 +704,16 @@ static void reap_dead_tasks(void)
         if (iter->state == TASK_DEAD && iter->running_cpu < 0 &&
             !task_is_switching_from_locked(iter))
         {
+            if (!iter->clean_exit && !iter->group_killed && (iter->is_thread || iter->group_threads > 0))
+                kill_group_locked(iter);
+            if (!iter->is_thread && iter->group_threads > 0)
+            {
+                prev = iter;
+                iter = next;
+                continue;
+            }
+            if (iter->is_thread && iter->group_leader)
+                iter->group_leader->group_threads--;
             task_t *parent = NULL;
             if (iter->parent_pid != TASK_NO_PARENT)
                 parent = find_task_by_pid_locked(iter->parent_pid);
@@ -1270,7 +1319,7 @@ uint32_t sched_list_tasks(task_info_t *infos, uint32_t max_count)
     return count;
 }
 
-int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected)
+int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected, int64_t timeout_ms)
 {
     if (!uaddr)
         return -22;
@@ -1282,6 +1331,9 @@ int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected)
     if (!current)
         return -22;
 
+    if (timeout_ms == 0)
+        return -110;
+
     uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
     if (__atomic_load_n(uaddr, __ATOMIC_SEQ_CST) != expected)
     {
@@ -1290,7 +1342,16 @@ int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected)
     }
 
     current->futex_wait_addr = (uint64_t)(uintptr_t)uaddr;
+    current->futex_pml4 = current->pml4;
     current->futex_woken = 0;
+    if (timeout_ms > 0)
+    {
+        uint64_t t = ((uint64_t)timeout_ms * SCHED_HZ + 999) / 1000;
+        if (!t)
+            t = 1;
+        current->wake_tick = sched_now_ticks() + t;
+        current->sleeping = 1;
+    }
     current->state = TASK_BLOCKED;
     spinlock_release_irqrestore(&sched_lock, rflags);
 
@@ -1298,11 +1359,18 @@ int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected)
 
     rflags = spinlock_acquire_irqsave(&sched_lock);
     int was_woken = current->futex_woken;
+    int still_waiting = current->futex_wait_addr != 0;
     current->futex_wait_addr = 0;
+    current->futex_pml4 = NULL;
     current->futex_woken = 0;
+    current->sleeping = 0;
     spinlock_release_irqrestore(&sched_lock, rflags);
 
-    return was_woken ? 0 : -4;
+    if (was_woken)
+        return 0;
+    if (timeout_ms > 0 && still_waiting)
+        return -110;
+    return -4;
 }
 
 uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count)
@@ -1310,6 +1378,8 @@ uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count)
     if (!uaddr || count == 0)
         return 0;
 
+    task_t *self = sched_current_task();
+    void *key_pml4 = self ? (void *)self->pml4 : NULL;
     uint64_t wake_addr = (uint64_t)(uintptr_t)uaddr;
     uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
     if (!task_list_head)
@@ -1322,7 +1392,8 @@ uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count)
     task_t *iter = task_list_head;
     do
     {
-        if (iter->state == TASK_BLOCKED && iter->futex_wait_addr == wake_addr)
+        if (iter->state == TASK_BLOCKED && iter->futex_wait_addr == wake_addr &&
+            iter->futex_pml4 == key_pml4)
         {
             iter->futex_woken = 1;
             iter->futex_wait_addr = 0;
@@ -1570,14 +1641,14 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     }
     memset(child, 0, sizeof(task_t));
 
-    child->parent_pid = parent->pid;
+    child->parent_pid = task_vm_owner(parent)->pid;
     child->state = TASK_READY;
     child->time_slice_remaining = TIME_SLICE;
     child->stack_size = parent->stack_size;
     child->is_kernel_task = 0;
     child->owns_user_pages = 1;
-    child->heap_brk = parent->heap_brk;
-    child->mmap_base = parent->mmap_base;
+    child->heap_brk = task_vm_owner(parent)->heap_brk;
+    child->mmap_base = task_vm_owner(parent)->mmap_base;
     child->argc = parent->argc;
     child->argv = parent->argv;
     child->envp = parent->envp;
@@ -1678,6 +1749,126 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     spinlock_release_raw(&process_lock);
 
     return child_pid;
+}
+
+void sched_kill_other_threads(task_t *self)
+{
+    uint64_t fl = spinlock_acquire_irqsave(&sched_lock);
+    if (task_list_head)
+    {
+        task_t *t = task_list_head;
+        do
+        {
+            if (t->is_thread && t->group_leader == self && t != self)
+            {
+                t->group_killed = 1;
+                t->state = TASK_DEAD;
+            }
+            t = t->next;
+        } while (t != task_list_head);
+    }
+    spinlock_release_irqrestore(&sched_lock, fl);
+}
+
+pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
+{
+    task_t *current = sched_current_task();
+    sched_reap_drain();
+    if (!current || current->is_kernel_task || !entry || !stack)
+        return -22;
+
+    spinlock_acquire_raw(&process_lock);
+    task_t *leader = task_vm_owner(current);
+
+    task_t *child = (task_t *)kmalloc(sizeof(task_t));
+    if (!child)
+    {
+        spinlock_release_raw(&process_lock);
+        return -12;
+    }
+    memset(child, 0, sizeof(task_t));
+
+    child->is_thread = 1;
+    child->group_leader = leader;
+    child->tgid = leader->pid;
+    child->parent_pid = leader->parent_pid;
+    child->state = TASK_READY;
+    child->time_slice_remaining = TIME_SLICE;
+    child->stack_size = current->stack_size;
+    child->is_kernel_task = 0;
+    child->owns_user_pages = 0;
+    child->pml4 = leader->pml4;
+    child->fd_table = leader->fd_table;
+    child->argc = leader->argc;
+    child->argv = leader->argv;
+    child->envp = leader->envp;
+    child->wait_pid_target = -1;
+    child->wait_result_pid = -1;
+    child->wait_collected = 1;
+    child->pgid = leader->pgid;
+    child->sid = leader->sid;
+    child->pinned_cpu = -1;
+    child->running_cpu = -1;
+    child->last_cpu = -1;
+    fpu_save_state(child->fpu_state);
+    memcpy(child->sighandlers, current->sighandlers, sizeof(current->sighandlers));
+    child->sig_pending = 0;
+    child->sig_mask = current->sig_mask;
+    child->sig_trampoline = current->sig_trampoline;
+    child->user_fs_base = tcb;
+    child->user_gs_base = current->user_gs_base;
+    strncpy(child->cwd, current->cwd, sizeof(child->cwd) - 1);
+    child->cwd[sizeof(child->cwd) - 1] = '\0';
+    strncpy(child->name, current->name, 63);
+    child->name[63] = '\0';
+
+    child->kernel_stack = alloc_task_kernel_stack();
+    if (!child->kernel_stack)
+    {
+        kfree(child);
+        spinlock_release_raw(&process_lock);
+        return -12;
+    }
+
+    child->regs = current->regs;
+    child->regs.rax = 0;
+    child->regs.rbx = 0;
+    child->regs.rbp = 0;
+    child->regs.rdi = 0;
+    child->regs.rsi = 0;
+    child->regs.rdx = 0;
+    child->regs.rcx = 0;
+    child->regs.r12 = 0;
+    child->regs.r13 = 0;
+    child->regs.r14 = 0;
+    child->regs.r15 = 0;
+    child->regs.rip = entry;
+    child->regs.userrsp = stack;
+    child->regs.rflags = 0x202;
+    child->regs.cs = 0x23;
+    child->regs.ss = 0x1B;
+    child->regs.ds = 0x1B;
+
+    spinlock_acquire(&sched_lock);
+    if (task_count >= MAX_TASKS)
+    {
+        spinlock_release(&sched_lock);
+        free_task_kernel_stack(child->kernel_stack);
+        kfree(child);
+        spinlock_release_raw(&process_lock);
+        return -11;
+    }
+
+    child->pinned_cpu = current->pinned_cpu >= 0 ? current->pinned_cpu : sched_pick_user_cpu_locked();
+    child->pid = next_pid++;
+    insert_task_locked(child);
+    task_count++;
+    leader->group_threads++;
+
+    pid_t tid = (pid_t)child->pid;
+    spinlock_release(&sched_lock);
+    spinlock_release_raw(&process_lock);
+    return tid;
 }
 
 static int sig_default_ignored(int sig)

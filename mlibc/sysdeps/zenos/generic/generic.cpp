@@ -32,6 +32,7 @@
 namespace {
 
 static bool inet_sockets[64];
+static bool inet_nonblock[64];
 
 static bool is_inet_socket(int fd) {
 	return fd >= 0 && static_cast<size_t>(fd) < (sizeof(inet_sockets) / sizeof(inet_sockets[0])) && inet_sockets[fd];
@@ -138,9 +139,9 @@ int Sysdeps<TcbSet>::operator()(void *pointer) {
 }
 
 int Sysdeps<FutexWait>::operator()(int *pointer, int expected, const struct timespec *time) {
-	(void)time;
-	long ret = zenos_do_syscall3(ZENOS_SYSCALL_FUTEX,
-			reinterpret_cast<long>(pointer), ZENOS_FUTEX_WAIT, expected);
+	long ret = zenos_do_syscall4(ZENOS_SYSCALL_FUTEX,
+			reinterpret_cast<long>(pointer), ZENOS_FUTEX_WAIT, expected,
+			reinterpret_cast<long>(time));
 	return sc_error(ret);
 }
 
@@ -281,6 +282,8 @@ int Sysdeps<Close>::operator()(int fd) {
 	if(is_inet_socket(fd)) {
 		long ret = zenos_do_syscall1(ZENOS_SYSCALL_CLOSESOCKET, fd);
 		set_inet_socket(fd, false);
+		if(fd >= 0 && static_cast<size_t>(fd) < sizeof(inet_nonblock))
+			inet_nonblock[fd] = false;
 		return sc_error(ret);
 	}
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_CLOSE, fd);
@@ -457,12 +460,21 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 			*result = 0;
 			return 0;
 		case F_GETFL:
+			*result = (is_inet_socket(fd) && inet_nonblock[fd]) ? O_NONBLOCK : 0;
+			return 0;
+		case F_SETFL: {
+			int fl = va_arg(args, int);
+			if(is_inet_socket(fd)) {
+				int on = (fl & O_NONBLOCK) != 0;
+				long r = zenos_do_syscall3(ZENOS_SYSCALL_IOCTL, fd, 0x5421, reinterpret_cast<long>(&on));
+				int er = sc_error(r);
+				if(er)
+					return er;
+				inet_nonblock[fd] = on;
+			}
 			*result = 0;
 			return 0;
-		case F_SETFL:
-			(void)va_arg(args, int);
-			*result = 0;
-			return 0;
+		}
 		case F_DUPFD:
 		case F_DUPFD_CLOEXEC: {
 			int minfd = va_arg(args, int);
@@ -804,16 +816,18 @@ int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, 
 	return sysdep<Stat>(fsfd_target::path, -1, pathname, 0, &st);
 }
 
-int Sysdeps<Clone>::operator()(void *tcb, pid_t *pid_out, void *stack) {
-	(void)tcb;
-	(void)pid_out;
-	(void)stack;
-	return ENOSYS;
+[[noreturn]] void Sysdeps<ThreadExit>::operator()() {
+	zenos_do_syscall1(ZENOS_SYSCALL_THREAD_EXIT, 0);
+	__builtin_unreachable();
 }
 
-[[noreturn]] void Sysdeps<ThreadExit>::operator()() {
-	zenos_do_syscall1(ZENOS_SYSCALL_EXIT, 0);
-	__builtin_unreachable();
+pid_t Sysdeps<GetTid>::operator()() {
+	return zenos_do_syscall0(ZENOS_SYSCALL_GETTID);
+}
+
+int Sysdeps<Tgkill>::operator()(int tgid, int tid, int sig) {
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_TGKILL, tgid, tid, sig);
+	return sc_error(ret);
 }
 
 int Sysdeps<Socket>::operator()(int domain, int type, int protocol, int *fd) {
@@ -823,10 +837,18 @@ int Sysdeps<Socket>::operator()(int domain, int type, int protocol, int *fd) {
 			return EPROTONOSUPPORT;
 		if(protocol != 0 && protocol != IPPROTO_TCP)
 			return EPROTONOSUPPORT;
-		long ret = zenos_do_syscall3(ZENOS_SYSCALL_SOCKET, domain, base_type, protocol);
+		long kt = base_type;
+		if(type & SOCK_NONBLOCK)
+			kt |= 0x800;
+		if(type & SOCK_CLOEXEC)
+			kt |= 0x80000;
+		long ret = zenos_do_syscall3(ZENOS_SYSCALL_SOCKET, domain, kt, protocol);
 		int e = finish_fd(ret, fd);
-		if(!e)
+		if(!e) {
 			set_inet_socket(*fd, true);
+			if(*fd >= 0 && static_cast<size_t>(*fd) < sizeof(inet_nonblock))
+				inet_nonblock[*fd] = (type & SOCK_NONBLOCK) != 0;
+		}
 		return e;
 	}
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_UNIX_SOCKET, domain, type);
@@ -950,7 +972,16 @@ int Sysdeps<Sockname>::operator()(int fd, struct sockaddr *addr, socklen_t max_a
 }
 
 int Sysdeps<GetSockopt>::operator()(int fd, int layer, int number, void *buffer, socklen_t *size) {
-	(void)fd; (void)layer; (void)number; (void)buffer; (void)size;
+	if(is_inet_socket(fd) && buffer && size) {
+		unsigned int len = *size;
+		long ret = zenos_do_syscall5(ZENOS_SYSCALL_GETSOCKOPT, fd, layer, number,
+				reinterpret_cast<long>(buffer), reinterpret_cast<long>(&len));
+		int e = sc_error(ret);
+		if(e)
+			return e;
+		*size = len;
+		return 0;
+	}
 	return ENOSYS;
 }
 
@@ -961,7 +992,7 @@ int Sysdeps<SetSockopt>::operator()(int fd, int layer, int number, const void *b
 
 int Sysdeps<Shutdown>::operator()(int fd, int how) {
 	if(is_inet_socket(fd)) {
-		long ret = zenos_do_syscall2(ZENOS_SYSCALL_CLOSESOCKET, fd, how);
+		long ret = zenos_do_syscall2(ZENOS_SYSCALL_SOCK_SHUTDOWN, fd, how);
 		return sc_error(ret);
 	}
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_UNIX_SHUTDOWN, fd, how);

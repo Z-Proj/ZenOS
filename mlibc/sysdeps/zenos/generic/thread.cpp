@@ -3,6 +3,9 @@
 #include <bits/ensure.h>
 #include <mlibc/all-sysdeps.hpp>
 #include <mlibc/tcb.hpp>
+#include "syscall.h"
+
+extern "C" void __mlibc_thread_entry();
 
 extern "C" void __mlibc_thread_trampoline(void *(*fn)(void *), Tcb *tcb, void *arg) {
 	if(mlibc::sysdep<TcbSet>(tcb))
@@ -40,6 +43,16 @@ int Sysdeps<PrepareStack>::operator()(void **stack, void *entry, void *arg, void
 	*--sp = tcb;
 	*--sp = entry;
 	*stack = sp;
+	return 0;
+}
+
+int Sysdeps<Clone>::operator()(void *tcb, pid_t *pid_out, void *stack) {
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_CLONE_THREAD,
+			reinterpret_cast<long>(&__mlibc_thread_entry),
+			reinterpret_cast<long>(stack), reinterpret_cast<long>(tcb));
+	if(ret < 0)
+		return static_cast<int>(-ret);
+	*pid_out = static_cast<pid_t>(ret);
 	return 0;
 }
 
