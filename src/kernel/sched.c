@@ -653,7 +653,7 @@ static void reap_free_task(task_t *iter)
     {
 
         uint64_t lo = iter->user_stack - USER_STACK_GROW_MAX;
-        uint64_t hi = iter->user_stack + TASK_STACK_SIZE;
+        uint64_t hi = iter->user_stack + USER_STACK_SIZE;
         for (uint64_t v = lo; v < hi; v += PAGE_SIZE)
         {
             uint64_t phys = virt_to_phys(iter->pml4, v);
@@ -1895,10 +1895,15 @@ int sched_signal(uint64_t pid, int sig)
     {
         if (t->pid == pid)
         {
-            if (t->state == TASK_DEAD || t->is_kernel_task || t->is_idle_task)
+            if (t->state == TASK_DEAD)
             {
-                spinlock_release(&sched_lock);
-                return -1;
+#if env == 1                
+                if (t->is_kernel_task || t->is_idle_task)
+                {
+                    spinlock_release(&sched_lock);
+                    return -1;
+                }
+#endif
             }
 
             int is_self = (t == sched_current_task());

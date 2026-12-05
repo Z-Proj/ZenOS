@@ -877,6 +877,8 @@ static void feed(void)
             mods = 0;
         else if (ev.type == HARP_EVENT_MOUSE_MOVE)
             nk_input_motion(&nh->ctx, ev.x, ev.y);
+        else if (ev.type == HARP_EVENT_MOUSE_WHEEL)
+            nk_input_scroll(&nh->ctx, nk_vec2(0.0f, (float)ev.value));
         else if (ev.type == HARP_EVENT_MOUSE_BUTTON)
         {
             mods = ev.modifiers;

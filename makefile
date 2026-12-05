@@ -28,6 +28,7 @@ CFLAGS = -Isrc/cpu/uACPI/include -Isrc/drv/net/lwip/include -mcmodel=kernel -m64
          -mno-sse -mno-sse2 -mno-mmx -mno-avx \
          -fno-vectorize -fno-slp-vectorize -fno-tree-vectorize \
          -fomit-frame-pointer \
+         -DFLANTERM_FB_DISABLE_BUMP_ALLOC \
          -fno-unwind-tables -fno-asynchronous-unwind-tables \
          -Wall -Wextra -Wno-missing-braces \
          $(KERNEL_OPT) -MMD -MP
@@ -192,7 +193,7 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 128M \
+	-m 512M \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \

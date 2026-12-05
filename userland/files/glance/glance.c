@@ -39,6 +39,9 @@ typedef struct {
     int win_h;
     int dirty;
     int close_req;
+    float zoom;
+    float center_x;
+    float center_y;
 } viewer_t;
 
 static char lower_ascii(char c)
@@ -462,6 +465,9 @@ static int load_viewer_image(viewer_t *v, int index)
     v->view_w = view_w;
     v->view_h = view_h;
     v->file_index = index;
+    v->zoom = 1.0f;
+    v->center_x = (float)w * 0.5f;
+    v->center_y = (float)h * 0.5f;
     char title[64];
     snprintf(title, sizeof(title), "%.45s (%d/%d)", path_basename(v->file_names[index]), index + 1, v->file_count);
     return open_window_for_image(v, title);
@@ -487,10 +493,64 @@ static uint32_t blend_rgba_over(uint32_t dst, const uint8_t *src)
     return 0xFF000000U | (r << 16) | (g << 8) | b;
 }
 
+static void render_zoomed(viewer_t *v)
+{
+    float scale = (float)v->view_w / (float)v->orig_w * v->zoom;
+    float half_w = (float)v->win->w * 0.5f;
+    float half_h = (float)v->win->h * 0.5f;
+    for (int y = 0; y < v->win->h; y++) {
+        uint32_t *dst = v->win->buf + y * v->win->w;
+        float sy = v->center_y + ((float)y + 0.5f - half_h) / scale;
+        for (int x = 0; x < v->win->w; x++) {
+            float sx = v->center_x + ((float)x + 0.5f - half_w) / scale;
+            dst[x] = 0xFF000000U;
+            if (sx >= 0.0f && sy >= 0.0f && sx < (float)v->orig_w && sy < (float)v->orig_h)
+                dst[x] = blend_rgba_over(0xFF000000U,
+                    v->orig_pixels + ((size_t)(int)sy * (size_t)v->orig_w + (size_t)(int)sx) * 4);
+        }
+    }
+}
+
+static void zoom_viewer(viewer_t *v, int notches, int mx, int my)
+{
+    if (!v->orig_pixels || v->orig_w <= 0 || v->view_w <= 0)
+        return;
+    float base = (float)v->view_w / (float)v->orig_w;
+    float zoom = v->zoom;
+    for (int i = 0; i < notches && i < 16; i++)
+        zoom *= 1.25f;
+    for (int i = 0; i > notches && i > -16; i--)
+        zoom /= 1.25f;
+    if (zoom > 16.0f)
+        zoom = 16.0f;
+    if (zoom <= 1.0f) {
+        v->zoom = 1.0f;
+        v->center_x = (float)v->orig_w * 0.5f;
+        v->center_y = (float)v->orig_h * 0.5f;
+    } else {
+        float dx = (float)mx - (float)v->win->w * 0.5f;
+        float dy = (float)my - (float)v->win->h * 0.5f;
+        v->center_x += dx / (base * v->zoom) - dx / (base * zoom);
+        v->center_y += dy / (base * v->zoom) - dy / (base * zoom);
+        if (v->center_x < 0.0f) v->center_x = 0.0f;
+        if (v->center_y < 0.0f) v->center_y = 0.0f;
+        if (v->center_x > (float)v->orig_w) v->center_x = (float)v->orig_w;
+        if (v->center_y > (float)v->orig_h) v->center_y = (float)v->orig_h;
+        v->zoom = zoom;
+    }
+    v->dirty = 1;
+}
+
 static void render_viewer(viewer_t *v)
 {
     if (!v->win || !v->view_pixels)
         return;
+    if (v->zoom > 1.0f) {
+        render_zoomed(v);
+        harp_flush(v->win);
+        v->dirty = 0;
+        return;
+    }
     for (int i = 0; i < v->win->w * v->win->h; i++)
         v->win->buf[i] = 0xFF000000U;
     int left = (v->win->w - v->view_w) / 2;
@@ -533,6 +593,8 @@ static void handle_viewer_events(viewer_t *v)
             v->close_req = 1;
         } else if (ev.type == HARP_EVENT_EXPOSE) {
             v->dirty = 1;
+        } else if (ev.type == HARP_EVENT_MOUSE_WHEEL) {
+            zoom_viewer(v, ev.value, ev.x, ev.y);
         } else if (ev.type == HARP_EVENT_KEY && ev.value != 0) {
             if (ev.key == KEY_ARROW_LEFT)
                 try_load_direction(v, -1);

@@ -228,7 +228,7 @@ static void rrect_core(int x, int y, int w, int h, int r, uint32_t rgb, uint32_t
         int bl = (band == 2 && (corners & 0x04)), br = (band == 2 && (corners & 0x08));
         int left_round = tl || bl, right_round = tr || br;
         uint32_t *d = s_backbuf + py * SCR_W;
-        const uint32_t *bd = use_backdrop ? s_bgblur + py * SCR_W : NULL;
+        const uint32_t *bd = use_backdrop ? s_bgblur + (py / BLUR_SCALE) * ((SCR_W + BLUR_SCALE - 1) / BLUR_SCALE) : NULL;
         for (int px = x0; px < x1; px++) {
             int rx = px - x;
             uint32_t c = 255;
@@ -238,7 +238,7 @@ static void rrect_core(int x, int y, int w, int h, int r, uint32_t rgb, uint32_t
             uint32_t a = a8 == 255 ? c : (a8 * c + 127) / 255;
             a = eff_alpha(a);
             if (a == 0) continue;
-            uint32_t col = bd ? bd[px] : rgb;
+            uint32_t col = bd ? bd[px / BLUR_SCALE] : rgb;
             d[px] = blend_rgb(d[px], col, a);
         }
     }

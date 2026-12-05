@@ -223,8 +223,9 @@ static int map_user_stack(page_table_t *pml4)
 {
     if (!pml4) return -1;
 
-    size_t stack_pages = (TASK_STACK_SIZE + PAGE_SIZE - 1) / PAGE_SIZE;
-    for (size_t i = 0; i < stack_pages; i++) {
+    size_t stack_pages = USER_STACK_SIZE / PAGE_SIZE;
+    size_t first_page = (USER_STACK_SIZE - USER_STACK_PREMAP) / PAGE_SIZE;
+    for (size_t i = first_page; i < stack_pages; i++) {
         uint64_t virt = USER_STACK_BASE + (i * PAGE_SIZE);
         uint64_t phys = alloc_page();
         if (!phys) {
@@ -298,7 +299,7 @@ static int build_user_stack(page_table_t *pml4, int argc, char **argv, int envc,
         }
     }
 
-    uint64_t sp = USER_STACK_BASE + TASK_STACK_SIZE;
+    uint64_t sp = USER_STACK_BASE + USER_STACK_SIZE;
     sp &= ~0xFULL;
     fill_aux_random(random_bytes, sizeof(random_bytes));
 
@@ -560,7 +561,7 @@ int elf_exec(const char *filename, int argc, char **argv)
     };
     uint64_t user_rsp = 0;
     if (build_user_stack(pml4, argc, argv, 0, NULL, &stack_info, &user_rsp) < 0) {
-        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + TASK_STACK_SIZE);
+        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
@@ -572,7 +573,7 @@ int elf_exec(const char *filename, int argc, char **argv)
 
     task_t *task = task_create_user((void (*)(void))entry, filename, pml4, user_rsp, argc, argv, NULL);
     if (!task) {
-        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + TASK_STACK_SIZE);
+        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
@@ -656,7 +657,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
     };
     uint64_t user_rsp = 0;
     if (build_user_stack(pml4, argc, kargv, 0, NULL, &stack_info, &user_rsp) < 0) {
-        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + TASK_STACK_SIZE);
+        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
@@ -670,7 +671,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
     uint64_t entry = interp_loaded.entry ? interp_loaded.entry : loaded.entry;
     task_t *task = task_create_user_from_parent((void (*)(void))entry, kfilename, pml4, user_rsp, argc, kargv, NULL, parent);
     if (!task) {
-        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + TASK_STACK_SIZE);
+        free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
@@ -763,7 +764,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     };
     uint64_t user_rsp = 0;
     if (build_user_stack(new_pml4, argc, kargv, envc, kenvp, &stack_info, &user_rsp) < 0) {
-        free_user_range(new_pml4, USER_STACK_BASE, USER_STACK_BASE + TASK_STACK_SIZE);
+        free_user_range(new_pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
             free_user_range(new_pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(new_pml4, loaded.map_start, loaded.map_end);
@@ -829,7 +830,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         if (old_owns_user_pages) {
             free_user_pages(old_pml4);
         } else if (old_user_stack) {
-            free_user_range(old_pml4, old_user_stack - USER_STACK_GROW_MAX, old_user_stack + TASK_STACK_SIZE);
+            free_user_range(old_pml4, old_user_stack - USER_STACK_GROW_MAX, old_user_stack + USER_STACK_SIZE);
         }
         free_page_directory(old_pml4);
     }

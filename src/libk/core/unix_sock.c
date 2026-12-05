@@ -122,6 +122,12 @@ unix_sock_t *unix_sock_alloc(void)
         s->state = US_IDLE;
         spinlock_init(&s->lock);
         spinlock_release_irqrestore(&pool_lock, f);
+        s->rbuf = (uint8_t *)kmalloc(UNIX_BUF_SIZE);
+        if (!s->rbuf)
+        {
+            unix_sock_free(s);
+            return NULL;
+        }
         return s;
     }
 
@@ -154,6 +160,13 @@ void unix_sock_free(unix_sock_t *s)
         return;
     }
 
+    spinlock_acquire(&s->lock);
+    uint8_t *rbuf = s->rbuf;
+    s->rbuf = NULL;
+    s->rcount = 0;
+    s->read_closed = 1;
+    spinlock_release(&s->lock);
+
     s->in_use = 0;
     s->refcount = 0;
     s->acceptconn = 0;
@@ -163,6 +176,7 @@ void unix_sock_free(unix_sock_t *s)
     s->path[0] = '\0';
     s->peer_path[0] = '\0';
     spinlock_release_irqrestore(&pool_lock, f);
+    kfree(rbuf);
 }
 
 unix_sock_t *unix_sock_find_by_path(const char *path)
@@ -399,7 +413,7 @@ static int unix_sock_write_locked(unix_sock_t *dst, const uint8_t *src, size_t l
     {
         uint32_t seq = sched_io_seq();
         uint64_t f = spinlock_acquire_irqsave(&dst->lock);
-        if (dst->read_closed)
+        if (dst->read_closed || !dst->rbuf)
         {
             spinlock_release_irqrestore(&dst->lock, f);
             return written > 0 ? (int)written : -1;

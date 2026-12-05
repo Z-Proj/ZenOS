@@ -2,11 +2,14 @@
 #include "../input.h"
 #include "../keyboard.h"
 #include "../mouse.h"
+#include "../hpet.h"
 #include "../../libk/string.h"
 
-static uint8_t prev_keys[6];
-static uint8_t prev_mods;
 static uint8_t caps_lock;
+
+#define USB_REPEAT_DELAY_NS 500000000ULL
+#define USB_REPEAT_RATE_NS 33000000ULL
+#define HID_MAX_USAGES 16
 
 #define USB_KEY_ARROW_UP 1
 #define USB_KEY_ARROW_DOWN 2
@@ -31,11 +34,17 @@ static const uint16_t hid_keymap[128] = {
     [0x38] = INPUT_KEY_SLASH, [0x39] = INPUT_KEY_CAPSLOCK, [0x3a] = INPUT_KEY_F1,
     [0x3b] = INPUT_KEY_F2, [0x4f] = INPUT_KEY_RIGHT, [0x50] = INPUT_KEY_LEFT,
     [0x51] = INPUT_KEY_DOWN, [0x52] = INPUT_KEY_UP,
+    [0x3c] = 61, [0x3d] = 62, [0x3e] = 63, [0x3f] = 64, [0x40] = 65, [0x41] = 66,
+    [0x42] = 67, [0x43] = 68, [0x44] = 87, [0x45] = 88, [0x49] = 110, [0x4a] = 102,
+    [0x4b] = 104, [0x4c] = 111, [0x4d] = 107, [0x4e] = 109, [0x53] = 69, [0x54] = 98,
+    [0x55] = 55, [0x56] = 74, [0x57] = 78, [0x58] = 96, [0x59] = 79, [0x5a] = 80,
+    [0x5b] = 81, [0x5c] = 75, [0x5d] = 76, [0x5e] = 77, [0x5f] = 71, [0x60] = 72,
+    [0x61] = 73, [0x62] = 82, [0x63] = 83,
 };
 
 static const uint16_t hid_modmap[8] = {
-    INPUT_KEY_LEFTCTRL, INPUT_KEY_LEFTSHIFT, INPUT_KEY_LEFTALT, 0,
-    INPUT_KEY_RIGHTCTRL, INPUT_KEY_RIGHTSHIFT, INPUT_KEY_RIGHTALT, 0
+    INPUT_KEY_LEFTCTRL, INPUT_KEY_LEFTSHIFT, INPUT_KEY_LEFTALT, 125,
+    INPUT_KEY_RIGHTCTRL, INPUT_KEY_RIGHTSHIFT, INPUT_KEY_RIGHTALT, 126
 };
 
 static const char hid_ascii[128][2] = {
@@ -52,6 +61,8 @@ static const char hid_ascii[128][2] = {
     [0x2c] = {' ', ' '}, [0x2d] = {'-', '_'}, [0x2e] = {'=', '+'}, [0x2f] = {'[', '{'},
     [0x30] = {']', '}'}, [0x31] = {'\\', '|'}, [0x33] = {';', ':'}, [0x34] = {'\'', '"'},
     [0x35] = {'`', '~'}, [0x36] = {',', '<'}, [0x37] = {'.', '>'}, [0x38] = {'/', '?'},
+    [0x54] = {'/', '/'}, [0x55] = {'*', '*'}, [0x56] = {'-', '-'}, [0x57] = {'+', '+'},
+    [0x58] = {'\n', '\n'},
     [0x4f] = {USB_KEY_ARROW_RIGHT, USB_KEY_ARROW_RIGHT},
     [0x50] = {USB_KEY_ARROW_LEFT, USB_KEY_ARROW_LEFT},
     [0x51] = {USB_KEY_ARROW_DOWN, USB_KEY_ARROW_DOWN},
@@ -91,46 +102,212 @@ static void emit_ascii(uint8_t key, uint8_t mods)
     keyboard_enqueue_char(out);
 }
 
-void usb_hid_keyboard_report(const uint8_t *report, uint32_t len)
+void usb_hid_keyboard_report(usb_kbd_state_t *st, const uint8_t *report, uint32_t len)
 {
-    if (!report || len < 8)
+    if (!st || !report || len < 8)
         return;
 
     uint8_t mods = report[0];
     const uint8_t *keys = report + 2;
 
+    for (int i = 0; i < 6; i++)
+        if (keys[i] >= 1 && keys[i] <= 3)
+            return;
+
     for (int i = 0; i < 8; i++) {
         uint8_t bit = (uint8_t)(1u << i);
-        if ((mods & bit) != (prev_mods & bit))
+        if ((mods & bit) != (st->prev_mods & bit))
             input_enqueue_key(hid_modmap[i], (mods & bit) ? 1 : 0);
     }
 
     for (int i = 0; i < 6; i++) {
-        uint8_t key = prev_keys[i];
-        if (key && !key_in_report(key, keys) && key < 128)
-            input_enqueue_key(hid_keymap[key], 0);
+        uint8_t key = st->prev_keys[i];
+        if (key && !key_in_report(key, keys)) {
+            if (key < 128 && hid_keymap[key])
+                input_enqueue_key(hid_keymap[key], 0);
+            if (key == st->repeat_key)
+                st->repeat_key = 0;
+        }
     }
 
     for (int i = 0; i < 6; i++) {
         uint8_t key = keys[i];
-        if (key && !key_in_report(key, prev_keys) && key < 128) {
-            input_enqueue_key(hid_keymap[key], 1);
+        if (key && !key_in_report(key, st->prev_keys) && key < 128) {
+            if (hid_keymap[key])
+                input_enqueue_key(hid_keymap[key], 1);
             emit_ascii(key, mods);
+            if (key != 0x39 && key != 0x53) {
+                st->repeat_key = key;
+                st->repeat_at = hpet_monotonic_ns() + USB_REPEAT_DELAY_NS;
+            }
         }
     }
 
-    prev_mods = mods;
-    memcpy(prev_keys, keys, sizeof(prev_keys));
+    st->prev_mods = mods;
+    memcpy(st->prev_keys, keys, sizeof(st->prev_keys));
 }
 
-void usb_hid_mouse_report(const uint8_t *report, uint32_t len)
+void usb_hid_keyboard_repeat(usb_kbd_state_t *st)
 {
-    if (!report || len < 3)
+    if (!st || !st->repeat_key)
+        return;
+    uint64_t now = hpet_monotonic_ns();
+    if (now < st->repeat_at)
+        return;
+    st->repeat_at = now + USB_REPEAT_RATE_NS;
+    if (hid_keymap[st->repeat_key])
+        input_enqueue_key(hid_keymap[st->repeat_key], 2);
+    emit_ascii(st->repeat_key, st->prev_mods);
+}
+
+void usb_hid_keyboard_release(usb_kbd_state_t *st)
+{
+    static const uint8_t empty[8];
+    usb_hid_keyboard_report(st, empty, sizeof(empty));
+}
+
+void usb_hid_boot_mouse_layout(usb_mouse_layout_t *l)
+{
+    memset(l, 0, sizeof(*l));
+    l->buttons_off = 0;
+    l->buttons_count = 3;
+    l->x_off = 8;
+    l->x_size = 8;
+    l->y_off = 16;
+    l->y_size = 8;
+    l->wheel_off = 24;
+    l->wheel_size = 8;
+}
+
+int usb_hid_parse_mouse(const uint8_t *desc, uint32_t len, usb_mouse_layout_t *l)
+{
+    uint32_t page = 0, size = 0, count = 0, usage_min = 0;
+    uint32_t usages[HID_MAX_USAGES];
+    uint32_t nusage = 0;
+    uint8_t id = 0, button_id = 0, wheel_id = 0, y_id = 0;
+    uint32_t offsets[256];
+
+    memset(offsets, 0, sizeof(offsets));
+    memset(l, 0, sizeof(*l));
+
+    for (uint32_t pos = 0; pos < len;) {
+        uint8_t prefix = desc[pos++];
+        if (prefix == 0xfe) {
+            if (pos >= len)
+                break;
+            pos += 2u + desc[pos];
+            continue;
+        }
+        uint32_t n = prefix & 3;
+        if (n == 3)
+            n = 4;
+        if (pos + n > len)
+            break;
+        uint32_t value = 0;
+        for (uint32_t i = 0; i < n; i++)
+            value |= (uint32_t)desc[pos + i] << (8 * i);
+        pos += n;
+
+        switch (prefix & 0xfc) {
+        case 0x04: page = value; break;
+        case 0x74: size = value; break;
+        case 0x94: count = value; break;
+        case 0x84: id = (uint8_t)value; break;
+        case 0x08:
+            if (nusage < HID_MAX_USAGES)
+                usages[nusage++] = value;
+            break;
+        case 0x18: usage_min = value; break;
+        case 0x80:
+            if (size > 32 || count > 256)
+                return -1;
+            for (uint32_t i = 0; i < count; i++) {
+                uint32_t off = offsets[id];
+                offsets[id] += size;
+                if (value & 1)
+                    continue;
+                uint32_t usage = nusage ? usages[i < nusage ? i : nusage - 1] : usage_min + i;
+                if (page == 9 && size == 1 && usage >= 1 && usage <= 3) {
+                    if (usage == 1) {
+                        l->buttons_off = off;
+                        button_id = id;
+                    }
+                    if (usage > l->buttons_count)
+                        l->buttons_count = usage;
+                } else if (page == 1 && (value & 4)) {
+                    if (usage == 0x30 && !l->x_size) {
+                        l->x_off = off;
+                        l->x_size = size;
+                        l->report_id = id;
+                    } else if (usage == 0x31 && !l->y_size) {
+                        l->y_off = off;
+                        l->y_size = size;
+                        y_id = id;
+                    } else if (usage == 0x38 && !l->wheel_size) {
+                        l->wheel_off = off;
+                        l->wheel_size = size;
+                        wheel_id = id;
+                    }
+                }
+            }
+            nusage = 0;
+            usage_min = 0;
+            break;
+        case 0x90:
+        case 0xb0:
+        case 0xa0:
+        case 0xc0:
+            nusage = 0;
+            usage_min = 0;
+            break;
+        default:
+            break;
+        }
+    }
+
+    if (!l->x_size || !l->y_size || y_id != l->report_id)
+        return -1;
+    if (button_id != l->report_id)
+        l->buttons_count = 0;
+    if (wheel_id != l->report_id)
+        l->wheel_size = 0;
+    return 0;
+}
+
+static int32_t hid_field(const uint8_t *data, uint32_t len, uint32_t off, uint32_t size)
+{
+    if (!size || size > 32 || off + size > len * 8)
+        return 0;
+    uint32_t value = 0;
+    for (uint32_t i = 0; i < size; i++)
+        value |= (uint32_t)((data[(off + i) / 8] >> ((off + i) % 8)) & 1) << i;
+    if (size < 32 && (value & (1u << (size - 1))))
+        value |= ~0u << size;
+    return (int32_t)value;
+}
+
+void usb_hid_mouse_report(const usb_mouse_layout_t *l, const uint8_t *report, uint32_t len)
+{
+    if (!l || !report || !len)
+        return;
+    if (l->report_id) {
+        if (report[0] != l->report_id)
+            return;
+        report++;
+        len--;
+    }
+    if (l->x_off + l->x_size > len * 8 || l->y_off + l->y_size > len * 8)
         return;
 
-    uint8_t buttons = report[0] & 0x07;
-    int8_t dx = (int8_t)report[1];
-    int8_t dy = (int8_t)report[2];
-    int32_t wheel = (len >= 4) ? (int32_t)(int8_t)report[3] : 0;
+    uint8_t buttons = 0;
+    for (uint32_t i = 0; i < l->buttons_count; i++)
+        if (hid_field(report, len, l->buttons_off + i, 1))
+            buttons |= (uint8_t)(1u << i);
+
+    int32_t dx = hid_field(report, len, l->x_off, l->x_size);
+    int32_t dy = hid_field(report, len, l->y_off, l->y_size);
+    int32_t wheel = hid_field(report, len, l->wheel_off, l->wheel_size);
+    if (wheel > 15) wheel = 15;
+    if (wheel < -15) wheel = -15;
     mouse_apply_delta_wheel(dx, dy, wheel, buttons);
 }

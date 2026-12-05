@@ -25,7 +25,9 @@ typedef int64_t pid_t;
 #include "../libk/core/syscall.h"
 #include "signal.h"
 
-#define TASK_STACK_SIZE (256 * 1024)
+#define TASK_STACK_SIZE (64 * 1024)
+#define USER_STACK_SIZE (256 * 1024)
+#define USER_STACK_PREMAP (64 * 1024)
 #define TIME_SLICE 2
 #define USER_STACK_GROW_MAX (8 * 1024 * 1024)
 #define SCHED_HZ 200

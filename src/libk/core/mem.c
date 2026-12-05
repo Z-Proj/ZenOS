@@ -35,6 +35,8 @@ static uint64_t pmm_hint = 0;
 #define HEAP_ALIGN          16
 #define HEAP_MIN_BLOCK      (HEAP_ALIGN * 2)
 #define NUM_SIZE_CLASSES    12
+#define HEAP_LARGE_MIN      (16 * 1024)
+#define BLK_LARGE           2
 #define HEAP_MAGIC          0xDEADBEEFCAFEBABEULL
 #define USER_SHM_PML4_INDEX ((0x0000500000000000ULL >> 39) & 0x1FF)
 #define USER_FB_PML4_INDEX  ((0x0000600000000000ULL >> 39) & 0x1FF)
@@ -297,8 +299,8 @@ void init_pmm(void)
     
     uint64_t total_mem = get_total_memory();
     total_mem += 1024*1024;
-    if (total_mem < (16 * 1024 * 1024)) {
-        serial_write_string("\x1b[38;2;255;50;50m\nInduced Kernel Panic\n\n    - At : src/libk/core/mem.c\n    - Line : ???\n\n    - Error Log : Minimum 80MB RAM required (found ");
+    if (total_mem < (8 * 1024 * 1024)) {
+        serial_write_string("\x1b[38;2;255;50;50m\nInduced Kernel Panic\n\n    - At : src/libk/core/mem.c\n    - Line : ???\n\n    - Error Log : Minimum 8MB RAM required (found ");
         char mem_str[32];
         itoa(total_mem / (1024 * 1024), mem_str);
         serial_write_string(mem_str);
@@ -384,7 +386,7 @@ void init_kernel_heap(void)
     for (int i = 0; i < NUM_SIZE_CLASSES; i++)
         free_lists[i] = NULL;
 
-    uint64_t heap_pages = 2048;
+    uint64_t heap_pages = 128;
     uint64_t heap_phys  = alloc_pages(heap_pages);
     if (!heap_phys) {
         serial_write_string("[mem.c:???]- Failed to allocate heap pages!\n");
@@ -411,6 +413,24 @@ void print_mem_info(int vis)
     log("\nMemory Statistics:\n\n - Total Memory:\n   %lu MBs.\n\n - Free Memory:\n   %lu MBs.\n\n - Used Memory:\n   %lu MBs.\n", 1, vis, get_total_memory() / 1048576, get_free_memory() / 1048576, (get_total_memory() - get_free_memory()) / 1048576);
 }
 
+static void *kmalloc_large(size_t size)
+{
+    if (size > SIZE_MAX - sizeof(blk_hdr_t) - PAGE_SIZE)
+        return NULL;
+
+    size_t pages = (size + sizeof(blk_hdr_t) + PAGE_SIZE - 1) / PAGE_SIZE;
+    uint64_t phys = alloc_pages(pages);
+    if (!phys)
+        return NULL;
+
+    blk_hdr_t *b = (blk_hdr_t *)(phys + KERNEL_VIRT_OFFSET);
+    b->size      = pages * PAGE_SIZE - sizeof(blk_hdr_t);
+    b->used      = BLK_LARGE;
+    b->prev_free = NULL;
+    b->next_free = NULL;
+    return (void *)((uint8_t *)b + sizeof(blk_hdr_t));
+}
+
 void *kmalloc(size_t size)
 {
     if (!heap_base || size == 0)
@@ -419,6 +439,9 @@ void *kmalloc(size_t size)
     size = (size + HEAP_ALIGN - 1) & ~(size_t)(HEAP_ALIGN - 1);
     if (size < HEAP_MIN_BLOCK)
         size = HEAP_MIN_BLOCK;
+
+    if (size >= HEAP_LARGE_MIN)
+        return kmalloc_large(size);
 
     spinlock_acquire(&heap_lock);
 
@@ -451,9 +474,8 @@ void *kmalloc(size_t size)
         }
     }
 
-    serial_write_string("\x1b[38;2;255;50;50m[mem.c:???]- No suitable block found.\n");
     spinlock_release(&heap_lock);
-    return NULL;
+    return kmalloc_large(size);
 }
 
 void kfree(void *ptr)
@@ -461,9 +483,15 @@ void kfree(void *ptr)
     if (!ptr)
         return;
 
+    blk_hdr_t *b = (blk_hdr_t *)((uint8_t *)ptr - sizeof(blk_hdr_t));
+    if (b->used == BLK_LARGE) {
+        free_pages((uint64_t)b - KERNEL_VIRT_OFFSET,
+                   (b->size + sizeof(blk_hdr_t)) / PAGE_SIZE);
+        return;
+    }
+
     spinlock_acquire(&heap_lock);
 
-    blk_hdr_t *b = (blk_hdr_t *)((uint8_t *)ptr - sizeof(blk_hdr_t));
     b->used = 0;
     b = coalesce(b);
     fl_insert(b);

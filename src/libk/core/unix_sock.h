@@ -48,7 +48,7 @@ struct unix_sock {
     char                peer_path[UNIX_PATH_MAX];
     int                 nonblock;
 
-    uint8_t             rbuf[UNIX_BUF_SIZE];
+    uint8_t            *rbuf;
     uint32_t            rread;
     uint32_t            rwrite;
     uint32_t            rcount;

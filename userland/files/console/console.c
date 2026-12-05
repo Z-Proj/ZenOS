@@ -717,6 +717,10 @@ static int pump_window_events(void)
         handled = 1;
         if (ev.type == HARP_EVENT_KEY)
             send_key_event(&ev);
+        else if (ev.type == HARP_EVENT_MOUSE_WHEEL) {
+            set_view(view_off + ev.value * SCROLL_STEP);
+            flush_dirty();
+        }
         else if (ev.type == HARP_EVENT_CLOSE_REQ)
             close_requested = 1;
     }

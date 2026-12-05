@@ -1027,7 +1027,9 @@ static void bake_bgblur(void)
 {
     if (!bgbuf)
         return;
-    size_t px = (size_t)SCR_W * SCR_H;
+    int bw = ((int)SCR_W + BLUR_SCALE - 1) / BLUR_SCALE;
+    int bh = ((int)SCR_H + BLUR_SCALE - 1) / BLUR_SCALE;
+    size_t px = (size_t)bw * bh;
     uint32_t *a = (uint32_t *)malloc(px * 4);
     uint32_t *b = (uint32_t *)malloc(px * 4);
     if (!a || !b)
@@ -1036,11 +1038,30 @@ static void bake_bgblur(void)
         free(b);
         return;
     }
-    memcpy(a, bgbuf, px * 4);
+    for (int y = 0; y < bh; y++)
+    {
+        for (int x = 0; x < bw; x++)
+        {
+            uint32_t r = 0, g = 0, bl = 0, n = 0;
+            for (int sy = y * BLUR_SCALE; sy < (y + 1) * BLUR_SCALE && sy < (int)SCR_H; sy++)
+            {
+                for (int sx = x * BLUR_SCALE; sx < (x + 1) * BLUR_SCALE && sx < (int)SCR_W; sx++)
+                {
+                    uint32_t c = bgbuf[(size_t)sy * SCR_W + sx];
+                    r += (c >> 16) & 0xFF;
+                    g += (c >> 8) & 0xFF;
+                    bl += c & 0xFF;
+                    n++;
+                }
+            }
+            a[(size_t)y * bw + x] = 0xFF000000U | ((r / n) << 16) | ((g / n) << 8) | (bl / n);
+        }
+    }
+    int radius = BLUR_R / BLUR_SCALE > 0 ? BLUR_R / BLUR_SCALE : 1;
     for (int pass = 0; pass < 2; pass++)
     {
-        box_blur_h(a, b, (int)SCR_W, (int)SCR_H, BLUR_R);
-        box_blur_v(b, a, (int)SCR_W, (int)SCR_H, BLUR_R);
+        box_blur_h(a, b, bw, bh, radius);
+        box_blur_v(b, a, bw, bh, radius);
     }
     free(b);
     bgblur = a;

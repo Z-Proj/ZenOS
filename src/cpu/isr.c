@@ -295,7 +295,7 @@ static int try_grow_user_stack(registers_t *regs)
     uint64_t cr2;
     asm volatile("mov %%cr2, %0" : "=r"(cr2));
     uint64_t base = USER_STACK_BASE;
-    if (cr2 >= base || cr2 < base - USER_STACK_GROW_MAX + PAGE_SIZE)
+    if (cr2 >= base + USER_STACK_SIZE || cr2 < base - USER_STACK_GROW_MAX + PAGE_SIZE)
         return 0;
     task_t *t = sched_current_task();
     if (!t || t->is_kernel_task || !t->pml4)
