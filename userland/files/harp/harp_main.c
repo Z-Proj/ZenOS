@@ -847,7 +847,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "# icon : file name inside /lib/harp/icons without .png (spaces become _), or - for a text tile\n");
     fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
     fprintf(fp, "%s/bin/console;0x2F6FED;CON;;Console;1;Console\n", drive_root);
-    fprintf(fp, "%s/bin/classicube;0x191970;MC;World;ClassiCube;1;ClassiCube\n", drive_root);
+    fprintf(fp, "%s/bin/classicube;0x191970;MC;;ClassiCube;1;ClassiCube\n", drive_root);
     fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;1;DOOM\n", drive_root);
     fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
     fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);

@@ -138,11 +138,14 @@ void _start(void)
 #if env == 1
     log("\n\nRunning In Debug Mode.\n", 2, 1);
     detect_cpu_info(0);
+    ft_run(true);
     print_mem_info(1);
     char fat_debug_buf[4096];
     fat_list(fat_debug_buf, sizeof(fat_debug_buf));
     log(fat_debug_buf, 1, 1);
     log("This build is not for general use.\n", 2, 1);
+#else
+    ft_run(false);
 #endif
     vfs_init();
     input_register_devfs();

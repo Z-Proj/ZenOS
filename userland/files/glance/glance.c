@@ -6,6 +6,9 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <time.h>
+#include <strings.h>
+#include <dirent.h>
+#include <sys/stat.h>
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #define STB_IMAGE_IMPLEMENTATION
@@ -17,8 +20,9 @@
 #include "../harp/stb_image_write.h"
 
 #define VIEW_W 640
-#define MAX_FILES 256
-#define MAX_PATH_LEN 256
+#define VIEW_H 480
+#define MAX_FILES 1024
+#define MAX_PATH_LEN 512
 
 typedef struct {
     harp_window_t *win;
@@ -246,75 +250,88 @@ static void free_viewer_image(viewer_t *v)
     v->view_h = 0;
 }
 
-static void sort_files(viewer_t *v)
+static int compare_paths(const void *a, const void *b)
 {
-    for (int i = 0; i < v->file_count; i++) {
-        for (int j = i + 1; j < v->file_count; j++) {
-            if (strcmp(v->file_names[i], v->file_names[j]) > 0) {
-                char tmp[MAX_PATH_LEN];
-                memcpy(tmp, v->file_names[i], sizeof(tmp));
-                memcpy(v->file_names[i], v->file_names[j], sizeof(tmp));
-                memcpy(v->file_names[j], tmp, sizeof(tmp));
-            }
-        }
+    return strcasecmp((const char *)a, (const char *)b);
+}
+
+static void add_file(viewer_t *v, const char *path)
+{
+    if (v->file_count >= MAX_FILES || strlen(path) >= MAX_PATH_LEN || !load_ext_supported(path))
+        return;
+    strcpy(v->file_names[v->file_count++], path);
+}
+
+static void scan_directory(viewer_t *v, const char *dir)
+{
+    DIR *d = opendir(dir);
+    if (!d)
+        return;
+    const char *sep = dir[strlen(dir) - 1] == '/' ? "" : "/";
+    struct dirent *de;
+    while ((de = readdir(d))) {
+        char path[MAX_PATH_LEN];
+        if (de->d_name[0] == '.' || de->d_type == DT_DIR)
+            continue;
+        if (snprintf(path, sizeof(path), "%s%s%s", dir, sep, de->d_name) < (int)sizeof(path))
+            add_file(v, path);
     }
+    closedir(d);
+    qsort(v->file_names, v->file_count, MAX_PATH_LEN, compare_paths);
 }
 
-static void add_listed_file(viewer_t *v, const char *name, size_t len)
+static int absolute_path(char *out, const char *path)
 {
-    if (v->file_count >= MAX_FILES || len == 0)
-        return;
-    if (len >= MAX_PATH_LEN)
-        len = MAX_PATH_LEN - 1;
-    memcpy(v->file_names[v->file_count], name, len);
-    v->file_names[v->file_count][len] = 0;
-    if (!load_ext_supported(v->file_names[v->file_count]))
-        return;
-    v->file_count++;
+    char cwd[MAX_PATH_LEN] = "/";
+    int n;
+    if (path[0] == '/')
+        n = snprintf(out, MAX_PATH_LEN, "%s", path);
+    else {
+        if (!getcwd(cwd, sizeof(cwd)))
+            return 0;
+        if (!strcmp(path, "."))
+            n = snprintf(out, MAX_PATH_LEN, "%s", cwd);
+        else
+            n = snprintf(out, MAX_PATH_LEN, "%s%s%s", cwd, cwd[strlen(cwd) - 1] == '/' ? "" : "/", path);
+    }
+    return n > 0 && n < MAX_PATH_LEN;
 }
 
-static int scan_current_directory(viewer_t *v)
+static int collect_files(viewer_t *v, int count, char **args)
 {
+    char path[MAX_PATH_LEN];
+    struct stat st;
     v->file_count = 0;
-    char *listing = (char *)malloc(16384);
-    if (!listing)
-        return 0;
-    if (zen_ls(listing, 16384) != 0) {
-        free(listing);
+
+    if (count > 1) {
+        for (int i = 0; i < count; i++)
+            if (absolute_path(path, args[i]))
+                add_file(v, path);
         return 0;
     }
 
-    char *line = listing;
-    while (*line) {
-        char *next = strchr(line, '\n');
-        size_t len = next ? (size_t)(next - line) : strlen(line);
-        const char *start = line;
-        const char *end = line + len;
-
-        if (len != 0 &&
-            strncmp(start, "Directory: ", 11) != 0 &&
-            strcmp(start, "(empty)") != 0 &&
-            strncmp(start, "[DIR]  ", 7) != 0)
-        {
-            while (start < end && (*start == ' ' || *start == '\t'))
-                start++;
-            const char *suffix = strstr(start, "  (");
-            if (suffix && suffix < end)
-                end = suffix;
-            while (end > start && (end[-1] == ' ' || end[-1] == '\t'))
-                end--;
-            if (start < end && start[0] != '.')
-                add_listed_file(v, start, (size_t)(end - start));
-        }
-
-        if (!next)
-            break;
-        line = next + 1;
+    if (!absolute_path(path, count ? args[0] : "."))
+        return 0;
+    if (!stat(path, &st) && S_ISDIR(st.st_mode)) {
+        scan_directory(v, path);
+        return 0;
     }
 
-    free(listing);
-    sort_files(v);
-    return v->file_count > 0;
+    char dir[MAX_PATH_LEN];
+    strcpy(dir, path);
+    char *slash = strrchr(dir, '/');
+    slash[slash == dir] = 0;
+    scan_directory(v, dir);
+
+    for (int i = 0; i < v->file_count; i++)
+        if (!strcmp(path_basename(v->file_names[i]), path_basename(path)))
+            return i;
+
+    if (v->file_count == MAX_FILES)
+        v->file_count--;
+    int before = v->file_count;
+    add_file(v, path);
+    return v->file_count > before ? before : 0;
 }
 
 static int save_rgba_file(const char *path, const uint8_t *rgba, int w, int h)
@@ -344,21 +361,6 @@ static int save_rgba_file(const char *path, const uint8_t *rgba, int w, int h)
         return ok;
     }
     return 0;
-}
-
-static int max_window_height(viewer_t *v)
-{
-    int max_h = 1;
-    for (int i = 0; i < v->file_count; i++) {
-        int w = 0;
-        int h = 0;
-        if (!load_image_dims(v->file_names[i], &w, &h) || w <= 0 || h <= 0)
-            continue;
-        int view_h = (int)((int64_t)h * VIEW_W / w);
-        if (view_h > max_h)
-            max_h = view_h;
-    }
-    return max_h;
 }
 
 static int convert_file(const char *input, const char *output)
@@ -420,18 +422,33 @@ static int load_viewer_image(viewer_t *v, int index)
     if (!orig)
         return 0;
 
-    int view_h = (int)((int64_t)h * VIEW_W / (w > 0 ? w : 1));
+    if (w <= 0 || h <= 0) {
+        stbi_image_free(orig);
+        return 0;
+    }
+    int view_w = w;
+    int view_h = h;
+    if (view_w > VIEW_W) {
+        view_h = (int)((int64_t)view_h * VIEW_W / view_w);
+        view_w = VIEW_W;
+    }
+    if (view_h > VIEW_H) {
+        view_w = (int)((int64_t)view_w * VIEW_H / view_h);
+        view_h = VIEW_H;
+    }
+    if (view_w < 1)
+        view_w = 1;
     if (view_h < 1)
         view_h = 1;
-    uint8_t *view = (uint8_t *)malloc((size_t)VIEW_W * (size_t)view_h * 4);
+    uint8_t *view = (uint8_t *)malloc((size_t)view_w * (size_t)view_h * 4);
     if (!view) {
         stbi_image_free(orig);
         return 0;
     }
 
-    if (w == VIEW_W && h == view_h)
+    if (w == view_w && h == view_h)
         memcpy(view, orig, (size_t)w * (size_t)h * 4);
-    else if (!stbir_resize_uint8_linear(orig, w, h, 0, view, VIEW_W, view_h, 0, STBIR_RGBA)) {
+    else if (!stbir_resize_uint8_linear(orig, w, h, 0, view, view_w, view_h, 0, STBIR_RGBA)) {
         free(view);
         stbi_image_free(orig);
         return 0;
@@ -442,10 +459,12 @@ static int load_viewer_image(viewer_t *v, int index)
     v->orig_w = w;
     v->orig_h = h;
     v->view_pixels = view;
-    v->view_w = VIEW_W;
+    v->view_w = view_w;
     v->view_h = view_h;
     v->file_index = index;
-    return open_window_for_image(v, path_basename(v->file_names[index]));
+    char title[64];
+    snprintf(title, sizeof(title), "%.45s (%d/%d)", path_basename(v->file_names[index]), index + 1, v->file_count);
+    return open_window_for_image(v, title);
 }
 
 static uint32_t blend_rgba_over(uint32_t dst, const uint8_t *src)
@@ -474,8 +493,10 @@ static void render_viewer(viewer_t *v)
         return;
     for (int i = 0; i < v->win->w * v->win->h; i++)
         v->win->buf[i] = 0xFF000000U;
+    int left = (v->win->w - v->view_w) / 2;
+    int top = (v->win->h - v->view_h) / 2;
     for (int y = 0; y < v->view_h; y++) {
-        uint32_t *dst = v->win->buf + y * v->win->w;
+        uint32_t *dst = v->win->buf + (top + y) * v->win->w + left;
         const uint8_t *src = v->view_pixels + (size_t)y * (size_t)v->view_w * 4;
         for (int x = 0; x < v->view_w; x++)
             dst[x] = blend_rgba_over(0xFF000000U, src + x * 4);
@@ -521,34 +542,18 @@ static void handle_viewer_events(viewer_t *v)
     }
 }
 
-static int run_viewer(const char *requested)
+static int run_viewer(int count, char **args)
 {
-    viewer_t v;
-    memset(&v, 0, sizeof(v));
+    static viewer_t v;
 
-    if (!scan_current_directory(&v)) {
-        fprintf(stderr, "glance: no supported images in current directory\n");
+    int start_index = collect_files(&v, count, args);
+    if (!v.file_count) {
+        fprintf(stderr, "glance: no supported images found\n");
         return 1;
     }
     v.win_w = VIEW_W;
-    v.win_h = max_window_height(&v);
-    if (v.win_h < 1)
-        v.win_h = 1;
-
-    int start_index = 0;
-    if (requested) {
-        const char *base = path_basename(requested);
-        for (int i = 0; i < v.file_count; i++) {
-            if (strcmp(v.file_names[i], base) == 0) {
-                start_index = i;
-                break;
-            }
-        }
-        if (!load_ext_supported(requested)) {
-            fprintf(stderr, "glance: unsupported image: %s\n", requested);
-            return 1;
-        }
-    }
+    v.win_h = VIEW_H;
+    v.file_index = start_index;
 
     if (!load_viewer_image(&v, start_index) && !try_load_direction(&v, 1)) {
         fprintf(stderr, "glance: failed to load image\n");
@@ -575,10 +580,10 @@ static int run_viewer(const char *requested)
 static void print_usage(void)
 {
     fputs("usage:\n", stderr);
-    fputs("  imgview [image]\n", stderr);
-    fputs("  imgview --save-as <input> <output>\n", stderr);
-    fputs("  imgview --convert <input> <output>\n", stderr);
-    fputs("  imgview --rename <old> <new>\n", stderr);
+    fputs("  glance [image | directory]\n", stderr);
+    fputs("  glance <image> <image>...\n", stderr);
+    fputs("  glance --convert <input> <output>\n", stderr);
+    fputs("  glance --rename <old> <new>\n", stderr);
 }
 
 int main(int argc, char **argv)
@@ -587,8 +592,6 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
 		return -1;
 	}
-    if (argc == 1)
-        return run_viewer(NULL);
     if (argc == 2 && strcmp(argv[1], "--help") == 0) {
         print_usage();
         return 0;
@@ -599,8 +602,9 @@ int main(int argc, char **argv)
         return convert_file(argv[2], argv[3]);
     if (argc == 4 && strcmp(argv[1], "--rename") == 0)
         return rename_file_cli(argv[2], argv[3]);
-    if (argc == 2)
-        return run_viewer(argv[1]);
-    print_usage();
-    return 1;
+    if (argc > 1 && !strncmp(argv[1], "--", 2)) {
+        print_usage();
+        return 1;
+    }
+    return run_viewer(argc - 1, argv + 1);
 }

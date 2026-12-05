@@ -14,6 +14,15 @@
 
 #define NK_FONT_SIZE 14
 #define NK_BASELINE(top) ((top) + NK_FONT_SIZE)
+#define NK_HARP_FADES 256
+#define NK_HARP_FADE_MS 140
+
+typedef struct
+{
+    short x, y, w, h;
+    uint32_t from, to;
+    uint32_t t0, frame;
+} nk_harp_fade_t;
 
 typedef struct
 {
@@ -31,6 +40,9 @@ typedef struct
     int force_redraw;
     int sync_countdown;
     int need_flush;
+    uint32_t frame;
+    int animating;
+    nk_harp_fade_t fades[NK_HARP_FADES];
 } nk_harp_t;
 
 static nk_harp_t *g_nh = NULL;
@@ -99,108 +111,150 @@ static void nk_harp_fill_rect(nk_harp_t *nh, int x, int y, int w, int h, uint32_
     }
 }
 
-static void nk_harp_fill_rrect(nk_harp_t *nh, int x, int y, int w, int h, int r, uint32_t col)
+static inline uint32_t nk_harp_cov(uint32_t col, float cov)
 {
-    if (w <= 0 || h <= 0)
+    if (cov <= 0.0f)
+        return 0;
+    if (cov >= 1.0f)
+        return col;
+    return (col & 0x00FFFFFFu) | ((uint32_t)((col >> 24) * cov + 0.5f) << 24);
+}
+
+static inline void nk_harp_plot(nk_harp_t *nh, int x, int y, uint32_t col, float cov)
+{
+    if (x < nh->scx || y < nh->scy || x >= nh->scx + nh->scw || y >= nh->scy + nh->sch)
         return;
-    if (r < 1)
-    {
-        nk_harp_fill_rect(nh, x, y, w, h, col);
-        return;
-    }
+    uint32_t src = nk_harp_cov(col, cov);
+    uint32_t *d = nh->backbuf + y * nh->win->w + x;
+    *d = nk_harp_blend_px(*d, src);
+}
+
+static inline float nk_harp_clamp01(float v)
+{
+    return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static inline int nk_harp_clamp_radius(int r, int w, int h)
+{
     if (r > w / 2)
         r = w / 2;
     if (r > h / 2)
         r = h / 2;
+    return r < 0 ? 0 : r;
+}
+
+static inline float nk_harp_corner_cov(int px, int py, int w, int h, int r)
+{
+    if (px < 0 || py < 0 || px >= w || py >= h)
+        return 0.0f;
+    float fx = px + 0.5f, fy = py + 0.5f;
+    float dx = fx < r ? r - fx : (fx > w - r ? fx - (w - r) : 0.0f);
+    float dy = fy < r ? r - fy : (fy > h - r ? fy - (h - r) : 0.0f);
+    if (dx <= 0.0f || dy <= 0.0f)
+        return 1.0f;
+    return nk_harp_clamp01(r + 0.5f - sqrtf(dx * dx + dy * dy));
+}
+
+static void nk_harp_rrect_row(nk_harp_t *nh, int x, int y, int w, int h, int r, int row, uint32_t col)
+{
+    if (r < 1 || (row >= r && row < h - r))
+    {
+        nk_harp_fill_rect(nh, x, y + row, w, 1, col);
+        return;
+    }
+    for (int i = 0; i < r; i++)
+    {
+        float cov = nk_harp_corner_cov(i, row, w, h, r);
+        nk_harp_plot(nh, x + i, y + row, col, cov);
+        nk_harp_plot(nh, x + w - 1 - i, y + row, col, cov);
+    }
+    nk_harp_fill_rect(nh, x + r, y + row, w - r * 2, 1, col);
+}
+
+static void nk_harp_fill_rrect(nk_harp_t *nh, int x, int y, int w, int h, int r, uint32_t col)
+{
+    if (w <= 0 || h <= 0 || !(col >> 24))
+        return;
+    r = nk_harp_clamp_radius(r, w, h);
+    for (int row = 0; row < h; row++)
+        nk_harp_rrect_row(nh, x, y, w, h, r, row, col);
+}
+
+static void nk_harp_stroke_rrect(nk_harp_t *nh, int x, int y, int w, int h, int r, int t, uint32_t col)
+{
+    if (w <= 0 || h <= 0 || t <= 0 || !(col >> 24))
+        return;
+    r = nk_harp_clamp_radius(r, w, h);
+    int ir = r > t ? r - t : 0;
     for (int row = 0; row < h; row++)
     {
-        int x0 = x, x1 = x + w;
-        if (row < r)
+        int edge = row < t || row >= h - t || row < r || row >= h - r;
+        for (int i = 0; i < w; i++)
         {
-            int dy = r - row - 1, dx = 0;
-            while (dx * dx + dy * dy < r * r)
-                dx++;
-            int cut = r - dx;
-            x0 = x + cut;
-            x1 = x + w - cut;
+            if (!edge && i == t && w > t * 2)
+                i = w - t;
+            float cov = nk_harp_corner_cov(i, row, w, h, r) -
+                        nk_harp_corner_cov(i - t, row - t, w - t * 2, h - t * 2, ir);
+            nk_harp_plot(nh, x + i, y + row, col, cov);
         }
-        else if (row >= h - r)
-        {
-            int dy = row - (h - r), dx = 0;
-            while (dx * dx + dy * dy < r * r)
-                dx++;
-            int cut = r - dx;
-            x0 = x + cut;
-            x1 = x + w - cut;
-        }
-        nk_harp_fill_rect(nh, x0, y + row, x1 - x0, 1, col);
     }
 }
 
-static void nk_harp_stroke_rect(nk_harp_t *nh, int x, int y, int w, int h, int t, uint32_t col)
+static void nk_harp_stroke_circle(nk_harp_t *nh, int x, int y, int w, int h, int t, uint32_t col)
 {
-    nk_harp_fill_rect(nh, x, y, w, t, col);
-    nk_harp_fill_rect(nh, x, y + h - t, w, t, col);
-    nk_harp_fill_rect(nh, x, y, t, h, col);
-    nk_harp_fill_rect(nh, x + w - t, y, t, h, col);
-}
-
-static void nk_harp_fill_circle(nk_harp_t *nh, int cx, int cy, int r, uint32_t col)
-{
-    for (int dy = -r; dy <= r; dy++)
-    {
-        int dx = (int)sqrtf((float)(r * r - dy * dy));
-        nk_harp_fill_rect(nh, cx - dx, cy + dy, dx * 2, 1, col);
-    }
+    nk_harp_stroke_rrect(nh, x, y, w, h, (w < h ? w : h) / 2, t, col);
 }
 
 static void nk_harp_stroke_line(nk_harp_t *nh, int x0, int y0, int x1, int y1, int t, uint32_t col)
 {
-    int dx = x1 - x0, dy = y1 - y0;
-    int steps = abs(dx) > abs(dy) ? abs(dx) : abs(dy);
-    if (steps == 0)
-    {
-        nk_harp_fill_rect(nh, x0, y0, t, t, col);
-        return;
-    }
-    for (int i = 0; i <= steps; i++)
-    {
-        int x = x0 + dx * i / steps;
-        int y = y0 + dy * i / steps;
-        nk_harp_fill_rect(nh, x, y, t, t, col);
-    }
+    float half = (t < 1 ? 1 : t) * 0.5f;
+    float dx = (float)(x1 - x0), dy = (float)(y1 - y0);
+    float len2 = dx * dx + dy * dy;
+    int pad = (int)half + 1;
+    int lx = (x0 < x1 ? x0 : x1) - pad, hx = (x0 > x1 ? x0 : x1) + pad;
+    int ly = (y0 < y1 ? y0 : y1) - pad, hy = (y0 > y1 ? y0 : y1) + pad;
+    if (lx < nh->scx)
+        lx = nh->scx;
+    if (ly < nh->scy)
+        ly = nh->scy;
+    if (hx >= nh->scx + nh->scw)
+        hx = nh->scx + nh->scw - 1;
+    if (hy >= nh->scy + nh->sch)
+        hy = nh->scy + nh->sch - 1;
+    for (int y = ly; y <= hy; y++)
+        for (int x = lx; x <= hx; x++)
+        {
+            float u = len2 > 0.0f ? nk_harp_clamp01(((x - x0) * dx + (y - y0) * dy) / len2) : 0.0f;
+            float ex = x - x0 - u * dx, ey = y - y0 - u * dy;
+            nk_harp_plot(nh, x, y, col, nk_harp_clamp01(half + 0.5f - sqrtf(ex * ex + ey * ey)));
+        }
 }
 
 static void nk_harp_fill_triangle(nk_harp_t *nh,
                                   int ax, int ay, int bx, int by, int cx, int cy, uint32_t col)
 {
-    int ymin = ay < by ? ay : by;
-    if (cy < ymin)
-        ymin = cy;
-    int ymax = ay > by ? ay : by;
-    if (cy > ymax)
-        ymax = cy;
-    for (int y = ymin; y <= ymax; y++)
-    {
-        int xs = nh->win->w, xe = 0;
-        int pts[3][4] = {
-            {ax, ay, bx, by}, {bx, by, cx, cy}, {cx, cy, ax, ay}};
-        for (int e = 0; e < 3; e++)
+    int lx = ax < bx ? ax : bx, hx = ax > bx ? ax : bx;
+    int ly = ay < by ? ay : by, hy = ay > by ? ay : by;
+    lx = cx < lx ? cx : lx;
+    hx = cx > hx ? cx : hx;
+    ly = cy < ly ? cy : ly;
+    hy = cy > hy ? cy : hy;
+    for (int y = ly; y <= hy; y++)
+        for (int x = lx; x <= hx; x++)
         {
-            int x0 = pts[e][0], y0 = pts[e][1];
-            int x1 = pts[e][2], y1 = pts[e][3];
-            if ((y0 <= y && y < y1) || (y1 <= y && y < y0))
-            {
-                int xi = x0 + (x1 - x0) * (y - y0) / (y1 - y0);
-                if (xi < xs)
-                    xs = xi;
-                if (xi > xe)
-                    xe = xi;
-            }
+            int hits = 0;
+            for (int sy = 0; sy < 4; sy++)
+                for (int sx = 0; sx < 4; sx++)
+                {
+                    float px = x + (sx + 0.5f) / 4.0f, py = y + (sy + 0.5f) / 4.0f;
+                    float e0 = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+                    float e1 = (cx - bx) * (py - by) - (cy - by) * (px - bx);
+                    float e2 = (ax - cx) * (py - cy) - (ay - cy) * (px - cx);
+                    if ((e0 >= 0 && e1 >= 0 && e2 >= 0) || (e0 <= 0 && e1 <= 0 && e2 <= 0))
+                        hits++;
+                }
+            nk_harp_plot(nh, x, y, col, hits / 16.0f);
         }
-        if (xs <= xe)
-            nk_harp_fill_rect(nh, xs, y, xe - xs + 1, 1, col);
-    }
 }
 
 static void nk_harp_draw_text(nk_harp_t *nh,
@@ -275,6 +329,54 @@ static inline uint32_t nk_color_to_u32(struct nk_color c)
            ((uint32_t)c.g << 8) | (uint32_t)c.b;
 }
 
+static inline uint32_t nk_harp_now(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (uint32_t)(ts.tv_sec * 1000u + ts.tv_nsec / 1000000u);
+}
+
+static inline uint32_t nk_harp_mix(uint32_t a, uint32_t b, float t)
+{
+    uint32_t out = 0;
+    for (int sh = 0; sh < 32; sh += 8)
+    {
+        float ca = (float)((a >> sh) & 0xFF), cb = (float)((b >> sh) & 0xFF);
+        out |= (uint32_t)(ca + (cb - ca) * t + 0.5f) << sh;
+    }
+    return out;
+}
+
+static uint32_t nk_harp_fade(nk_harp_t *nh, int x, int y, int w, int h, uint32_t col, uint32_t now)
+{
+    unsigned slot = ((unsigned)x * 73856093u ^ (unsigned)y * 19349663u ^
+                     (unsigned)w * 83492791u ^ (unsigned)h) % NK_HARP_FADES;
+    nk_harp_fade_t *f = &nh->fades[slot];
+    int same = f->x == x && f->y == y && f->w == w && f->h == h;
+    if (same && f->frame == nh->frame)
+        return col;
+    if (!same || nh->frame - f->frame > 1)
+    {
+        *f = (nk_harp_fade_t){(short)x, (short)y, (short)w, (short)h, col, col,
+                              now - NK_HARP_FADE_MS, nh->frame};
+        return col;
+    }
+    f->frame = nh->frame;
+    float t = nk_harp_clamp01((float)(now - f->t0) / NK_HARP_FADE_MS);
+    float u = 1.0f - t;
+    uint32_t cur = nk_harp_mix(f->from, f->to, 1.0f - u * u * u);
+    if (col != f->to)
+    {
+        f->from = cur;
+        f->to = col;
+        f->t0 = now;
+        t = 0.0f;
+    }
+    if (t < 1.0f && f->from != f->to)
+        nh->animating = 1;
+    return cur;
+}
+
 static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
 {
     nh->need_flush = 0;
@@ -284,6 +386,9 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
 
     if (need_raster)
     {
+        uint32_t now = nk_harp_now();
+        nh->frame++;
+        nh->animating = 0;
         if (full_clear)
         {
             memset(nh->backbuf, 0, (size_t)nh->win->w * nh->win->h * sizeof(uint32_t));
@@ -320,42 +425,54 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
             case NK_COMMAND_RECT:
             {
                 const struct nk_command_rect *r = (const struct nk_command_rect *)cmd;
-                nk_harp_stroke_rect(nh, r->x, r->y, r->w, r->h,
-                                    r->line_thickness, nk_color_to_u32(r->color));
+                nk_harp_stroke_rrect(nh, r->x, r->y, r->w, r->h, r->rounding,
+                                     r->line_thickness, nk_color_to_u32(r->color));
             }
             break;
 
             case NK_COMMAND_RECT_FILLED:
             {
                 const struct nk_command_rect_filled *r = (const struct nk_command_rect_filled *)cmd;
-                nk_harp_fill_rrect(nh, r->x, r->y, r->w, r->h,
-                                   r->rounding, nk_color_to_u32(r->color));
+                uint32_t col = nk_color_to_u32(r->color);
+                int widget = r->h >= 6 && r->h <= 56;
+                if (widget)
+                    col = nk_harp_fade(nh, r->x, r->y, r->w, r->h, col, now);
+                int rad = r->rounding;
+                if (!rad && r->w == r->h && r->w >= 8 && r->w <= 24)
+                    rad = r->w / 3;
+                nk_harp_fill_rrect(nh, r->x, r->y, r->w, r->h, rad, col);
+            }
+            break;
+
+            case NK_COMMAND_RECT_MULTI_COLOR:
+            {
+                const struct nk_command_rect_multi_color *m = (const struct nk_command_rect_multi_color *)cmd;
+                uint32_t tl = nk_color_to_u32(m->left), tr = nk_color_to_u32(m->top);
+                uint32_t br = nk_color_to_u32(m->right), bl = nk_color_to_u32(m->bottom);
+                for (int j = 0; j < m->h; j++)
+                {
+                    float v = m->h > 1 ? (float)j / (m->h - 1) : 0.0f;
+                    uint32_t a = nk_harp_mix(tl, bl, v), b = nk_harp_mix(tr, br, v);
+                    for (int i = 0; i < m->w; i++)
+                        nk_harp_plot(nh, m->x + i, m->y + j,
+                                     nk_harp_mix(a, b, m->w > 1 ? (float)i / (m->w - 1) : 0.0f), 1.0f);
+                }
             }
             break;
 
             case NK_COMMAND_CIRCLE_FILLED:
             {
                 const struct nk_command_circle_filled *c = (const struct nk_command_circle_filled *)cmd;
-                nk_harp_fill_circle(nh, c->x + c->w / 2, c->y + c->h / 2,
-                                    c->w / 2, nk_color_to_u32(c->color));
+                nk_harp_fill_rrect(nh, c->x, c->y, c->w, c->h,
+                                   (c->w < c->h ? c->w : c->h) / 2, nk_color_to_u32(c->color));
             }
             break;
 
             case NK_COMMAND_CIRCLE:
             {
                 const struct nk_command_circle *c = (const struct nk_command_circle *)cmd;
-                int cx = c->x + c->w / 2, cy = c->y + c->h / 2, r = c->w / 2;
-                uint32_t col = nk_color_to_u32(c->color);
-                int t = c->line_thickness;
-                for (int i = 0; i < 64; i++)
-                {
-                    float a0 = (float)i * 3.14159f * 2.0f / 64.0f;
-                    float a1 = (float)(i + 1) * 3.14159f * 2.0f / 64.0f;
-                    nk_harp_stroke_line(nh,
-                                        cx + (int)(cosf(a0) * r), cy + (int)(sinf(a0) * r),
-                                        cx + (int)(cosf(a1) * r), cy + (int)(sinf(a1) * r),
-                                        t, col);
-                }
+                nk_harp_stroke_circle(nh, c->x, c->y, c->w, c->h,
+                                      c->line_thickness, nk_color_to_u32(c->color));
             }
             break;
 
@@ -394,6 +511,8 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
             }
         }
         nh->sync_countdown = 2;
+        if (nh->animating)
+            nh->force_redraw = 1;
     }
 
     nk_clear(&nh->ctx);
@@ -465,24 +584,24 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
 
     struct nk_style *s = &nh->ctx.style;
 
-#define ZEN_BG nk_rgba(15, 15, 16, 235)
-#define ZEN_BG_SOLID nk_rgb(15, 15, 16)
-#define ZEN_SURFACE nk_rgb(26, 26, 28)
-#define ZEN_SURFACE_2 nk_rgb(36, 36, 39)
-#define ZEN_SURFACE_3 nk_rgb(48, 48, 52)
-#define ZEN_BORDER nk_rgba(255, 255, 255, 14)
-#define ZEN_ACCENT nk_rgb(10, 132, 255)
-#define ZEN_ACCENT_HI nk_rgb(50, 156, 255)
-#define ZEN_ACCENT_LO nk_rgb(0, 106, 220)
-#define ZEN_TEXT nk_rgb(230, 230, 235)
+#define ZEN_BG nk_rgb(12, 13, 16)
+#define ZEN_BG_SOLID nk_rgb(12, 13, 16)
+#define ZEN_SURFACE nk_rgb(20, 22, 26)
+#define ZEN_SURFACE_2 nk_rgb(32, 35, 40)
+#define ZEN_SURFACE_3 nk_rgb(48, 52, 60)
+#define ZEN_BORDER nk_rgba(255, 255, 255, 34)
+#define ZEN_ACCENT nk_rgb(47, 111, 237)
+#define ZEN_ACCENT_HI nk_rgb(76, 137, 255)
+#define ZEN_ACCENT_LO nk_rgb(36, 87, 190)
+#define ZEN_TEXT nk_rgb(230, 232, 235)
 #define ZEN_TEXT_HI nk_rgb(255, 255, 255)
-#define ZEN_TEXT_DIM nk_rgb(142, 142, 150)
+#define ZEN_TEXT_DIM nk_rgb(140, 145, 153)
 
     s->window.background = ZEN_BG_SOLID;
     s->window.fixed_background = nk_style_item_color(ZEN_BG);
     s->window.border_color = ZEN_BORDER;
-    s->window.border = 1.0f;
-    s->window.rounding = 10.0f;
+    s->window.border = 0.0f;
+    s->window.rounding = 0.0f;
     s->window.padding = nk_vec2(8, 8);
     s->window.spacing = nk_vec2(6, 6);
     s->window.combo_border_color = ZEN_BORDER;
@@ -502,9 +621,9 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     s->button.text_normal = ZEN_TEXT;
     s->button.text_hover = ZEN_TEXT_HI;
     s->button.text_active = ZEN_TEXT_HI;
-    s->button.rounding = 7.0f;
+    s->button.rounding = 12.0f;
     s->button.border = 1.0f;
-    s->button.padding = nk_vec2(5, 3);
+    s->button.padding = nk_vec2(2, 2);
 
     s->slider.bar_normal = ZEN_SURFACE_2;
     s->slider.bar_hover = ZEN_SURFACE_2;
@@ -546,7 +665,7 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     s->edit.hover = nk_style_item_color(ZEN_SURFACE);
     s->edit.active = nk_style_item_color(ZEN_SURFACE);
     s->edit.border_color = ZEN_BORDER;
-    s->edit.rounding = 6.0f;
+    s->edit.rounding = 10.0f;
     s->edit.padding = nk_vec2(6, 4);
     s->edit.text_normal = ZEN_TEXT;
     s->edit.text_hover = ZEN_TEXT;
@@ -564,7 +683,7 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     s->selectable.normal_active = nk_style_item_color(ZEN_ACCENT_LO);
     s->selectable.hover_active = nk_style_item_color(ZEN_ACCENT);
     s->selectable.pressed_active = nk_style_item_color(ZEN_ACCENT);
-    s->selectable.rounding = 6.0f;
+    s->selectable.rounding = 10.0f;
     s->selectable.text_normal = ZEN_TEXT_DIM;
     s->selectable.text_hover = ZEN_TEXT;
     s->selectable.text_pressed = ZEN_TEXT_HI;
@@ -576,7 +695,7 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     s->combo.hover = nk_style_item_color(ZEN_SURFACE_3);
     s->combo.active = nk_style_item_color(ZEN_SURFACE_3);
     s->combo.border_color = ZEN_BORDER;
-    s->combo.rounding = 7.0f;
+    s->combo.rounding = 12.0f;
     s->combo.content_padding = nk_vec2(6, 4);
     s->combo.label_normal = ZEN_TEXT;
     s->combo.label_hover = ZEN_TEXT_HI;
@@ -613,8 +732,17 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     s->window.menu_border = 1.0f;
     s->window.tooltip_padding = nk_vec2(6, 4);
     s->window.tooltip_border = 1.0f;
-    s->window.scrollbar_size = nk_vec2(10, 10);
+    s->window.scrollbar_size = nk_vec2(9, 9);
     s->window.min_row_height_padding = 6.0f;
+    s->property.normal = nk_style_item_color(ZEN_SURFACE_2);
+    s->property.hover = nk_style_item_color(ZEN_SURFACE_3);
+    s->property.active = nk_style_item_color(ZEN_SURFACE_3);
+    s->property.border_color = ZEN_BORDER;
+    s->property.rounding = 10.0f;
+    s->property.edit.normal = nk_style_item_color(nk_rgba(0, 0, 0, 0));
+    s->property.edit.hover = nk_style_item_color(nk_rgba(0, 0, 0, 0));
+    s->property.edit.active = nk_style_item_color(nk_rgba(0, 0, 0, 0));
+    s->selectable.padding = nk_vec2(8, 2);
 
     s->window.header.normal = nk_style_item_color(ZEN_SURFACE);
     s->window.header.hover = nk_style_item_color(ZEN_SURFACE);
@@ -634,7 +762,7 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     s->contextual_button.text_normal = ZEN_TEXT;
     s->contextual_button.text_hover = ZEN_TEXT_HI;
     s->contextual_button.text_active = ZEN_TEXT_HI;
-    s->contextual_button.rounding = 6.0f;
+    s->contextual_button.rounding = 10.0f;
     s->contextual_button.border = 0.0f;
     s->contextual_button.padding = nk_vec2(6, 4);
 

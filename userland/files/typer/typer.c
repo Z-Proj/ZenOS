@@ -2,13 +2,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include <unistd.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
 
 #define WIN_W 600
 #define WIN_H 520
-#define BUF_CAP 16384
-#define PATH_CAP 128
+#define BUF_CAP (256 * 1024)
+#define PATH_CAP 512
 
 static char text[BUF_CAP];
 static int  text_len = 0;
@@ -17,15 +18,18 @@ static char path[PATH_CAP] = "/notepad.txt";
 static int  path_len = 12;
 
 static char status[64] = "";
+static int  truncated = 0;
+static char loaded_path[PATH_CAP] = "";
 
 static void do_save(void)
 {
     if (path_len <= 0) { snprintf(status, sizeof(status), "No path set."); return; }
     path[path_len] = '\0';
+    if (truncated && !strcmp(path, loaded_path)) { snprintf(status, sizeof(status), "Too big to save over. Change the path."); return; }
     FILE *f = fopen(path, "w");
     if (!f) { snprintf(status, sizeof(status), "Save failed: %s", path); return; }
-    fwrite(text, 1, (size_t)text_len, f);
-    fclose(f);
+    size_t put = fwrite(text, 1, (size_t)text_len, f);
+    if (fclose(f) || put != (size_t)text_len) { snprintf(status, sizeof(status), "Save failed."); return; }
     snprintf(status, sizeof(status), "Saved.");
 }
 
@@ -38,8 +42,10 @@ static void do_load(void)
     text_len = (int)fread(text, 1, BUF_CAP - 1, f);
     if (text_len < 0) text_len = 0;
     text[text_len] = '\0';
+    truncated = fgetc(f) != EOF;
     fclose(f);
-    snprintf(status, sizeof(status), "Loaded.");
+    strcpy(loaded_path, path);
+    snprintf(status, sizeof(status), truncated ? "Too big: showing the first 256 KB." : "Loaded.");
 }
 
 int main(int argc, char **argv)
@@ -49,10 +55,18 @@ int main(int argc, char **argv)
 		return -1;
 	}
     memset(text, 0, sizeof(text));
-    if (argc > 1 && strlen(argv[1]) < PATH_CAP) {
-        strcpy(path, argv[1]);
-        path_len = (int)strlen(path);
-        do_load();
+    if (argc > 1) {
+        if (strlen(argv[1]) < PATH_CAP) {
+            strcpy(path, argv[1]);
+            path_len = (int)strlen(path);
+            if (access(path, F_OK))
+                snprintf(status, sizeof(status), "New file.");
+            else
+                do_load();
+        } else {
+            path_len = 0;
+            snprintf(status, sizeof(status), "Path is too long.");
+        }
     }
 
     nk_harp_t *nh = nk_harp_init("Typer", 120, 80, WIN_W, WIN_H,
@@ -70,6 +84,7 @@ int main(int argc, char **argv)
             nk_layout_row_push(&nh->ctx, 60);
             if (nk_button_label(&nh->ctx, "New")) {
                 text_len = 0; text[0] = '\0';
+                truncated = 0;
                 snprintf(status, sizeof(status), "New file opened.");
             }
             nk_layout_row_push(&nh->ctx, WIN_W - 60 - 70 - 70 - 40);

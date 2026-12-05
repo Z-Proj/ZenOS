@@ -611,12 +611,24 @@ static void launch(const char *path)
     }
     size_t got = fread(magic, 1, 4, f);
     fclose(f);
-    const char *app = "/bin/notepad";
-    const char *images[] = {".png", ".jpg", ".jpeg", ".bmp", ".gif", ".tga"};
-    for (int i = 0; i < 6; i++)
-        if (ends_with(path, images[i], strlen(images[i])))
-            app = "/bin/imgview";
-    char *argv[] = {(char *)app, (char *)path, NULL};
+    static const struct
+    {
+        const char *ext, *app, *flag;
+    } types[] = {
+        {".png", "/bin/glance"}, {".jpg", "/bin/glance"}, {".jpeg", "/bin/glance"}, {".bmp", "/bin/glance"},
+        {".gif", "/bin/glance"}, {".tga", "/bin/glance"}, {".psd", "/bin/glance"}, {".hdr", "/bin/glance"},
+        {".pic", "/bin/glance"}, {".pnm", "/bin/glance"}, {".ppm", "/bin/glance"}, {".pgm", "/bin/glance"},
+        {".cw", "/bin/classicube"}, {".lvl", "/bin/classicube"}, {".mine", "/bin/classicube"},
+        {".fcm", "/bin/classicube"}, {".mclevel", "/bin/classicube"},
+        {".wad", "/bin/doom", "-iwad"}};
+    const char *app = "/bin/typer", *flag = NULL;
+    for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++)
+        if (ends_with(path, types[i].ext, strlen(types[i].ext)))
+        {
+            app = types[i].app;
+            flag = types[i].flag;
+        }
+    char *argv[] = {(char *)app, (char *)(flag ? flag : path), flag ? (char *)path : NULL, NULL};
     if (got == 4 && !memcmp(magic, "\177ELF", 4))
     {
         argv[0] = (char *)path;
