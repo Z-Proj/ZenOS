@@ -384,8 +384,9 @@ static void draw_status_card(const layout_t *L)
         snprintf(buf, sizeof(buf), "AC power");
     }
     char fitb[48];
-    fit_text(fitb, sizeof(fitb), buf, w - 62, 14);
-    bb_text_at(x + 46, text_baseline(by, 22, 14), 14, 0xF2F4F6, fitb);
+    int tx = (have_power && (pinfo.flags & ZEN_POWER_BATTERY) && pinfo.percent >= 0) ? 56 : 46;
+    fit_text(fitb, sizeof(fitb), buf, w - tx - 16, 14);
+    bb_text_at(x + tx, text_baseline(by, 22, 14), 14, 0xF2F4F6, fitb);
     int pxx, rxx, bty;
     btn_rects(L, &pxx, &rxx, &bty);
     draw_glyph_btn(pxx, bty, draw_icon_power(), hover_btn == 1, 1, 1);
