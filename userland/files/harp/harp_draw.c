@@ -604,6 +604,58 @@ void img_blit_mask(const img_t *im, int x, int y, int size, uint32_t rgb, uint32
     }
 }
 
+#define ISH_MAX 128
+static uint8_t ish_a[ISH_MAX * ISH_MAX];
+static uint8_t ish_b[ISH_MAX * ISH_MAX];
+
+static void ish_pass(const uint8_t *src, uint8_t *dst, int n, int r, int vertical)
+{
+    int win = r * 2 + 1;
+    for (int k = 0; k < n; k++) {
+        for (int i = 0; i < n; i++) {
+            int sum = 0;
+            for (int d = -r; d <= r; d++) {
+                int j = i + d;
+                if (j < 0 || j >= n) continue;
+                sum += vertical ? src[j * n + k] : src[k * n + j];
+            }
+            uint8_t v = (uint8_t)(sum / win);
+            if (vertical) dst[i * n + k] = v; else dst[k * n + i] = v;
+        }
+    }
+}
+
+void img_shadow(const img_t *im, int x, int y, int size, int dx, int dy, int blur, uint32_t alpha)
+{
+    if (!im || size <= 0 || blur < 1) return;
+    int pad = blur + 1;
+    int n = size + pad * 2;
+    if (n > ISH_MAX) return;
+    int ox = x + dx - pad, oy = y + dy - pad;
+    if (!clip_hit(ox, oy, n, n)) return;
+    memset(ish_a, 0, (size_t)n * n);
+    for (int j = 0; j < size; j++)
+        for (int i = 0; i < size; i++)
+            ish_a[(j + pad) * n + (i + pad)] = (uint8_t)(img_sample(im, i, j, size) >> 24);
+    int r = blur / 2;
+    if (r < 1) r = 1;
+    ish_pass(ish_a, ish_b, n, r, 0);
+    ish_pass(ish_b, ish_a, n, r, 1);
+    ish_pass(ish_a, ish_b, n, r, 0);
+    ish_pass(ish_b, ish_a, n, r, 1);
+    int y0 = oy < cy0 ? cy0 : oy, y1 = oy + n > cy1 ? cy1 : oy + n;
+    int x0 = ox < cx0 ? cx0 : ox, x1 = ox + n > cx1 ? cx1 : ox + n;
+    for (int py = y0; py < y1; py++) {
+        uint32_t *d = s_backbuf + py * SCR_W;
+        for (int px = x0; px < x1; px++) {
+            uint32_t m = ish_a[(py - oy) * n + (px - ox)];
+            if (!m) continue;
+            uint32_t a = eff_alpha((alpha * m + 127) / 255);
+            if (a) d[px] = blend_rgb(d[px], 0x000000u, a);
+        }
+    }
+}
+
 static inline int text_len_px(const char *s, int size) { return text_w_sz(s, size); }
 
 void draw_window_t(const window_t *w, int focused)
@@ -720,8 +772,7 @@ static void draw_start_glyph(int x, int y, int sz, float hover)
     int icon = sz + (int)(hover * 5.0f);
     int ix = x - (icon - sz) / 2, iy = y - (int)(hover * 4.0f) - (icon - sz) / 2;
     if (s_ic_start) {
-        int r = icon * 9 / 40 + 2;
-        bb_shadow(ix + 1, iy + 2, icon - 2, icon - 2, r, 5, 2, 90);
+        img_shadow(s_ic_start, ix, iy, icon, 1, 2, 6, 120);
         img_blit(s_ic_start, ix, iy, icon, 255);
         return;
     }
@@ -762,8 +813,7 @@ void draw_dash(void)
             if (app->icon_dock) {
                 int sz = LAUNCH_ICON + (int)(hv * 6.0f);
                 int ox = ix - (sz - LAUNCH_ICON) / 2, oy = iy - (int)(hv * 5.0f) - (sz - LAUNCH_ICON) / 2;
-                int r = sz * 9 / 40 + 2;
-                bb_shadow(ox + 1, oy + 2, sz - 2, sz - 2, r, 5, 2 + (int)hv * 2, 90);
+                img_shadow((const img_t *)app->icon_dock, ox, oy, sz, 1, 2 + (int)(hv * 2.0f), 6, 120);
                 img_blit((const img_t *)app->icon_dock, ox, oy, sz, 255);
             } else {
                 int sz = LAUNCH_ICON;

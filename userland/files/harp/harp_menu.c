@@ -410,7 +410,7 @@ static void draw_app_grid(const layout_t *L)
         if (i == hover_cell) bb_rrect_a(cx + 2, cy + 2, cw - 4, MN_CELL_H - 4, 14, 0x2CFFFFFFu, ROUND_ALL);
         int ix = cx + (cw - MN_ICON) / 2, iy = cy + 10;
         if (app->icon_menu) {
-            bb_shadow(ix + 2, iy + 3, MN_ICON - 4, MN_ICON - 4, 12, 6, 3, 100);
+            img_shadow((const img_t *)app->icon_menu, ix, iy, MN_ICON, 2, 4, 8, 130);
             img_blit((const img_t *)app->icon_menu, ix, iy, MN_ICON, 255);
         } else {
             int r = MN_ICON * 9 / 40 + 2;

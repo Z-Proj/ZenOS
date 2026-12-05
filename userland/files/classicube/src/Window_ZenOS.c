@@ -272,6 +272,9 @@ void Window_ProcessEvents(float delta) {
 		case HARP_EVENT_MOUSE_BUTTON:
 			HandleMouseButton(&ev);
 			break;
+		case HARP_EVENT_MOUSE_WHEEL:
+			Mouse_ScrollVWheel((float)ev.value);
+			break;
 		case HARP_EVENT_KEY:
 			HandleKey(&ev);
 			break;

@@ -88,6 +88,7 @@ void fit_text(char *dst, size_t dst_sz, const char *src, int max_w, int size);
 img_t *img_load_png(const char *path, int tw, int th);
 void img_free(img_t *im);
 void img_blit(const img_t *im, int x, int y, int size, uint32_t alpha);
+void img_shadow(const img_t *im, int x, int y, int size, int dx, int dy, int blur, uint32_t alpha);
 void img_blit_mask(const img_t *im, int x, int y, int size, uint32_t rgb, uint32_t alpha);
 
 void draw_window_t(const window_t *w, int focused);

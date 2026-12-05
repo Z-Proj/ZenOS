@@ -131,5 +131,6 @@ void usb_hid_mouse_report(const uint8_t *report, uint32_t len)
     uint8_t buttons = report[0] & 0x07;
     int8_t dx = (int8_t)report[1];
     int8_t dy = (int8_t)report[2];
-    mouse_apply_delta(dx, dy, buttons);
+    int32_t wheel = (len >= 4) ? (int32_t)(int8_t)report[3] : 0;
+    mouse_apply_delta_wheel(dx, dy, wheel, buttons);
 }

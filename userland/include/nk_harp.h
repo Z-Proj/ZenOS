@@ -802,6 +802,10 @@ static void nk_harp_feed_events(nk_harp_t *nh)
         {
             nk_input_motion(&nh->ctx, ev.x, ev.y);
         }
+        else if (ev.type == HARP_EVENT_MOUSE_WHEEL)
+        {
+            nk_input_scroll(&nh->ctx, nk_vec2(0.0f, (float)ev.value));
+        }
         else if (ev.type == HARP_EVENT_MOUSE_BUTTON)
         {
             int down = (ev.value != 0);

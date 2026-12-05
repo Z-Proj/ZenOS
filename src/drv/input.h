@@ -26,6 +26,7 @@
 
 #define INPUT_REL_X 0x00
 #define INPUT_REL_Y 0x01
+#define INPUT_REL_WHEEL 0x08
 
 #define INPUT_BTN_LEFT   0x110
 #define INPUT_BTN_RIGHT  0x111
@@ -110,6 +111,6 @@ void input_init(void);
 void input_register_devfs(void);
 uint16_t input_keycode_from_scancode(uint8_t scancode, int extended);
 void input_enqueue_key(uint16_t keycode, int32_t value);
-void input_enqueue_mouse(int32_t dx, int32_t dy, uint8_t buttons, uint8_t prev_buttons);
+void input_enqueue_mouse(int32_t dx, int32_t dy, int32_t wheel, uint8_t buttons, uint8_t prev_buttons);
 
 #endif

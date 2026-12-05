@@ -385,7 +385,7 @@ void input_enqueue_key(uint16_t keycode, int32_t value)
     sched_wake_io();
 }
 
-void input_enqueue_mouse(int32_t dx, int32_t dy, uint8_t buttons, uint8_t prev_buttons)
+void input_enqueue_mouse(int32_t dx, int32_t dy, int32_t wheel, uint8_t buttons, uint8_t prev_buttons)
 {
     int pushed = 0;
     if (dx)
@@ -396,6 +396,11 @@ void input_enqueue_mouse(int32_t dx, int32_t dy, uint8_t buttons, uint8_t prev_b
     if (dy)
     {
         input_event_queue_push(&mouse_queue, INPUT_EV_REL, INPUT_REL_Y, dy);
+        pushed = 1;
+    }
+    if (wheel)
+    {
+        input_event_queue_push(&mouse_queue, INPUT_EV_REL, INPUT_REL_WHEEL, wheel);
         pushed = 1;
     }
 

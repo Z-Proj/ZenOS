@@ -25,7 +25,8 @@ typedef struct
 {
     uint32_t x, y;
     uint8_t buttons;
-    uint8_t packet[3];
+    uint8_t packet[4];
+    uint8_t packet_len;
     uint8_t cycle;
     bool irq_ready;
     bool ready;
@@ -140,7 +141,7 @@ static int32_t mouse_decode_delta(uint8_t header, uint8_t value, uint8_t sign)
     return delta;
 }
 
-void mouse_apply_delta(int32_t dx, int32_t dy, uint8_t buttons)
+void mouse_apply_delta_wheel(int32_t dx, int32_t dy, int32_t wheel, uint8_t buttons)
 {
     uint64_t rflags = spinlock_acquire_irqsave(&mouse_lock);
     uint8_t prev_buttons = mouse.buttons;
@@ -157,37 +158,48 @@ void mouse_apply_delta(int32_t dx, int32_t dy, uint8_t buttons)
     mouse.y = (uint32_t)next_y;
     mouse.ready = true;
     spinlock_release_irqrestore(&mouse_lock, rflags);
-    input_enqueue_mouse(dx, dy, buttons, prev_buttons);
+    input_enqueue_mouse(dx, dy, wheel, buttons, prev_buttons);
+}
+
+void mouse_apply_delta(int32_t dx, int32_t dy, uint8_t buttons)
+{
+    mouse_apply_delta_wheel(dx, dy, 0, buttons);
 }
 
 void mouse_process_byte(uint8_t data)
 {
     uint64_t rflags = spinlock_acquire_irqsave(&mouse_lock);
-    switch (mouse.cycle)
+    uint8_t len = mouse.packet_len ? mouse.packet_len : 3;
+    if (mouse.cycle == 0)
     {
-    case 0:
         if ((data & PS2_MOUSE_ALWAYS_ONE) && !(data & (PS2_MOUSE_X_OVERFLOW | PS2_MOUSE_Y_OVERFLOW)))
         {
             mouse.packet[0] = data;
-            mouse.cycle++;
+            mouse.cycle = 1;
         }
         spinlock_release_irqrestore(&mouse_lock, rflags);
-        break;
-    case 1:
-        mouse.packet[1] = data;
-        mouse.cycle++;
-        spinlock_release_irqrestore(&mouse_lock, rflags);
-        break;
-    case 2:
-        mouse.packet[2] = data;
-        uint8_t new_buttons = mouse.packet[0] & 0x07;
-        int32_t dx = mouse_decode_delta(mouse.packet[0], mouse.packet[1], PS2_MOUSE_X_SIGN);
-        int32_t dy = -mouse_decode_delta(mouse.packet[0], mouse.packet[2], PS2_MOUSE_Y_SIGN);
-        mouse.cycle = 0;
-        spinlock_release_irqrestore(&mouse_lock, rflags);
-        mouse_apply_delta(dx, dy, new_buttons);
-        break;
+        return;
     }
+    mouse.packet[mouse.cycle++] = data;
+    if (mouse.cycle < len)
+    {
+        spinlock_release_irqrestore(&mouse_lock, rflags);
+        return;
+    }
+    uint8_t new_buttons = mouse.packet[0] & 0x07;
+    int32_t dx = mouse_decode_delta(mouse.packet[0], mouse.packet[1], PS2_MOUSE_X_SIGN);
+    int32_t dy = -mouse_decode_delta(mouse.packet[0], mouse.packet[2], PS2_MOUSE_Y_SIGN);
+    int32_t wheel = 0;
+    if (len == 4)
+    {
+        wheel = mouse.packet[3] & 0x0F;
+        if (wheel & 0x08)
+            wheel -= 16;
+        wheel = -wheel;
+    }
+    mouse.cycle = 0;
+    spinlock_release_irqrestore(&mouse_lock, rflags);
+    mouse_apply_delta_wheel(dx, dy, wheel, new_buttons);
 }
 
 void mouse_poll(void)
@@ -217,12 +229,33 @@ void mouse_handler(registers_t *regs)
         mouse_process_byte(inportb(0x60));
 }
 
+static bool mouse_try_wheel(void)
+{
+    static const uint8_t rates[3] = {200, 100, 80};
+    for (int i = 0; i < 3; i++)
+    {
+        if (!mouse_send_command(0xF3) || !mouse_send_command(rates[i]))
+            return false;
+    }
+    if (!mouse_send_command(0xF2))
+        return false;
+    uint8_t id = 0;
+    if (!mouse_read_response(&id))
+        return false;
+    if (id != 3 && id != 4)
+        return false;
+    mouse_send_command(0xF3);
+    mouse_send_command(100);
+    return true;
+}
+
 void mouse_init(void)
 {
     spinlock_init(&mouse_lock);
     mouse.x = framebuffer_width / 2;
     mouse.y = framebuffer_height / 2;
     mouse.cycle = 0;
+    mouse.packet_len = 3;
     mouse.irq_ready = false;
     mouse.ready = false;
     mouse.buttons = 0;
@@ -267,6 +300,8 @@ void mouse_init(void)
         log("Mouse init failed: defaults command rejected", 2, 1);
         return;
     }
+    mouse.packet_len = mouse_try_wheel() ? 4 : 3;
+    mouse_drain_output();
     if (!mouse_send_command(0xF4))
     {
         log("Mouse init failed: stream enable rejected", 2, 1);
@@ -279,7 +314,7 @@ void mouse_init(void)
     spinlock_release_irqrestore(&mouse_lock, rflags);
 
     mouse_drain_output();
-    log("Mouse Initialized.", 4, 0);
+    log(mouse.packet_len == 4 ? "Mouse Initialized (scroll wheel)." : "Mouse Initialized.", 4, 0);
 }
 
 uint32_t mouse_x(void)

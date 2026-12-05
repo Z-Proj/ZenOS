@@ -1453,6 +1453,8 @@ int main(int argc, char *argv[])
                     send_mouse_event(cw, HARP_EVENT_MOUSE_BUTTON, BTN_RIGHT, (btn & 4) ? 1 : 0, (int)mx, (int)my, mods);
             }
         }
+        if (wheel && !ui_block && cw >= 0)
+            send_mouse_event(cw, HARP_EVENT_MOUSE_WHEEL, 0, wheel, (int)mx, (int)my, mods);
         if (captured_win >= 0 && moved)
         {
             window_t *cwin = &windows[captured_win];
