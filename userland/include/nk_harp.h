@@ -827,6 +827,10 @@ static void nk_harp_feed_events(nk_harp_t *nh)
                 nk_input_key(&nh->ctx, NK_KEY_LEFT, 1);
             else if (k == KEY_ARROW_RIGHT)
                 nk_input_key(&nh->ctx, NK_KEY_RIGHT, 1);
+            else if (k == KEY_ARROW_UP)
+                nk_input_key(&nh->ctx, NK_KEY_UP, 1);
+            else if (k == KEY_ARROW_DOWN)
+                nk_input_key(&nh->ctx, NK_KEY_DOWN, 1);
             else if (k >= 0x20 && k < 0x7F)
                 nk_input_char(&nh->ctx, (char)k);
         }

@@ -1168,6 +1168,7 @@ int main(int argc, char *argv[])
     {
         load_bg_path();
     }
+    zen_fbclaim();
     if (zen_fbinfo(&fb) != 0)
         return 1;
     SCR_W = (uint32_t)fb.width;

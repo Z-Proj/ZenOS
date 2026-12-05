@@ -20,6 +20,12 @@ typedef struct {
     uint32_t y_size;
     uint32_t wheel_off;
     uint32_t wheel_size;
+    uint8_t x_abs;
+    uint8_t y_abs;
+    int32_t x_min;
+    int32_t x_max;
+    int32_t y_min;
+    int32_t y_max;
 } usb_mouse_layout_t;
 
 void usb_hid_keyboard_report(usb_kbd_state_t *st, const uint8_t *report, uint32_t len);

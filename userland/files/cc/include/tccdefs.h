@@ -54,6 +54,66 @@
     #define __SIZEOF_LONG_LONG__ 8
     #define __LONG_LONG_MAX__ 0x7fffffffffffffffLL
     #define __CHAR_BIT__ 8
+    #define __INT8_TYPE__ signed char
+    #define __INT16_TYPE__ short
+    #define __INT32_TYPE__ int
+    #define __UINT8_TYPE__ unsigned char
+    #define __UINT16_TYPE__ unsigned short
+    #define __UINT32_TYPE__ unsigned int
+    #define __UINT64_TYPE__ unsigned long
+    #define __INTMAX_TYPE__ long
+    #define __UINTMAX_TYPE__ unsigned long
+    #define __CHAR16_TYPE__ unsigned short
+    #define __CHAR32_TYPE__ unsigned int
+    #define __INT_LEAST8_TYPE__ signed char
+    #define __INT_LEAST16_TYPE__ short
+    #define __INT_LEAST32_TYPE__ int
+    #define __INT_LEAST64_TYPE__ long
+    #define __UINT_LEAST8_TYPE__ unsigned char
+    #define __UINT_LEAST16_TYPE__ unsigned short
+    #define __UINT_LEAST32_TYPE__ unsigned int
+    #define __UINT_LEAST64_TYPE__ unsigned long
+    #define __INT_FAST8_TYPE__ signed char
+    #define __INT_FAST16_TYPE__ long
+    #define __INT_FAST32_TYPE__ long
+    #define __INT_FAST64_TYPE__ long
+    #define __UINT_FAST8_TYPE__ unsigned char
+    #define __UINT_FAST16_TYPE__ unsigned long
+    #define __UINT_FAST32_TYPE__ unsigned long
+    #define __UINT_FAST64_TYPE__ unsigned long
+    #define __INT8_MAX__ 0x7f
+    #define __INT16_MAX__ 0x7fff
+    #define __INT32_MAX__ 0x7fffffff
+    #define __INT64_MAX__ 0x7fffffffffffffffL
+    #define __UINT8_MAX__ 0xff
+    #define __UINT16_MAX__ 0xffff
+    #define __UINT32_MAX__ 0xffffffffU
+    #define __UINT64_MAX__ 0xffffffffffffffffUL
+    #define __INTMAX_MAX__ 0x7fffffffffffffffL
+    #define __UINTMAX_MAX__ 0xffffffffffffffffUL
+    #define __INTPTR_MAX__ 0x7fffffffffffffffL
+    #define __UINTPTR_MAX__ 0xffffffffffffffffUL
+    #define __INTPTR_WIDTH__ 64
+    #define __PTRDIFF_MAX__ 0x7fffffffffffffffL
+    #define __SIZE_MAX__ 0xffffffffffffffffUL
+    #define __SCHAR_MAX__ 0x7f
+    #define __SHRT_MAX__ 0x7fff
+    #define __SIG_ATOMIC_MAX__ 0x7fffffff
+    #define __SIG_ATOMIC_MIN__ (-0x7fffffff - 1)
+    #define __WCHAR_MAX__ 0x7fffffff
+    #define __WCHAR_MIN__ (-0x7fffffff - 1)
+    #define __WINT_MAX__ 0xffffffffU
+    #define __WINT_MIN__ 0U
+    #define __INT8_C(c) c
+    #define __INT16_C(c) c
+    #define __INT32_C(c) c
+    #define __INT64_C(c) c ## L
+    #define __UINT8_C(c) c
+    #define __UINT16_C(c) c
+    #define __UINT32_C(c) c ## U
+    #define __UINT64_C(c) c ## UL
+    #define __INTMAX_C(c) c ## L
+    #define __UINTMAX_C(c) c ## UL
     #define __ORDER_LITTLE_ENDIAN__ 1234
     #define __ORDER_BIG_ENDIAN__ 4321
     #define __BYTE_ORDER__ __ORDER_LITTLE_ENDIAN__

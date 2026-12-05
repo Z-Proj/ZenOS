@@ -136,6 +136,7 @@
 #define SYSCALL_TGKILL          114
 #define SYSCALL_PING            115
 #define SYSCALL_POWERINFO       116
+#define SYSCALL_FB_CLAIM        117
 #define ZEN_TIOCGWINSZ  0x5413  
 #define ZEN_TIOCSWINSZ  0x5414  
 #define ZEN_TIOCSPTYGID 0x5420

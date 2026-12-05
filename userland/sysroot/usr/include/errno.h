@@ -10,10 +10,14 @@ extern "C" {
 #ifndef __MLIBC_ABI_ONLY
 
 /* Some programs define their own errno as an "extern int" if it is not a macro. */
+int *__errno_location(void);
+
+#ifdef __TINYC__
+#define errno (*__errno_location())
+#else
 #define errno __mlibc_errno
 extern __thread int __mlibc_errno;
-
-int *__errno_location(void);
+#endif
 
 /* Linux extensions. */
 #if defined(_GNU_SOURCE)

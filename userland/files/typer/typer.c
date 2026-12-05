@@ -72,6 +72,7 @@ int main(int argc, char **argv)
     nk_harp_t *nh = nk_harp_init("Typer", 120, 80, WIN_W, WIN_H,
                                   "/lib/fonts/default.ttf");
     if (!nh) return 1;
+    nh->ctx.style.edit.line_cursor = 1;
 
     while (!nh->close_req) {
         nk_harp_feed_events(nh);

@@ -2066,6 +2066,7 @@ struct nk_style_edit {
     float row_padding;
     float color_factor;
     float disabled_factor;
+    int line_cursor;
 };
 
 struct nk_style_property {
@@ -13981,6 +13982,7 @@ nk_style_from_table(struct nk_context *ctx, const struct nk_color *table)
     edit->padding           = nk_vec2(4,4);
     edit->row_padding       = 2;
     edit->cursor_size       = 4;
+    edit->line_cursor       = 0;
     edit->border            = 1;
     edit->rounding          = 0;
     edit->color_factor      = 1.0f;
@@ -23009,7 +23011,16 @@ nk_do_edit(nk_flags *state, struct nk_command_buffer *out,
                 (cursor_ptr && *cursor_ptr == '\n')) {
 
                 struct nk_rect cursor;
-                cursor.w = style->cursor_size;
+                cursor.w = style->line_cursor ? NK_MAX(1.0f, style->cursor_size * 0.5f) : style->cursor_size;
+                cursor.h = font->height;
+                cursor.x = area.x + cursor_pos.x - edit->scrollbar.x;
+                cursor.y = area.y + cursor_pos.y + row_height/2.0f - cursor.h/2.0f;
+                cursor.y -= edit->scrollbar.y;
+                nk_fill_rect(out, cursor, 0, cursor_color);
+            } else if (style->line_cursor) {
+
+                struct nk_rect cursor;
+                cursor.w = NK_MAX(1.0f, style->cursor_size * 0.5f);
                 cursor.h = font->height;
                 cursor.x = area.x + cursor_pos.x - edit->scrollbar.x;
                 cursor.y = area.y + cursor_pos.y + row_height/2.0f - cursor.h/2.0f;

@@ -2832,6 +2832,15 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         return 0;
     }
 
+    case SYSCALL_FB_CLAIM:
+    {
+        task_t *current = sched_current_task();
+        if (!current)
+            return -1;
+        ft_claim(current->pid);
+        return 0;
+    }
+
     case SYSCALL_IS_FOCUSED:
     {
         return 1;

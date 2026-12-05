@@ -230,6 +230,7 @@ static inline void zen_mouse_set_pos(uint32_t x, uint32_t y) { _syscall2(103, x,
 static inline void zen_speaker(uint32_t hz) { _syscall1(8, hz); }
 static inline void zen_speaker_off(void) { _syscall0(9); }
 static inline int zen_ls(char *buf, size_t sz) { return (int)_sc_ret(_syscall2(44, (uint64_t)buf, sz)); }
+static inline int zen_fbclaim(void) { return (int)_sc_ret(_syscall0(117)); }
 static inline int zen_fbinfo(fb_info_t *fb) { return (int)_sc_ret(_syscall1(45, (uint64_t)fb)); }
 typedef struct
 {

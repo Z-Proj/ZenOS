@@ -151,6 +151,7 @@ void _start(void)
     input_register_devfs();
     if (!(framebuffer_bpp == 32))
         log("\nZenOS only supports 32bpp displays right now.\n", -1, 1);
+    ft_run(true);
     char *init_argv[] = {"kernel"};
     if (elf_exec("/bin/init", 1, init_argv) < 0)
         log("No init program found.", 0, 1);

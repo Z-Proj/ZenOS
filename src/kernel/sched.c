@@ -14,6 +14,7 @@
  */
 
 #include "sched.h"
+#include "../drv/vga.h"
 #include "../libk/core/mem.h"
 #include "../libk/core/socket.h"
 #include "../libk/string.h"
@@ -704,6 +705,7 @@ static void reap_dead_tasks(void)
         if (iter->state == TASK_DEAD && iter->running_cpu < 0 &&
             !task_is_switching_from_locked(iter))
         {
+            ft_release(iter->pid);
             if (!iter->clean_exit && !iter->group_killed && (iter->is_thread || iter->group_threads > 0))
                 kill_group_locked(iter);
             if (!iter->is_thread && iter->group_threads > 0)

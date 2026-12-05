@@ -31,6 +31,8 @@ void vga_boot_splash_status(const char *status);
 void vga_crash_screen(const char *name, const char *title, const char *info);
 void clr(void);
 void ft_run(bool set);
+void ft_claim(uint64_t pid);
+void ft_release(uint64_t pid);
 void printc(char c);
 void font(uint32_t num);
 void prints(const char *str);

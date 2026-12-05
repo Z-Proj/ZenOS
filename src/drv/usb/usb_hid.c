@@ -2,6 +2,7 @@
 #include "../input.h"
 #include "../keyboard.h"
 #include "../mouse.h"
+#include "../vga.h"
 #include "../hpet.h"
 #include "../../libk/string.h"
 
@@ -186,6 +187,7 @@ int usb_hid_parse_mouse(const uint8_t *desc, uint32_t len, usb_mouse_layout_t *l
     uint32_t nusage = 0;
     uint8_t id = 0, button_id = 0, wheel_id = 0, y_id = 0;
     uint32_t offsets[256];
+    int32_t lmin = 0, lmax = 0, xmin = 0, xmax = 0, ymin = 0, ymax = 0;
 
     memset(offsets, 0, sizeof(offsets));
     memset(l, 0, sizeof(*l));
@@ -207,6 +209,9 @@ int usb_hid_parse_mouse(const uint8_t *desc, uint32_t len, usb_mouse_layout_t *l
         for (uint32_t i = 0; i < n; i++)
             value |= (uint32_t)desc[pos + i] << (8 * i);
         pos += n;
+        int32_t svalue = (int32_t)value;
+        if (n && n < 4 && (value & (1u << (8 * n - 1))))
+            svalue = (int32_t)(value | (~0u << (8 * n)));
 
         switch (prefix & 0xfc) {
         case 0x04: page = value; break;
@@ -218,6 +223,8 @@ int usb_hid_parse_mouse(const uint8_t *desc, uint32_t len, usb_mouse_layout_t *l
                 usages[nusage++] = value;
             break;
         case 0x18: usage_min = value; break;
+        case 0x14: lmin = svalue; break;
+        case 0x24: lmax = lmin >= 0 ? (int32_t)value : svalue; break;
         case 0x80:
             if (size > 32 || count > 256)
                 return -1;
@@ -234,16 +241,22 @@ int usb_hid_parse_mouse(const uint8_t *desc, uint32_t len, usb_mouse_layout_t *l
                     }
                     if (usage > l->buttons_count)
                         l->buttons_count = usage;
-                } else if (page == 1 && (value & 4)) {
+                } else if (page == 1) {
                     if (usage == 0x30 && !l->x_size) {
                         l->x_off = off;
                         l->x_size = size;
+                        l->x_abs = !(value & 4);
+                        xmin = lmin;
+                        xmax = lmax;
                         l->report_id = id;
                     } else if (usage == 0x31 && !l->y_size) {
                         l->y_off = off;
                         l->y_size = size;
+                        l->y_abs = !(value & 4);
+                        ymin = lmin;
+                        ymax = lmax;
                         y_id = id;
-                    } else if (usage == 0x38 && !l->wheel_size) {
+                    } else if (usage == 0x38 && !l->wheel_size && (value & 4)) {
                         l->wheel_off = off;
                         l->wheel_size = size;
                         wheel_id = id;
@@ -267,6 +280,14 @@ int usb_hid_parse_mouse(const uint8_t *desc, uint32_t len, usb_mouse_layout_t *l
 
     if (!l->x_size || !l->y_size || y_id != l->report_id)
         return -1;
+    if (l->x_abs != l->y_abs)
+        return -1;
+    if (l->x_abs && (xmax <= xmin || ymax <= ymin))
+        return -1;
+    l->x_min = xmin;
+    l->x_max = xmax;
+    l->y_min = ymin;
+    l->y_max = ymax;
     if (button_id != l->report_id)
         l->buttons_count = 0;
     if (wheel_id != l->report_id)
@@ -284,6 +305,21 @@ static int32_t hid_field(const uint8_t *data, uint32_t len, uint32_t off, uint32
     if (size < 32 && (value & (1u << (size - 1))))
         value |= ~0u << size;
     return (int32_t)value;
+}
+
+static int32_t hid_abs_delta(int32_t raw, uint32_t size, int32_t min, int32_t max, uint64_t extent, uint32_t cur)
+{
+    if (!extent)
+        return 0;
+    int64_t v = raw;
+    if (min >= 0 && size < 32)
+        v &= (1ll << size) - 1;
+    if (v < min)
+        v = min;
+    if (v > max)
+        v = max;
+    int64_t target = (v - min) * (int64_t)(extent - 1) / ((int64_t)max - min);
+    return (int32_t)(target - (int64_t)cur);
 }
 
 void usb_hid_mouse_report(const usb_mouse_layout_t *l, const uint8_t *report, uint32_t len)
@@ -306,6 +342,10 @@ void usb_hid_mouse_report(const usb_mouse_layout_t *l, const uint8_t *report, ui
 
     int32_t dx = hid_field(report, len, l->x_off, l->x_size);
     int32_t dy = hid_field(report, len, l->y_off, l->y_size);
+    if (l->x_abs) {
+        dx = hid_abs_delta(dx, l->x_size, l->x_min, l->x_max, framebuffer_width, mouse_x());
+        dy = hid_abs_delta(dy, l->y_size, l->y_min, l->y_max, framebuffer_height, mouse_y());
+    }
     int32_t wheel = hid_field(report, len, l->wheel_off, l->wheel_size);
     if (wheel > 15) wheel = 15;
     if (wheel < -15) wheel = -15;

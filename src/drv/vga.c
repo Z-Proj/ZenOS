@@ -551,6 +551,25 @@ void ft_run(bool set){
     flanterm = set;
 }
 
+static volatile uint64_t ft_owner_pid;
+static volatile bool ft_owned;
+
+void ft_claim(uint64_t pid)
+{
+    ft_owner_pid = pid;
+    ft_owned = true;
+    flanterm = false;
+}
+
+void ft_release(uint64_t pid)
+{
+    if (ft_owned && ft_owner_pid == pid)
+    {
+        ft_owned = false;
+        flanterm = true;
+    }
+}
+
 void setcolor(uint32_t fg, uint32_t bg)
 {
     if (!ft_ctx || !flanterm)
