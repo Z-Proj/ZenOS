@@ -192,7 +192,7 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 512M \
+	-m 128M \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
