@@ -55,14 +55,14 @@ int main(int argc, char **argv)
         do_load();
     }
 
-    nk_harp_t *nh = nk_harp_init("Notepad", 120, 80, WIN_W, WIN_H,
+    nk_harp_t *nh = nk_harp_init("Typer", 120, 80, WIN_W, WIN_H,
                                   "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
     while (!nh->close_req) {
         nk_harp_feed_events(nh);
 
-        if (nk_begin(&nh->ctx, "Notepad",
+        if (nk_begin(&nh->ctx, "Typer",
             nk_rect(0, 0, WIN_W, WIN_H),
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 

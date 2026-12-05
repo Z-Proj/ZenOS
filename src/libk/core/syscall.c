@@ -3335,6 +3335,20 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         }
     }
 
+    case SYSCALL_POWERINFO:
+    {
+        acpi_power_info_t *pi = (acpi_power_info_t *)arg1;
+        task_t *cur = sched_current_task();
+        acpi_power_info_t tmp;
+        if (!pi || !cur || !user_range_mapped(cur, (uint64_t)pi, sizeof(*pi)))
+            return -14;
+        AcpiGetPowerInfo(&tmp);
+        if (net_is_up())
+            tmp.flags |= ACPI_POWER_NET;
+        memcpy(pi, &tmp, sizeof(tmp));
+        return 0;
+    }
+
     case SYSCALL_PING:
     {
         const uint8_t *ip = (const uint8_t *)arg1;

@@ -364,24 +364,24 @@ static int max_window_height(viewer_t *v)
 static int convert_file(const char *input, const char *output)
 {
     if (!load_ext_supported(input)) {
-        fprintf(stderr, "imgview: unsupported input: %s\n", input);
+        fprintf(stderr, "glance: unsupported input: %s\n", input);
         return 1;
     }
     if (!save_ext_supported(path_ext(output))) {
-        fprintf(stderr, "imgview: unsupported output format: %s\n", output);
+        fprintf(stderr, "glance: unsupported output format: %s\n", output);
         return 1;
     }
     int w = 0;
     int h = 0;
     uint8_t *rgba = load_rgba_file(input, &w, &h);
     if (!rgba) {
-        fprintf(stderr, "imgview: failed to load: %s\n", input);
+        fprintf(stderr, "glance: failed to load: %s\n", input);
         return 1;
     }
     int ok = save_rgba_file(output, rgba, w, h);
     stbi_image_free(rgba);
     if (!ok) {
-        fprintf(stderr, "imgview: failed to save: %s\n", output);
+        fprintf(stderr, "glance: failed to save: %s\n", output);
         return 1;
     }
     return 0;
@@ -390,7 +390,7 @@ static int convert_file(const char *input, const char *output)
 static int rename_file_cli(const char *old_path, const char *new_path)
 {
     if (rename(old_path, new_path) != 0) {
-        fprintf(stderr, "imgview: rename failed: %s -> %s\n", old_path, new_path);
+        fprintf(stderr, "glance: rename failed: %s -> %s\n", old_path, new_path);
         return 1;
     }
     return 0;
@@ -527,7 +527,7 @@ static int run_viewer(const char *requested)
     memset(&v, 0, sizeof(v));
 
     if (!scan_current_directory(&v)) {
-        fprintf(stderr, "imgview: no supported images in current directory\n");
+        fprintf(stderr, "glance: no supported images in current directory\n");
         return 1;
     }
     v.win_w = VIEW_W;
@@ -545,13 +545,13 @@ static int run_viewer(const char *requested)
             }
         }
         if (!load_ext_supported(requested)) {
-            fprintf(stderr, "imgview: unsupported image: %s\n", requested);
+            fprintf(stderr, "glance: unsupported image: %s\n", requested);
             return 1;
         }
     }
 
     if (!load_viewer_image(&v, start_index) && !try_load_direction(&v, 1)) {
-        fprintf(stderr, "imgview: failed to load image\n");
+        fprintf(stderr, "glance: failed to load image\n");
         return 1;
     }
 

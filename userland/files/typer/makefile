@@ -1,4 +1,4 @@
-APP      = notepad
+APP      = typer
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
@@ -9,8 +9,8 @@ INSTALL_PATH ?= /bin/$(APP)
 CC  := clang
 LD  := ld.lld
 
-SRCS = notepad.c
-OBJS = notepad.o
+SRCS = typer.c
+OBJS = typer.o
 
 COMMON_CPPFLAGS := \
 	--sysroot=$(MLIBC_SYSROOT) \

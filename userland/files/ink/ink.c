@@ -77,7 +77,7 @@ int main(int argc, char **argv)
     int   was_down = 0;
     uint32_t bg_col = 0;
 
-    nk_harp_t *nh = nk_harp_init("Paint", 90, 60, WIN_W, WIN_H,
+    nk_harp_t *nh = nk_harp_init("Ink", 90, 60, WIN_W, WIN_H,
                                   "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
@@ -89,7 +89,7 @@ int main(int argc, char **argv)
     while (!nh->close_req) {
         nk_harp_feed_events(nh);
 
-        if (nk_begin(&nh->ctx, "Paint",
+        if (nk_begin(&nh->ctx, "Ink",
             nk_rect(0, 0, WIN_W, WIN_H),
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 

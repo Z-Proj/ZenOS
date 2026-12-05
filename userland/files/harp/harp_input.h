@@ -47,5 +47,9 @@ void     input_set_ptr_pos(uint32_t x, uint32_t y);
 int input_pump_keyboard(void);
 int input_pump_mouse(void);
 int input_consume_tab(void);
+int input_consume_wheel(void);
+int input_consume_super(void);
+int input_consume_esc(void);
+void input_set_kbd_grab(int on);
 
 int translate_key(uint16_t code, uint32_t modifiers, int32_t value);

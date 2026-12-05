@@ -242,6 +242,17 @@ static inline int zen_list_tasks(task_info_t *infos, uint32_t max)
 {
     return (int)_sc_ret(_syscall2(49, (uint64_t)infos, max));
 }
+#define ZEN_POWER_BATTERY  0x1u
+#define ZEN_POWER_AC       0x2u
+#define ZEN_POWER_CHARGING 0x4u
+#define ZEN_POWER_NET      0x8u
+typedef struct
+{
+    uint32_t flags;
+    int32_t percent;
+    uint32_t reserved[2];
+} zen_powerinfo_t;
+static inline int zen_powerinfo(zen_powerinfo_t *pi) { return (int)_sc_ret(_syscall1(116, (uint64_t)pi)); }
 static inline void zen_shutdown(void) { _syscall0(41); }
 static inline void zen_reboot(void) { _syscall0(42); }
 static inline void zen_halt(void) { _syscall0(50); }

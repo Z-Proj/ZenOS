@@ -49,13 +49,15 @@
 #include "libfont.h"
 #include "harp_draw.h"
 #include "harp_input.h"
+#include "harp_anim.h"
+#include "harp_menu.h"
 #include "stb_image.h"
 #include "stb_image_write.h"
 
 #define FONT_SIZE 14
 #define BASELINE(top) ((top) + FONT_SIZE)
 
-#define BLUR_R 6
+#define BLUR_R 9
 #define DARKEN_PCT 255
 #define DASH_H 46
 #define DASH_MARGIN 8
@@ -64,14 +66,9 @@
 static font_face_t *s_font;
 static uint32_t *backbuf = NULL;
 static uint32_t *bgbuf = NULL;
-static uint32_t *dash_backdrop = NULL;
-static int dash_bd_y = 0;
-static int dash_bd_w = 0;
+static uint32_t *bgblur = NULL;
 static fb_info_t fb;
 static socket_file_t *ev_sock = NULL;
-static int pending_full_redraw = 0;
-static int pending_from_z = MAX_WINDOWS;
-static int pending_dash_redraw = 0;
 static char bg_path[128];
 static char bg_cfg_path[80];
 static char drive_root[32];
@@ -80,6 +77,12 @@ static char font_path[64];
 static char screenshot_dir[80];
 
 #define TASK_SNAPSHOT_MAX 128
+
+static void request_full_redraw(void);
+static void damage_dash_row(void);
+static void damage_window_idx(int idx);
+static void reload_wallpaper(void);
+static void load_launcher_cfg(void);
 
 static const char *path_basename(const char *path)
 {
@@ -218,34 +221,6 @@ static void get_drive_root_from_cwd(void)
     drive_root[len] = '\0';
 }
 
-static void ensure_launcher_cfg(void)
-{
-    snprintf(launcher_cfg_path, sizeof(launcher_cfg_path), "%s/lib/harp/harp.cfg", drive_root);
-    FILE *fp = fopen(launcher_cfg_path, "r");
-    if (fp)
-    {
-        fclose(fp);
-        return;
-    }
-    char sys_dir[48];
-    char lib_dir[48];
-    char harp_dir[64];
-    snprintf(sys_dir, sizeof(sys_dir), "%s/sys", drive_root);
-    snprintf(lib_dir, sizeof(lib_dir), "%s/lib", drive_root);
-    snprintf(harp_dir, sizeof(harp_dir), "%s/lib/harp", drive_root);
-    mkdir(sys_dir, 0755);
-    mkdir(lib_dir, 0755);
-    mkdir(harp_dir, 0755);
-    fp = fopen(launcher_cfg_path, "w");
-    if (!fp)
-        return;
-    fprintf(fp, "%s/bin/terminal;0x2F6FED;TRM;\n", drive_root);
-    fprintf(fp, "%s/bin/classicube;0x191970;MC;World\n", drive_root);
-    fprintf(fp, "%s/bin/doom;0xD62828;GUN;\n", drive_root);
-    fprintf(fp, "%s/bin/settings;0x424242;CFG;\n", drive_root);
-    fclose(fp);
-}
-
 static void build_font_path(void)
 {
     snprintf(font_path, sizeof(font_path), "%s/lib/fonts/default.ttf", drive_root);
@@ -344,61 +319,6 @@ static int save_screenshot(void)
     return ok;
 }
 
-static void load_launcher_cfg(void)
-{
-    launcher_app_count = 0;
-    memset(launcher_apps, 0, sizeof(launcher_apps));
-
-    FILE *fp = fopen(launcher_cfg_path, "r");
-    if (!fp)
-        return;
-
-    char line[256];
-    while (launcher_app_count < MAX_LAUNCH_APPS && fgets(line, sizeof(line), fp))
-    {
-        char *p = trim_ws(line);
-        if (*p == 0 || *p == '#')
-            continue;
-
-        char *sep1 = strchr(p, ';');
-        if (!sep1)
-            continue;
-        *sep1++ = 0;
-        char *sep2 = strchr(sep1, ';');
-        if (!sep2)
-            continue;
-        *sep2++ = 0;
-
-        char *sep3 = strchr(sep2, ';');
-        char *args = "";
-        if (sep3)
-        {
-            *sep3++ = 0;
-            args = trim_ws(sep3);
-        }
-
-        char *path = trim_ws(p);
-        char *color = trim_ws(sep1);
-        char *label = trim_ws(sep2);
-        if (*path == 0)
-            continue;
-
-        launcher_app_t *app = &launcher_apps[launcher_app_count];
-        memset(app, 0, sizeof(*app));
-        strncpy(app->path, path, sizeof(app->path) - 1);
-        if (!parse_launcher_color(color, &app->color))
-            app->color = fallback_launcher_color(app->path);
-        if (*label)
-            set_launcher_label(app->label, label);
-        else
-            set_launcher_label(app->label, path_basename(app->path));
-        strncpy(app->args, args, sizeof(app->args) - 1);
-        app->active = 1;
-        launcher_app_count++;
-    }
-    fclose(fp);
-}
-
 static int split_args(char *line, char *argv[], int max)
 {
     int argc = 0;
@@ -449,74 +369,6 @@ static void launch_launcher_app(int idx)
     if (pid < 0)
         return;
     zen_set_focus(pid);
-}
-
-static void full_redraw(void)
-{
-    pending_full_redraw = 0;
-    pending_from_z = MAX_WINDOWS;
-    pending_dash_redraw = 0;
-    dirty_all();
-    draw_desktop();
-    for (int i = 0; i < zcount; i++)
-    {
-        if (dragging && zstack[i] == drag_win)
-            continue;
-        draw_window(zstack[i], 1);
-    }
-    if (dragging)
-        draw_drag_outline();
-    draw_dash();
-    push_to_fb((uint32_t *)(uintptr_t)fb.addr, input_ptr_x(), input_ptr_y(), fb.pitch);
-}
-
-static int z_pos_of(int idx)
-{
-    for (int i = 0; i < zcount; i++)
-        if (zstack[i] == idx)
-            return i;
-    return -1;
-}
-
-static void request_full_redraw(void)
-{
-    pending_full_redraw = 1;
-    pending_from_z = 0;
-    pending_dash_redraw = 1;
-}
-
-static void request_window_redraw(int idx, int redraw_dash)
-{
-    int pos = z_pos_of(idx);
-    if (pos < 0)
-    {
-        request_full_redraw();
-        return;
-    }
-    if (pending_from_z > pos)
-        pending_from_z = pos;
-    if (redraw_dash)
-        pending_dash_redraw = 1;
-}
-
-static void flush_pending_redraw(uint32_t mx, uint32_t my)
-{
-    if (dragging)
-        return;
-    if (pending_full_redraw)
-    {
-        full_redraw();
-        return;
-    }
-    if (pending_from_z >= zcount)
-        return;
-    for (int i = pending_from_z; i < zcount; i++)
-        draw_window(zstack[i], i != pending_from_z);
-    if (pending_dash_redraw)
-        draw_dash();
-    push_to_fb((uint32_t *)(uintptr_t)fb.addr, mx, my, fb.pitch);
-    pending_from_z = MAX_WINDOWS;
-    pending_dash_redraw = 0;
 }
 
 static void box_blur_h(uint32_t *src, uint32_t *dst, int w, int h, int r)
@@ -853,59 +705,6 @@ static void bake_bgbuf(void)
     }
 }
 
-static void bake_dash_backdrop(void)
-{
-    int dt = (int)SCR_H - DASH_MARGIN - DASH_H;
-    int bw = (int)SCR_W, bh = DASH_H;
-    if (!bgbuf || dt < 0 || dt + bh > (int)SCR_H)
-        return;
-    uint32_t *strip = (uint32_t *)malloc(bw * bh * 4);
-    uint32_t *tmp = (uint32_t *)malloc(bw * bh * 4);
-    if (!strip || !tmp)
-    {
-        free(strip);
-        free(tmp);
-        return;
-    }
-    for (int y = 0; y < bh; y++)
-        memcpy(strip + y * bw, bgbuf + (dt + y) * SCR_W, bw * 4);
-    box_blur_h(strip, tmp, bw, bh, BLUR_R);
-    box_blur_v(tmp, strip, bw, bh, BLUR_R);
-    box_blur_h(strip, tmp, bw, bh, BLUR_R);
-    box_blur_v(tmp, strip, bw, bh, BLUR_R);
-    for (int i = 0; i < bw * bh; i++)
-    {
-        uint32_t p = strip[i];
-        uint32_t r = ((p >> 16) & 0xFF) * DARKEN_PCT / 255;
-        uint32_t g = ((p >> 8) & 0xFF) * DARKEN_PCT / 255;
-        uint32_t b = (p & 0xFF) * DARKEN_PCT / 255;
-        strip[i] = 0xFF000000 | (r << 16) | (g << 8) | b;
-    }
-    free(tmp);
-    dash_backdrop = strip;
-    dash_bd_y = dt;
-    dash_bd_w = bw;
-}
-
-static void reload_wallpaper(void)
-{
-    load_bg_path();
-    if (bgbuf)
-    {
-        free(bgbuf);
-        bgbuf = NULL;
-    }
-    if (dash_backdrop)
-    {
-        free(dash_backdrop);
-        dash_backdrop = NULL;
-    }
-    bake_bgbuf();
-    bake_dash_backdrop();
-    draw_init(backbuf, bgbuf, dash_backdrop, dash_bd_y, dash_bd_w, s_font);
-    request_full_redraw();
-}
-
 static void poll_ipc(void)
 {
     if (!ev_sock)
@@ -954,7 +753,8 @@ static void poll_ipc(void)
             clamp_window(w);
             z_raise(slot);
             set_focused_window(slot);
-            request_full_redraw();
+            anim_window_start(slot, ANIM_OPEN);
+            damage_all();
         }
         else if (msg.type == WM_MSG_DIRTY)
         {
@@ -963,8 +763,8 @@ static void poll_ipc(void)
                 if (!windows[i].active || windows[i].pid != msg.pid)
                     continue;
                 windows[i].read_index = msg.buf_index;
-                mark_window_dirty(&windows[i], msg.x, msg.y, msg.w, msg.h);
-                request_window_redraw(i, 0);
+                damage_rect(windows[i].x + windows[i].ax + msg.x,
+                            windows[i].y + windows[i].ay + TITLEBAR_H + msg.y, msg.w, msg.h);
                 break;
             }
         }
@@ -976,7 +776,8 @@ static void poll_ipc(void)
                     continue;
                 strncpy(windows[i].title, msg.title, 63);
                 windows[i].title[63] = 0;
-                request_full_redraw();
+                damage_window_idx(i);
+                damage_dash_row();
                 break;
             }
         }
@@ -987,7 +788,7 @@ static void poll_ipc(void)
                 if (!windows[i].active || windows[i].pid != msg.pid)
                     continue;
                 wm_close_window(i);
-                request_full_redraw();
+                damage_dash_row();
                 break;
             }
         }
@@ -1015,9 +816,7 @@ static void poll_ipc(void)
         else if (msg.type == WM_MSG_RELOAD_DOCK)
         {
             load_launcher_cfg();
-            dirty_all();
-            draw_dash();
-            push_to_fb((uint32_t *)(uintptr_t)fb.addr, input_ptr_x(), input_ptr_y(), fb.pitch);
+            damage_all();
         }
     }
 }
@@ -1039,10 +838,234 @@ static int task_alive(uint32_t pid)
     return 0;
 }
 
+#define CFG_HEADER "#harp-cfg 2"
+
+static void write_default_cfg(FILE *fp)
+{
+    fprintf(fp, "%s\n", CFG_HEADER);
+    fprintf(fp, "# path;color;label;args;icon;dock;name\n");
+    fprintf(fp, "# icon : file name inside /lib/harp/icons without .png (spaces become _), or - for a text tile\n");
+    fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
+    fprintf(fp, "%s/bin/console;0x2F6FED;CON;;Console;1;Console\n", drive_root);
+    fprintf(fp, "%s/bin/classicube;0x191970;MC;World;ClassiCube;1;ClassiCube\n", drive_root);
+    fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;1;DOOM\n", drive_root);
+    fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
+    fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);
+    fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;0;Ink\n", drive_root);
+    fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;0;Typer\n", drive_root);
+    fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
+    fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;0;Calculator\n", drive_root);
+}
+
+static void ensure_launcher_cfg(void)
+{
+    snprintf(launcher_cfg_path, sizeof(launcher_cfg_path), "%s/lib/harp/harp.cfg", drive_root);
+    FILE *fp = fopen(launcher_cfg_path, "r");
+    if (fp)
+    {
+        char first[64] = "";
+        if (fgets(first, sizeof(first), fp))
+            trim_ws(first);
+        fclose(fp);
+        if (strcmp(first, CFG_HEADER) == 0)
+            return;
+        char bak[80];
+        snprintf(bak, sizeof(bak), "%s.bak", launcher_cfg_path);
+        remove(bak);
+        rename(launcher_cfg_path, bak);
+    }
+    char sys_dir[48];
+    char lib_dir[48];
+    char harp_dir[64];
+    snprintf(sys_dir, sizeof(sys_dir), "%s/sys", drive_root);
+    snprintf(lib_dir, sizeof(lib_dir), "%s/lib", drive_root);
+    snprintf(harp_dir, sizeof(harp_dir), "%s/lib/harp", drive_root);
+    mkdir(sys_dir, 0755);
+    mkdir(lib_dir, 0755);
+    mkdir(harp_dir, 0755);
+    fp = fopen(launcher_cfg_path, "w");
+    if (!fp)
+        return;
+    write_default_cfg(fp);
+    fclose(fp);
+}
+
+static void free_launcher_icons(void)
+{
+    for (int i = 0; i < MAX_LAUNCH_APPS; i++)
+    {
+        img_free((img_t *)launcher_apps[i].icon_dock);
+        img_free((img_t *)launcher_apps[i].icon_menu);
+        launcher_apps[i].icon_dock = NULL;
+        launcher_apps[i].icon_menu = NULL;
+    }
+}
+
+static int icon_name_is_none(const char *n)
+{
+    return !n[0] || !strcmp(n, "-") || !strcmp(n, "none") || !strcmp(n, "text") || !strcmp(n, "NONE");
+}
+
+static void load_app_icons(launcher_app_t *app)
+{
+    if (icon_name_is_none(app->icon))
+        return;
+    char file[40];
+    size_t j = 0;
+    for (const char *p = app->icon; *p && j < sizeof(file) - 1; p++)
+        file[j++] = (*p == ' ') ? '_' : *p;
+    file[j] = 0;
+    char path[128];
+    snprintf(path, sizeof(path), "%s/lib/harp/icons/%s.png", drive_root, file);
+    app->icon_dock = img_load_png(path, 48, 48);
+    app->icon_menu = img_load_png(path, 72, 72);
+    if (!app->icon_dock || !app->icon_menu)
+    {
+        img_free((img_t *)app->icon_dock);
+        img_free((img_t *)app->icon_menu);
+        app->icon_dock = NULL;
+        app->icon_menu = NULL;
+    }
+}
+
+static void load_system_icons(void)
+{
+    char path[128];
+    snprintf(path, sizeof(path), "%s/lib/harp/other/power.png", drive_root);
+    img_t *power = img_load_png(path, 64, 64);
+    snprintf(path, sizeof(path), "%s/lib/harp/other/restart.png", drive_root);
+    img_t *restart = img_load_png(path, 64, 64);
+    snprintf(path, sizeof(path), "%s/lib/harp/other/network.png", drive_root);
+    img_t *network = img_load_png(path, 64, 64);
+    snprintf(path, sizeof(path), "%s/lib/harp/icons/Start_Menu.png", drive_root);
+    img_t *start = img_load_png(path, 48, 48);
+    draw_set_other_icons(power, restart, network, start);
+}
+
+static void load_launcher_cfg(void)
+{
+    free_launcher_icons();
+    launcher_app_count = 0;
+    dock_count = 0;
+    memset(launcher_apps, 0, sizeof(launcher_apps));
+    FILE *fp = fopen(launcher_cfg_path, "r");
+    if (!fp)
+        return;
+    char line[320];
+    while (launcher_app_count < MAX_LAUNCH_APPS && fgets(line, sizeof(line), fp))
+    {
+        char *p = trim_ws(line);
+        if (*p == 0 || *p == '#')
+            continue;
+        char *f[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+        int n = 0;
+        char *cur = p;
+        while (n < 7)
+        {
+            f[n++] = cur;
+            char *sep = strchr(cur, ';');
+            if (!sep || n == 7)
+                break;
+            *sep = 0;
+            cur = sep + 1;
+        }
+        if (n < 3)
+            continue;
+        char *path = trim_ws(f[0]);
+        char *color = trim_ws(f[1]);
+        char *label = trim_ws(f[2]);
+        char *args = n > 3 ? trim_ws(f[3]) : "";
+        char *icon = n > 4 ? trim_ws(f[4]) : "";
+        char *dock = n > 5 ? trim_ws(f[5]) : "1";
+        char *name = n > 6 ? trim_ws(f[6]) : "";
+        if (*path == 0)
+            continue;
+        launcher_app_t *app = &launcher_apps[launcher_app_count];
+        memset(app, 0, sizeof(*app));
+        strncpy(app->path, path, sizeof(app->path) - 1);
+        if (!parse_launcher_color(color, &app->color))
+            app->color = fallback_launcher_color(app->path);
+        if (*label)
+            set_launcher_label(app->label, label);
+        else
+            set_launcher_label(app->label, path_basename(app->path));
+        strncpy(app->args, args, sizeof(app->args) - 1);
+        strncpy(app->icon, icon, sizeof(app->icon) - 1);
+        strncpy(app->name, *name ? name : path_basename(app->path), sizeof(app->name) - 1);
+        app->dock = (*dock != '0');
+        load_app_icons(app);
+        app->active = 1;
+        if (app->dock)
+            dock_idx[dock_count++] = launcher_app_count;
+        launcher_app_count++;
+    }
+    fclose(fp);
+}
+
+static void request_full_redraw(void)
+{
+    damage_all();
+}
+
+static void damage_dash_row(void)
+{
+    damage_rect(0, dash_area_top() - 24, (int)SCR_W, DASH_H + DASH_MARGIN + 32);
+}
+
+static void damage_window_idx(int idx)
+{
+    if (idx < 0 || idx >= MAX_WINDOWS)
+        return;
+    int x, y, w, h;
+    anim_window_rect(&windows[idx], &x, &y, &w, &h);
+    damage_rect(x, y, w, h);
+}
+
+static void bake_bgblur(void)
+{
+    if (!bgbuf)
+        return;
+    size_t px = (size_t)SCR_W * SCR_H;
+    uint32_t *a = (uint32_t *)malloc(px * 4);
+    uint32_t *b = (uint32_t *)malloc(px * 4);
+    if (!a || !b)
+    {
+        free(a);
+        free(b);
+        return;
+    }
+    memcpy(a, bgbuf, px * 4);
+    for (int pass = 0; pass < 2; pass++)
+    {
+        box_blur_h(a, b, (int)SCR_W, (int)SCR_H, BLUR_R);
+        box_blur_v(b, a, (int)SCR_W, (int)SCR_H, BLUR_R);
+    }
+    free(b);
+    bgblur = a;
+}
+
+static void reload_wallpaper(void)
+{
+    load_bg_path();
+    if (bgbuf)
+    {
+        free(bgbuf);
+        bgbuf = NULL;
+    }
+    if (bgblur)
+    {
+        free(bgblur);
+        bgblur = NULL;
+    }
+    bake_bgbuf();
+    bake_bgblur();
+    draw_init(backbuf, bgbuf, bgblur, s_font);
+    request_full_redraw();
+}
+
 static void reap_dead_windows(void)
 {
     int changed = 0;
-
     for (int i = 0; i < MAX_WINDOWS; i++)
     {
         if (!windows[i].active)
@@ -1052,9 +1075,43 @@ static void reap_dead_windows(void)
         wm_close_window(i);
         changed = 1;
     }
-
     if (changed)
-        request_full_redraw();
+        damage_dash_row();
+}
+
+static void fade_out_and_power(int restart)
+{
+    uint32_t t0 = anim_now();
+    for (;;)
+    {
+        uint32_t n = anim_now() - t0;
+        if (n >= 500)
+            break;
+        float e = ease_in_cubic((float)n / 500.0f);
+        present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, (int)((1.0f - 0.1f * e) * 256.0f), (int)((1.0f - e) * 256.0f));
+    }
+    present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, 230, 0);
+    if (restart)
+        zen_reboot();
+    else
+        zen_shutdown();
+}
+
+static void minimize_window(int idx)
+{
+    windows[idx].minimized = 1;
+    anim_window_start(idx, ANIM_MIN);
+    set_focused_window(z_top());
+    damage_all();
+}
+
+static void restore_window(int idx)
+{
+    windows[idx].minimized = 0;
+    z_raise(idx);
+    set_focused_window(idx);
+    anim_window_start(idx, ANIM_UNMIN);
+    damage_all();
 }
 
 static void reap_spawned_children(void)
@@ -1115,7 +1172,7 @@ int main(int argc, char *argv[])
     }
 
     bake_bgbuf();
-    bake_dash_backdrop();
+    bake_bgblur();
 
     s_font = font_load(font_path);
     if (!s_font && strcmp(font_path, "/lib/fonts/default.ttf") != 0)
@@ -1131,8 +1188,8 @@ int main(int argc, char *argv[])
     font_prime_ascii(s_font, 11);
     font_prime_ascii(s_font, 16);
 
-    draw_init(backbuf, bgbuf, dash_backdrop,
-              dash_bd_y, dash_bd_w, s_font);
+    draw_init(backbuf, bgbuf, bgblur, s_font);
+    load_system_icons();
 
     int kbd_fd = open("/dev/input/event0", O_RDONLY);
     int mouse_fd = open("/dev/input/event1", O_RDONLY);
@@ -1145,26 +1202,45 @@ int main(int argc, char *argv[])
     }
     input_init(kbd_fd, mouse_fd, SCR_W / 2, SCR_H / 2);
 
-    full_redraw();
-
+    damage_all();
+    compose_pending();
+    {
+        uint32_t t0 = anim_now();
+        for (;;)
+        {
+            uint32_t n = anim_now() - t0;
+            if (n >= ANIM_STARTUP_MS)
+                break;
+            float e = ease_out_cubic((float)n / (float)ANIM_STARTUP_MS);
+            present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, (int)((0.86f + 0.14f * e) * 256.0f), (int)(e * 256.0f));
+        }
+    }
+    dirty_all();
+    push_to_fb((uint32_t *)(uintptr_t)fb.addr, input_ptr_x(), input_ptr_y(), fb.pitch);
     uint32_t prev_btn = 0;
     int prev_mx = -1, prev_my = -1;
     time_t clock_sec = 0;
     int reap_tick = 0;
-
+    int hover_slot = -1;
     while (1)
     {
         reap_spawned_children();
         poll_ipc();
         input_pump_keyboard();
         input_pump_mouse();
-
         uint32_t mx = input_ptr_x();
         uint32_t my = input_ptr_y();
         uint8_t btn = input_ptr_btn();
         uint32_t mods = input_modifiers();
         int moved = ((int)mx != prev_mx || (int)my != prev_my);
-
+        if (input_consume_super())
+            menu_toggle();
+        input_set_kbd_grab(menu_is_visible());
+        if (input_consume_esc() && menu_is_open())
+            menu_close();
+        int wheel = input_consume_wheel();
+        if (wheel && menu_is_open())
+            menu_scroll_by(wheel);
         if (input_consume_tab())
         {
             int start = -1;
@@ -1182,70 +1258,134 @@ int main(int argc, char *argv[])
                 {
                     z_raise(idx);
                     set_focused_window(idx);
-                    request_full_redraw();
+                    damage_all();
                     break;
                 }
             }
         }
-
+        if (moved)
+        {
+            int hs = -1;
+            int lb = launcher_btn_at((int)mx, (int)my);
+            if (lb >= 0)
+            {
+                for (int k = 0; k < dock_count; k++)
+                    if (dock_idx[k] == lb)
+                        hs = k;
+            }
+            else if (start_btn_at((int)mx, (int)my) >= 0)
+                hs = MAX_LAUNCH_APPS;
+            if (hs != hover_slot)
+            {
+                if (hover_slot >= 0)
+                    anim_hover_target(hover_slot, 0);
+                if (hs >= 0)
+                    anim_hover_target(hs, 1);
+                hover_slot = hs;
+            }
+            if (menu_is_open())
+                menu_hover((int)mx, (int)my);
+        }
         if ((btn & 1) && !(prev_btn & 1))
         {
             drag_win = -1;
-            int clicked = win_at((int)mx, (int)my);
-            int sb = screenshot_btn_at((int)mx, (int)my);
-            int pb = power_btn_at((int)mx, (int)my);
-            int lb = launcher_btn_at((int)mx, (int)my);
-            int db = dash_btn_at((int)mx, (int)my);
-
-            if (sb >= 0)
+            int consumed = 0;
+            if (menu_is_visible())
             {
-                save_screenshot();
-            }
-            else if (pb >= 0)
-            {
-                zen_shutdown();
-            }
-            else if (lb >= 0)
-            {
-                launch_launcher_app(lb);
-            }
-            else if (db >= 0)
-            {
-                if (db == focused_win)
+                int app_idx = -1;
+                int res = menu_click((int)mx, (int)my, &app_idx);
+                if (res == MENU_LAUNCH)
                 {
-                    windows[db].minimized ^= 1;
-                    if (windows[db].minimized)
-                        set_focused_window(z_top());
+                    launch_launcher_app(app_idx);
+                    menu_close();
+                    consumed = 1;
+                }
+                else if (res == MENU_SHUTDOWN)
+                {
+                    fade_out_and_power(0);
+                    consumed = 1;
+                }
+                else if (res == MENU_RESTART)
+                {
+                    fade_out_and_power(1);
+                    consumed = 1;
+                }
+                else if (res == MENU_INSIDE)
+                {
+                    consumed = 1;
+                }
+                else if (res == MENU_OUTSIDE)
+                {
+                    menu_close();
+                    if (start_btn_at((int)mx, (int)my) >= 0)
+                        consumed = 1;
                 }
                 else
                 {
-                    windows[db].minimized = 0;
-                    z_raise(db);
-                    set_focused_window(db);
+                    consumed = 1;
                 }
-                request_full_redraw();
             }
-            else if (clicked >= 0)
+            if (!consumed)
             {
-                int already = (clicked == focused_win);
-                z_raise(clicked);
-                set_focused_window(clicked);
-                request_full_redraw();
-                if (close_btn_at(clicked, (int)mx, (int)my) && already)
+                int clicked = win_at((int)mx, (int)my);
+                int sb = screenshot_btn_at((int)mx, (int)my);
+                int pb = start_btn_at((int)mx, (int)my);
+                int lb = launcher_btn_at((int)mx, (int)my);
+                int db = dash_btn_at((int)mx, (int)my);
+                if (sb >= 0)
                 {
-                    send_close_req(clicked);
+                    save_screenshot();
                 }
-                else if (titlebar_at(clicked, (int)mx, (int)my) && already)
+                else if (pb >= 0)
                 {
-                    drag_win = clicked;
-                    drag_start_x = (int)mx;
-                    drag_start_y = (int)my;
-                    drag_base_x = windows[clicked].x;
-                    drag_base_y = windows[clicked].y;
+                    menu_toggle();
+                }
+                else if (lb >= 0)
+                {
+                    launch_launcher_app(lb);
+                }
+                else if (db >= 0)
+                {
+                    if (windows[db].minimized)
+                        restore_window(db);
+                    else if (db == focused_win)
+                        minimize_window(db);
+                    else
+                    {
+                        z_raise(db);
+                        set_focused_window(db);
+                        damage_all();
+                    }
+                }
+                else if (clicked >= 0)
+                {
+                    int already = (clicked == focused_win);
+                    int on_top = (z_top() == clicked);
+                    if (!on_top || !already)
+                    {
+                        z_raise(clicked);
+                        set_focused_window(clicked);
+                        damage_all();
+                    }
+                    if (close_btn_at(clicked, (int)mx, (int)my) && already)
+                    {
+                        send_close_req(clicked);
+                    }
+                    else if (min_btn_at(clicked, (int)mx, (int)my) && already)
+                    {
+                        minimize_window(clicked);
+                    }
+                    else if (titlebar_at(clicked, (int)mx, (int)my) && already)
+                    {
+                        drag_win = clicked;
+                        drag_start_x = (int)mx;
+                        drag_start_y = (int)my;
+                        drag_base_x = windows[clicked].x;
+                        drag_base_y = windows[clicked].y;
+                    }
                 }
             }
         }
-
         if ((btn & 1) && drag_win >= 0 && moved)
         {
             int limit_y = dash_area_top() - TITLEBAR_H;
@@ -1255,34 +1395,28 @@ int main(int argc, char *argv[])
                 ny = 0;
             if (ny > limit_y)
                 ny = limit_y;
+            damage_window_idx(drag_win);
             windows[drag_win].x = nx;
             windows[drag_win].y = ny;
+            damage_window_idx(drag_win);
             dragging = 1;
-            dirty_all();
-            draw_desktop();
-            for (int i = 0; i < zcount; i++)
-                if (zstack[i] != drag_win)
-                    draw_window(zstack[i], 1);
-            draw_drag_outline();
-            draw_dash();
-            push_to_fb((uint32_t *)(uintptr_t)fb.addr, mx, my, fb.pitch);
         }
-
         if (!(btn & 1) && (prev_btn & 1))
         {
             if (drag_win >= 0)
             {
+                damage_window_idx(drag_win);
                 clamp_window(&windows[drag_win]);
-                request_full_redraw();
+                damage_window_idx(drag_win);
             }
             drag_win = -1;
             dragging = 0;
         }
-
-        int cw = (captured_win >= 0 && windows[captured_win].active && !windows[captured_win].minimized)
-                     ? captured_win
-                     : client_window_at((int)mx, (int)my);
-
+        int ui_block = menu_is_visible();
+        int cw = ui_block ? -1
+                          : ((captured_win >= 0 && windows[captured_win].active && !windows[captured_win].minimized)
+                                 ? captured_win
+                                 : client_window_at((int)mx, (int)my));
         if (captured_win >= 0 && cw == captured_win)
         {
             if (!dragging && moved)
@@ -1317,7 +1451,6 @@ int main(int argc, char *argv[])
                     send_mouse_event(cw, HARP_EVENT_MOUSE_BUTTON, BTN_RIGHT, (btn & 4) ? 1 : 0, (int)mx, (int)my, mods);
             }
         }
-
         if (captured_win >= 0 && moved)
         {
             window_t *cwin = &windows[captured_win];
@@ -1327,37 +1460,39 @@ int main(int argc, char *argv[])
             mx = center_x;
             my = center_y;
         }
-
-        flush_pending_redraw(mx, my);
-
+        uint32_t now_ms = anim_now();
         struct timeval now;
         gettimeofday(&now, NULL);
-
-        if (!dragging && now.tv_sec != clock_sec)
+        if (now.tv_sec != clock_sec)
         {
             clock_sec = now.tv_sec;
-            draw_dash();
+            int cx = 0, cy = 0, cwd = 0;
+            clock_dash_layout(&cx, &cy, &cwd);
+            damage_rect(cx, cy, cwd, DASH_H);
+            menu_tick_second();
+        }
+        anim_step(now_ms);
+        if (damage_pending())
+        {
+            compose_pending();
             push_to_fb((uint32_t *)(uintptr_t)fb.addr, mx, my, fb.pitch);
         }
-        else if (!dragging && moved)
+        else if (moved)
         {
-            uint32_t *fb_addr = (uint32_t *)(uintptr_t)fb.addr;
-            push_to_fb(fb_addr, mx, my, fb.pitch);
+            push_to_fb((uint32_t *)(uintptr_t)fb.addr, mx, my, fb.pitch);
         }
-
         int idle = !moved && btn == prev_btn;
-
         prev_btn = btn;
         prev_mx = (int)mx;
         prev_my = (int)my;
-
         if (++reap_tick >= 64)
         {
             reap_tick = 0;
             reap_dead_windows();
         }
-
-        if (idle)
+        if (anim_active())
+            input_wait(1);
+        else if (idle)
             input_wait(4);
     }
     return 0;

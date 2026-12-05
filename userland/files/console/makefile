@@ -1,5 +1,5 @@
-APP  = terminal
-SRCS = terminal.c
+APP  = console
+SRCS = console.c
 
 USER_OPT = -O3
 CPPFLAGS += -I ../02-libfont -I ../01-freetype/freetype/include -I ../01-freetype/freetype/include/freetype/config

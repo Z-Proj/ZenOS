@@ -746,7 +746,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
 		return -1;
 	}
-    win = harp_open("Terminal", 60, 60, WIN_W, WIN_H);
+    win = harp_open("Console", 60, 60, WIN_W, WIN_H);
     if (!win) {
         return 1;
     }
@@ -760,7 +760,7 @@ int main(int argc, char **argv)
     if (!font)
         font = font_load("/lib/fonts/default.ttf");
     if (!font) {
-        zen_log("terminal: font load failed", 2, 1);
+        zen_log("console: font load failed", 2, 1);
         cleanup_terminal();
         return 1;
     }
@@ -768,7 +768,7 @@ int main(int argc, char **argv)
 
     font_metrics_t metrics;
     if (!font_get_metrics(font, FONT_SIZE, &metrics)) {
-        zen_log("terminal: font metrics failed", 2, 1);
+        zen_log("console: font metrics failed", 2, 1);
         cleanup_terminal();
         return 1;
     }
@@ -782,14 +782,14 @@ int main(int argc, char **argv)
     term_cols = WIN_W / cell_w;
     term_rows = WIN_H / cell_h;
     if (term_cols <= 0 || term_rows <= 0) {
-        zen_log("terminal: invalid grid metrics", 2, 1);
+        zen_log("console: invalid grid metrics", 2, 1);
         cleanup_terminal();
         return 1;
     }
 
     screen = (cell_t *)calloc((size_t)term_rows * (size_t)term_cols, sizeof(*screen));
     if (!screen) {
-        zen_log("terminal: screen alloc failed", 2, 1);
+        zen_log("console: screen alloc failed", 2, 1);
         cleanup_terminal();
         return 1;
     }

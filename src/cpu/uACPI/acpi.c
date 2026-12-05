@@ -3,6 +3,8 @@
 #include "include/uacpi/acpi.h"
 #include "include/uacpi/tables.h"
 #include "include/uacpi/sleep.h"
+#include "include/uacpi/utilities.h"
+#include "include/uacpi/namespace.h"
 #include "include/uacpi/kernel_api.h"
 #include "../../libk/core/mem.h"
 #include "../../libk/limine.h"
@@ -520,4 +522,117 @@ void AcpiReboot(void)
 bool AcpiIsEnabled(void)
 {
     return s_acpi_enabled;
+}
+
+typedef struct
+{
+    uint64_t remaining;
+    uint64_t full;
+    uint32_t charging;
+    uint32_t present;
+    int ac_known;
+    int ac_online;
+} power_scan_t;
+
+static uint64_t pkg_int(uacpi_object_array *arr, uacpi_size idx)
+{
+    uacpi_u64 v = 0;
+    if (idx >= arr->count)
+        return 0;
+    if (uacpi_object_get_integer(arr->objects[idx], &v) != UACPI_STATUS_OK)
+        return 0;
+    return v;
+}
+
+static uacpi_iteration_decision battery_cb(void *user, uacpi_namespace_node *node, uacpi_u32 depth)
+{
+    power_scan_t *ps = (power_scan_t *)user;
+    uacpi_u64 sta = 0x1F;
+    uacpi_object *obj = NULL;
+    uacpi_object_array arr;
+    uint64_t full = 0, design = 0;
+    (void)depth;
+
+    if (uacpi_eval_integer(node, "_STA", NULL, &sta) == UACPI_STATUS_OK && !(sta & 0x10))
+        return UACPI_ITERATION_DECISION_CONTINUE;
+
+    if (uacpi_eval_typed(node, "_BIX", NULL, UACPI_OBJECT_PACKAGE_BIT, &obj) == UACPI_STATUS_OK && obj)
+    {
+        if (uacpi_object_get_package(obj, &arr) == UACPI_STATUS_OK)
+        {
+            design = pkg_int(&arr, 2);
+            full = pkg_int(&arr, 3);
+        }
+        uacpi_object_unref(obj);
+        obj = NULL;
+    }
+    else if (uacpi_eval_typed(node, "_BIF", NULL, UACPI_OBJECT_PACKAGE_BIT, &obj) == UACPI_STATUS_OK && obj)
+    {
+        if (uacpi_object_get_package(obj, &arr) == UACPI_STATUS_OK)
+        {
+            design = pkg_int(&arr, 1);
+            full = pkg_int(&arr, 2);
+        }
+        uacpi_object_unref(obj);
+        obj = NULL;
+    }
+    if (!full || full == 0xFFFFFFFFull)
+        full = design;
+
+    if (uacpi_eval_typed(node, "_BST", NULL, UACPI_OBJECT_PACKAGE_BIT, &obj) == UACPI_STATUS_OK && obj)
+    {
+        if (uacpi_object_get_package(obj, &arr) == UACPI_STATUS_OK)
+        {
+            uint64_t state = pkg_int(&arr, 0);
+            uint64_t rem = pkg_int(&arr, 2);
+            if (state & 0x2)
+                ps->charging = 1;
+            if (rem != 0xFFFFFFFFull && full)
+            {
+                ps->remaining += rem;
+                ps->full += full;
+                ps->present = 1;
+            }
+        }
+        uacpi_object_unref(obj);
+    }
+    return UACPI_ITERATION_DECISION_CONTINUE;
+}
+
+static uacpi_iteration_decision ac_cb(void *user, uacpi_namespace_node *node, uacpi_u32 depth)
+{
+    power_scan_t *ps = (power_scan_t *)user;
+    uacpi_u64 v = 0;
+    (void)depth;
+    if (uacpi_eval_integer(node, "_PSR", NULL, &v) == UACPI_STATUS_OK)
+    {
+        ps->ac_known = 1;
+        if (v)
+            ps->ac_online = 1;
+    }
+    return UACPI_ITERATION_DECISION_CONTINUE;
+}
+
+void AcpiGetPowerInfo(acpi_power_info_t *out)
+{
+    power_scan_t ps;
+    memset(&ps, 0, sizeof(ps));
+    memset(out, 0, sizeof(*out));
+    out->percent = -1;
+    if (!s_acpi_enabled)
+        return;
+    uacpi_find_devices("PNP0C0A", battery_cb, &ps);
+    uacpi_find_devices("ACPI0003", ac_cb, &ps);
+    if (ps.present && ps.full)
+    {
+        uint64_t pct = ps.remaining * 100 / ps.full;
+        if (pct > 100)
+            pct = 100;
+        out->flags |= ACPI_POWER_BATTERY;
+        out->percent = (int32_t)pct;
+        if (ps.charging)
+            out->flags |= ACPI_POWER_CHARGING;
+    }
+    if (ps.ac_online || (!ps.ac_known && !ps.present))
+        out->flags |= ACPI_POWER_AC;
 }

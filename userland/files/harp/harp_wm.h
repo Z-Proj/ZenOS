@@ -36,7 +36,7 @@
 #include "../../userlib.h"
 
 #define MAX_WINDOWS 16
-#define MAX_LAUNCH_APPS 8
+#define MAX_LAUNCH_APPS 24
 #define TITLEBAR_H  28
 #define WIN_R        12
 
@@ -46,12 +46,20 @@ typedef struct {
     uint32_t color;
     char label[4];
     char args[96];
+    char name[32];
+    char icon[32];
+    int dock;
+    void *icon_dock;
+    void *icon_menu;
 } launcher_app_t;
 
 typedef struct {
     int      active;
     int      minimized;
     int      dirty_valid;
+    int      anim_kind;
+    uint32_t anim_t0;
+    int      ax, ay;
     uint32_t pid;
     int32_t  x, y, w, h;
     int32_t  dirty_x, dirty_y, dirty_w, dirty_h;
@@ -94,11 +102,29 @@ void send_key_event(int idx, uint16_t code, int32_t value, uint32_t mods, int ke
 void send_close_req(int idx);
 void wm_close_window(int idx);
 int  dash_area_top(void);
+int  clock_dash_layout(int *x, int *y, int *w);
 int  screenshot_dash_layout(int *x, int *y, int *w);
-int  power_dash_layout(int *x, int *y, int *w);
+int  start_dash_layout(int *x, int *y, int *w);
 int  launcher_dash_layout(int *x, int *y, int *w);
 int  running_dash_layout(int *x, int *y, int *w, int *visible_count);
 int  screenshot_btn_at(int x, int y);
-int  power_btn_at(int x, int y);
+int  start_btn_at(int x, int y);
 int  launcher_btn_at(int x, int y);
 int  dash_btn_at(int x, int y);
+int  min_btn_at(int idx, int x, int y);
+int  app_for_title(const char *title);
+int  window_visible(const window_t *w);
+extern int dock_idx[MAX_LAUNCH_APPS];
+extern int dock_count;
+#define DASH_GAP     8
+#define DASH_PAD    10
+#define LAUNCH_PAD   7
+#define LAUNCH_GAP   8
+#define BTN_W      128
+#define BTN_H       34
+#define LEFT_W     112
+#define DASH_H      46
+#define DASH_MARGIN  8
+#define DASH_R      16
+#define LAUNCH_ICON 36
+#define SHADOW_WIN  22

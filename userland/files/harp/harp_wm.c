@@ -33,18 +33,9 @@
 #include "harp_wm.h"
 #include <string.h>
 #include <stdlib.h>
+#include <ctype.h>
+#include "harp_anim.h"
 
-#define DASH_H      46
-#define DASH_MARGIN  8
-#define DASH_GAP     8
-#define LAUNCH_PAD   6
-#define LAUNCH_ICON 34
-#define LAUNCH_GAP   6
-#define BTN_W       96
-#define BTN_H       34
-#define BTN_GAP      6
-#define DASH_PAD    10
-#define LEFT_W     120
 
 window_t windows[MAX_WINDOWS];
 int      zstack[MAX_WINDOWS];
@@ -55,6 +46,8 @@ int      drag_win    = -1;
 int      drag_start_x, drag_start_y;
 int      drag_base_x, drag_base_y;
 int      dragging    = 0;
+int      dock_idx[MAX_LAUNCH_APPS];
+int      dock_count  = 0;
 launcher_app_t launcher_apps[MAX_LAUNCH_APPS];
 int launcher_app_count = 0;
 
@@ -170,116 +163,10 @@ void set_focused_window(int idx)
     }
 }
 
-int dash_area_top(void)
-{
-    return (int)SCR_H - DASH_MARGIN - DASH_H;
-}
 
-int screenshot_dash_layout(int *x, int *y, int *w)
-{
-    int width = LAUNCH_PAD * 2 + LAUNCH_ICON;
-    if (x)
-        *x = DASH_MARGIN + LEFT_W + DASH_GAP;
-    if (y)
-        *y = dash_area_top();
-    if (w)
-        *w = width;
-    return 1;
-}
 
-int power_dash_layout(int *x, int *y, int *w)
-{
-    int width = LAUNCH_PAD * 2 + LAUNCH_ICON;
-    if (x)
-        *x = (int)SCR_W - DASH_MARGIN - width;
-    if (y)
-        *y = dash_area_top();
-    if (w)
-        *w = width;
-    return 1;
-}
 
-int launcher_dash_layout(int *x, int *y, int *w)
-{
-    if (launcher_app_count <= 0)
-        return 0;
-    int width = LAUNCH_PAD * 2 + launcher_app_count * LAUNCH_ICON + (launcher_app_count - 1) * LAUNCH_GAP;
-    int shot_x = 0;
-    int shot_w = 0;
-    screenshot_dash_layout(&shot_x, NULL, &shot_w);
-    if (x)
-        *x = shot_x + shot_w + DASH_GAP;
-    if (y)
-        *y = dash_area_top();
-    if (w)
-        *w = width;
-    return 1;
-}
 
-int running_dash_layout(int *x, int *y, int *w, int *visible_count)
-{
-    int active_count = 0;
-    for (int i = 0; i < MAX_WINDOWS; i++)
-        if (windows[i].active)
-            active_count++;
-
-    if (y)
-        *y = dash_area_top();
-    int shot_x = 0;
-    int shot_w = 0;
-    int launcher_x = 0;
-    int launcher_w = 0;
-    int left_limit = DASH_MARGIN + LEFT_W + DASH_MARGIN;
-    if (screenshot_dash_layout(&shot_x, NULL, &shot_w))
-        left_limit = shot_x + shot_w + DASH_GAP;
-    if (launcher_dash_layout(&launcher_x, NULL, &launcher_w))
-        left_limit = launcher_x + launcher_w + DASH_GAP;
-
-    int power_x = (int)SCR_W - DASH_MARGIN;
-    int power_w = 0;
-    if (power_dash_layout(&power_x, NULL, &power_w))
-        power_x -= DASH_GAP;
-
-    if (active_count == 0) {
-        if (x)
-            *x = power_x;
-        if (w)
-            *w = 0;
-        if (visible_count)
-            *visible_count = 0;
-        return 0;
-    }
-
-    int available = power_x - left_limit;
-    if (available < DASH_PAD * 2 + BTN_W) {
-        if (x)
-            *x = power_x;
-        if (w)
-            *w = 0;
-        if (visible_count)
-            *visible_count = 0;
-        return 0;
-    }
-
-    int max_visible = (available - DASH_PAD * 2 + BTN_GAP) / (BTN_W + BTN_GAP);
-    if (max_visible < 1)
-        max_visible = 1;
-    if (max_visible > active_count)
-        max_visible = active_count;
-
-    int total_w = DASH_PAD * 2 + max_visible * BTN_W + (max_visible - 1) * BTN_GAP;
-    int rx = power_x - total_w;
-    if (rx < left_limit)
-        rx = left_limit;
-
-    if (x)
-        *x = rx;
-    if (w)
-        *w = total_w;
-    if (visible_count)
-        *visible_count = max_visible;
-    return 1;
-}
 
 void clamp_window(window_t *w)
 {
@@ -297,7 +184,7 @@ int win_at(int x, int y)
     for (int i = zcount - 1; i >= 0; i--) {
         int idx = zstack[i];
         window_t *w = &windows[idx];
-        if (!w->active || w->minimized) continue;
+        if (!w->active || w->minimized || w->anim_kind) continue;
         if (x >= w->x && x < w->x + w->w &&
             y >= w->y && y < w->y + w->h + TITLEBAR_H)
             return idx;
@@ -310,7 +197,7 @@ int client_window_at(int x, int y)
     for (int i = zcount - 1; i >= 0; i--) {
         int idx = zstack[i];
         window_t *w = &windows[idx];
-        if (!w->active || w->minimized) continue;
+        if (!w->active || w->minimized || w->anim_kind) continue;
         if (x < w->x || x >= w->x + w->w) continue;
         if (y < w->y + TITLEBAR_H || y >= w->y + TITLEBAR_H + w->h) continue;
         return idx;
@@ -325,14 +212,6 @@ int titlebar_at(int idx, int x, int y)
             y >= w->y && y < w->y + TITLEBAR_H);
 }
 
-int close_btn_at(int idx, int x, int y)
-{
-    window_t *w = &windows[idx];
-    int bsz = 14;
-    int bcx = w->x + w->w - bsz - 5;
-    int bcy = w->y + (TITLEBAR_H - bsz) / 2;
-    return (x >= bcx && x < bcx + bsz && y >= bcy && y < bcy + bsz);
-}
 
 void send_mouse_event(int idx, uint16_t type, uint16_t code, int32_t value,
                       int x, int y, uint32_t mods)
@@ -397,6 +276,7 @@ void wm_close_window(int idx)
     if (idx < 0 || idx >= MAX_WINDOWS) return;
     window_t *w = &windows[idx];
     if (!w->active) return;
+    anim_ghost_spawn(w);
     if (w->evsock) socket_close(w->evsock);
     w->evsock = NULL;
     socket_delete(w->evname);
@@ -410,26 +290,99 @@ void wm_close_window(int idx)
     set_focused_window(z_top());
 }
 
+
+
+
+
+int window_visible(const window_t *w)
+{
+    return w->active && (!w->minimized || w->anim_kind == ANIM_MIN);
+}
+
+int dash_area_top(void)
+{
+    return (int)SCR_H - DASH_MARGIN - DASH_H;
+}
+
+int clock_dash_layout(int *x, int *y, int *w)
+{
+    if (x) *x = DASH_MARGIN;
+    if (y) *y = dash_area_top();
+    if (w) *w = LEFT_W;
+    return 1;
+}
+
+int screenshot_dash_layout(int *x, int *y, int *w)
+{
+    if (x) *x = DASH_MARGIN + LEFT_W + DASH_GAP;
+    if (y) *y = dash_area_top();
+    if (w) *w = LAUNCH_PAD * 2 + LAUNCH_ICON;
+    return 1;
+}
+
+int start_dash_layout(int *x, int *y, int *w)
+{
+    int width = LAUNCH_PAD * 2 + LAUNCH_ICON;
+    if (x) *x = (int)SCR_W - DASH_MARGIN - width;
+    if (y) *y = dash_area_top();
+    if (w) *w = width;
+    return 1;
+}
+
+int launcher_dash_layout(int *x, int *y, int *w)
+{
+    if (dock_count <= 0) return 0;
+    int sx = 0, sw = 0;
+    screenshot_dash_layout(&sx, NULL, &sw);
+    if (x) *x = sx + sw + DASH_GAP;
+    if (y) *y = dash_area_top();
+    if (w) *w = LAUNCH_PAD * 2 + dock_count * LAUNCH_ICON + (dock_count - 1) * LAUNCH_GAP;
+    return 1;
+}
+
+int running_dash_layout(int *x, int *y, int *w, int *visible_count)
+{
+    int active_count = 0;
+    for (int i = 0; i < MAX_WINDOWS; i++)
+        if (windows[i].active) active_count++;
+    if (y) *y = dash_area_top();
+    int sx = 0, sw = 0, lx = 0, lw = 0;
+    screenshot_dash_layout(&sx, NULL, &sw);
+    int left_limit = sx + sw + DASH_GAP;
+    if (launcher_dash_layout(&lx, NULL, &lw)) left_limit = lx + lw + DASH_GAP;
+    int start_x = 0;
+    start_dash_layout(&start_x, NULL, NULL);
+    int right_limit = start_x - DASH_GAP;
+    int available = right_limit - left_limit;
+    if (active_count == 0 || available < DASH_PAD * 2 + BTN_W) {
+        if (x) *x = right_limit;
+        if (w) *w = 0;
+        if (visible_count) *visible_count = 0;
+        return 0;
+    }
+    int max_visible = (available - DASH_PAD * 2 + 6) / (BTN_W + 6);
+    if (max_visible < 1) max_visible = 1;
+    if (max_visible > active_count) max_visible = active_count;
+    int total_w = DASH_PAD * 2 + max_visible * BTN_W + (max_visible - 1) * 6;
+    int rx = right_limit - total_w;
+    if (rx < left_limit) rx = left_limit;
+    if (x) *x = rx;
+    if (w) *w = total_w;
+    if (visible_count) *visible_count = max_visible;
+    return 1;
+}
+
 int dash_btn_at(int x, int y)
 {
-    int rx = 0;
-    int ry = 0;
-    int total_w = 0;
-    int visible = 0;
-    if (!running_dash_layout(&rx, &ry, &total_w, &visible))
-        return -1;
-    if (x < rx || x >= rx + total_w || y < ry || y >= ry + DASH_H)
-        return -1;
-    int bx = rx + DASH_PAD;
-    int shown = 0;
+    int rx = 0, ry = 0, total_w = 0, visible = 0;
+    if (!running_dash_layout(&rx, &ry, &total_w, &visible)) return -1;
+    if (x < rx || x >= rx + total_w || y < ry || y >= ry + DASH_H) return -1;
+    int bx = rx + DASH_PAD, shown = 0;
     for (int i = 0; i < MAX_WINDOWS; i++) {
-        if (!windows[i].active)
-            continue;
-        if (shown >= visible)
-            break;
-        if (x >= bx && x < bx + BTN_W)
-            return i;
-        bx += BTN_W + BTN_GAP;
+        if (!windows[i].active) continue;
+        if (shown >= visible) break;
+        if (x >= bx && x < bx + BTN_W) return i;
+        bx += BTN_W + 6;
         shown++;
     }
     return -1;
@@ -437,18 +390,12 @@ int dash_btn_at(int x, int y)
 
 int launcher_btn_at(int x, int y)
 {
-    int lx = 0;
-    int ly = 0;
-    int lw = 0;
-    if (!launcher_dash_layout(&lx, &ly, &lw))
-        return -1;
-    if (x < lx || x >= lx + lw || y < ly || y >= ly + DASH_H)
-        return -1;
+    int lx = 0, ly = 0, lw = 0;
+    if (!launcher_dash_layout(&lx, &ly, &lw)) return -1;
+    if (x < lx || x >= lx + lw || y < ly - 10 || y >= ly + DASH_H) return -1;
     int ix = lx + LAUNCH_PAD;
-    int iy = ly + (DASH_H - LAUNCH_ICON) / 2;
-    for (int i = 0; i < launcher_app_count; i++) {
-        if (x >= ix && x < ix + LAUNCH_ICON && y >= iy && y < iy + LAUNCH_ICON)
-            return i;
+    for (int k = 0; k < dock_count; k++) {
+        if (x >= ix - LAUNCH_GAP / 2 && x < ix + LAUNCH_ICON + LAUNCH_GAP / 2) return dock_idx[k];
         ix += LAUNCH_ICON + LAUNCH_GAP;
     }
     return -1;
@@ -456,28 +403,44 @@ int launcher_btn_at(int x, int y)
 
 int screenshot_btn_at(int x, int y)
 {
-    int sx = 0;
-    int sy = 0;
-    int sw = 0;
-    if (!screenshot_dash_layout(&sx, &sy, &sw))
-        return -1;
-    if (x < sx || x >= sx + sw || y < sy || y >= sy + DASH_H)
-        return -1;
-    int ix = sx + LAUNCH_PAD;
-    int iy = sy + (DASH_H - LAUNCH_ICON) / 2;
-    return (x >= ix && x < ix + LAUNCH_ICON && y >= iy && y < iy + LAUNCH_ICON) ? 0 : -1;
+    int sx = 0, sy = 0, sw = 0;
+    screenshot_dash_layout(&sx, &sy, &sw);
+    return (x >= sx && x < sx + sw && y >= sy && y < sy + DASH_H) ? 0 : -1;
 }
 
-int power_btn_at(int x, int y)
+int start_btn_at(int x, int y)
 {
-    int px = 0;
-    int py = 0;
-    int pw = 0;
-    if (!power_dash_layout(&px, &py, &pw))
-        return -1;
-    if (x < px || x >= px + pw || y < py || y >= py + DASH_H)
-        return -1;
-    int ix = px + LAUNCH_PAD;
-    int iy = py + (DASH_H - LAUNCH_ICON) / 2;
-    return (x >= ix && x < ix + LAUNCH_ICON && y >= iy && y < iy + LAUNCH_ICON) ? 0 : -1;
+    int px = 0, py = 0, pw = 0;
+    start_dash_layout(&px, &py, &pw);
+    return (x >= px && x < px + pw && y >= py - 6 && y < py + DASH_H) ? 0 : -1;
+}
+
+int close_btn_at(int idx, int x, int y)
+{
+    window_t *w = &windows[idx];
+    int cx = w->x + w->w - 15, cy = w->y + TITLEBAR_H / 2;
+    int dx = x - cx, dy = y - cy;
+    return dx * dx + dy * dy <= 10 * 10;
+}
+
+int min_btn_at(int idx, int x, int y)
+{
+    window_t *w = &windows[idx];
+    int cx = w->x + w->w - 37, cy = w->y + TITLEBAR_H / 2;
+    int dx = x - cx, dy = y - cy;
+    return dx * dx + dy * dy <= 10 * 10;
+}
+
+int app_for_title(const char *title)
+{
+    if (!title || !*title) return -1;
+    for (int i = 0; i < launcher_app_count; i++) {
+        const char *n = launcher_apps[i].name;
+        size_t nl = strlen(n);
+        if (!nl) continue;
+        size_t k = 0;
+        while (k < nl && title[k] && tolower((unsigned char)title[k]) == tolower((unsigned char)n[k])) k++;
+        if (k == nl && (title[k] == 0 || title[k] == ' ' || title[k] == '-' || title[k] == ':')) return i;
+    }
+    return -1;
 }

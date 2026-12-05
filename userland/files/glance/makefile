@@ -1,4 +1,4 @@
-APP      = imgview
+APP      = glance
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
@@ -9,7 +9,7 @@ INSTALL_PATH ?= /bin/$(APP)
 CC  := clang
 LD  := ld.lld
 
-SRCS = imgview.c
+SRCS = glance.c
 OBJS = $(SRCS:.c=.o)
 
 COMMON_CPPFLAGS := \

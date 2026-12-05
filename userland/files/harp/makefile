@@ -9,7 +9,7 @@ INSTALL_PATH ?= /bin/$(APP)
 CC  := clang
 LD  := ld.lld
 
-SRCS = harp_main.c harp_wm.c harp_draw.c harp_input.c harp_stb_image_impl.c harp_stb_image_write_impl.c
+SRCS = harp_main.c harp_wm.c harp_draw.c harp_anim.c harp_menu.c harp_input.c harp_stb_image_impl.c harp_stb_image_write_impl.c
 OBJS = $(SRCS:.c=.o)
 
 COMMON_CPPFLAGS := \
@@ -79,7 +79,20 @@ install: $(APP)
 	$(FATMAN) $(VHD) import assets/crash/TSS.tga sys/crash/TSS.tga
 	$(FATMAN) $(VHD) import assets/crash/UD.tga sys/crash/UD.tga
 	$(FATMAN) $(VHD) mkdir /lib/harp/icons || true
-	$(FATMAN) $(VHD) import assets/icons/ICON.png /lib/harp/icons/ICON.png
+	$(FATMAN) $(VHD) mkdir /lib/harp/other || true
+	for d in assets/icons/*/; do \
+		n=$$(basename "$$d"); \
+		f="$$d$${n}_256x256x32.png"; \
+		t=$$(echo "$$n" | tr ' ' '_'); \
+		if [ -f "$$f" ]; then \
+			$(FATMAN) $(VHD) delete "/lib/harp/icons/$$t.png" || true; \
+			$(FATMAN) $(VHD) import "$$f" "/lib/harp/icons/$$t.png"; \
+		fi; \
+	done
+	for o in power restart network; do \
+		$(FATMAN) $(VHD) delete /lib/harp/other/$$o.png || true; \
+		$(FATMAN) $(VHD) import assets/other/$$o.png /lib/harp/other/$$o.png; \
+	done
 
 clean:
 	rm -f $(OBJS) $(APP).elf

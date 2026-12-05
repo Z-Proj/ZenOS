@@ -40,6 +40,16 @@
 #include <poll.h>
 #include "../../userlib.h"
 
+#ifndef KEY_LEFTMETA
+#define KEY_LEFTMETA 125
+#endif
+#ifndef KEY_RIGHTMETA
+#define KEY_RIGHTMETA 126
+#endif
+#ifndef REL_WHEEL
+#define REL_WHEEL 0x08
+#endif
+
 static int      s_kbd_fd   = -1;
 static int      s_mouse_fd = -1;
 static uint32_t s_ptr_x    = 0;
@@ -47,6 +57,10 @@ static uint32_t s_ptr_y    = 0;
 static uint8_t  s_ptr_btn  = 0;
 static uint32_t s_mods     = 0;
 static int      s_tab_flag = 0;
+static int      s_wheel    = 0;
+static int      s_super    = 0;
+static int      s_esc      = 0;
+static int      s_grab     = 0;
 
 void input_init(int kbd_fd, int mouse_fd, uint32_t start_x, uint32_t start_y)
 {
@@ -88,6 +102,10 @@ uint8_t  input_ptr_btn(void)  { return s_ptr_btn; }
 uint32_t input_modifiers(void){ return s_mods; }
 void     input_set_ptr_pos(uint32_t x, uint32_t y) { s_ptr_x = x; s_ptr_y = y; }
 int      input_consume_tab(void) { int v = s_tab_flag; s_tab_flag = 0; return v; }
+int      input_consume_wheel(void) { int v = s_wheel; s_wheel = 0; return v; }
+int      input_consume_super(void) { int v = s_super; s_super = 0; return v; }
+int      input_consume_esc(void) { int v = s_esc; s_esc = 0; return v; }
+void     input_set_kbd_grab(int on) { s_grab = on; }
 
 int translate_key(uint16_t code, uint32_t mods, int32_t value)
 {
@@ -182,8 +200,14 @@ int input_pump_keyboard(void)
         if (n != (int)sizeof(ev)) break;
         if (ev.type == EV_KEY) {
             update_mods((uint16_t)ev.code, ev.value);
-            if (ev.code == KEY_TAB && ev.value == 1 && (s_mods & HARP_MOD_ALT))
+            if (ev.code == KEY_LEFTMETA || ev.code == KEY_RIGHTMETA) {
+                if (ev.value == 1) s_super = 1;
+            }
+            else if (ev.code == KEY_TAB && ev.value == 1 && (s_mods & HARP_MOD_ALT))
                 s_tab_flag = 1;
+            else if (s_grab) {
+                if (ev.code == KEY_ESC && ev.value == 1) s_esc = 1;
+            }
             else {
                 int k = translate_key((uint16_t)ev.code, s_mods, ev.value);
                 if (focused_win >= 0)
@@ -212,6 +236,8 @@ int input_pump_mouse(void)
                 if (nx < 0) nx = 0;
                 if (nx >= (int32_t)SCR_W) nx = (int32_t)SCR_W - 1;
                 s_ptr_x = (uint32_t)nx;
+            } else if (ev.code == REL_WHEEL) {
+                s_wheel += ev.value;
             } else if (ev.code == REL_Y) {
                 int32_t ny = (int32_t)s_ptr_y + ev.value;
                 if (ny < 0) ny = 0;

@@ -1,4 +1,4 @@
-APP      = paint
+APP      = ink
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
@@ -9,8 +9,8 @@ INSTALL_PATH ?= /bin/$(APP)
 CC  := clang
 LD  := ld.lld
 
-SRCS = paint.c
-OBJS = paint.o
+SRCS = ink.c
+OBJS = ink.o
 
 COMMON_CPPFLAGS := \
 	--sysroot=$(MLIBC_SYSROOT) \

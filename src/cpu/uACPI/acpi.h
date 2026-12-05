@@ -11,4 +11,18 @@ void AcpiShutdown();
 void AcpiReboot();
 bool AcpiIsEnabled();
 
+#define ACPI_POWER_BATTERY  0x1u
+#define ACPI_POWER_AC       0x2u
+#define ACPI_POWER_CHARGING 0x4u
+#define ACPI_POWER_NET      0x8u
+
+typedef struct
+{
+    uint32_t flags;
+    int32_t percent;
+    uint32_t reserved[2];
+} acpi_power_info_t;
+
+void AcpiGetPowerInfo(acpi_power_info_t *out);
+
 #endif

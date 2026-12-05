@@ -55,7 +55,7 @@
 #define HARP_BG_DEFAULT DRIVE_ROOT "/lib/harp/bg1.jpg"
 
 #define MAX_BOOT 40
-#define MAX_DOCK 8
+#define MAX_DOCK 24
 #define THUMB_W 240
 #define THUMB_H 135
 
@@ -491,6 +491,11 @@ typedef struct
     int label_len;
     char args[96];
     int args_len;
+    char name[32];
+    int name_len;
+    char icon[32];
+    int icon_len;
+    int dock;
 } dock_entry_t;
 
 static dock_entry_t dock_entries[MAX_DOCK];
@@ -506,49 +511,54 @@ static void load_dock(void)
         snprintf(dock_status, sizeof(dock_status), "No dock config found yet.");
         return;
     }
-    char line[256];
+    char line[320];
     while (dock_count < MAX_DOCK && fgets(line, sizeof(line), fp))
     {
         char *p = trim(line);
         if (!*p || *p == '#')
             continue;
 
-        char *sep1 = strchr(p, ';');
-        if (!sep1)
-            continue;
-        *sep1++ = 0;
-        char *sep2 = strchr(sep1, ';');
-        if (!sep2)
-            continue;
-        *sep2++ = 0;
-        char *sep3 = strchr(sep2, ';');
-        char *args = "";
-        if (sep3)
+        char *f[7] = {NULL, NULL, NULL, NULL, NULL, NULL, NULL};
+        int n = 0;
+        char *cur = p;
+        while (n < 7)
         {
-            *sep3++ = 0;
-            args = trim(sep3);
+            f[n++] = cur;
+            char *sep = strchr(cur, ';');
+            if (!sep || n == 7)
+                break;
+            *sep = 0;
+            cur = sep + 1;
         }
+        if (n < 3)
+            continue;
 
-        char *path = trim(p);
-        char *color = trim(sep1);
-        char *label = trim(sep2);
+        char *path = trim(f[0]);
         if (!*path)
             continue;
 
         dock_entry_t *e = &dock_entries[dock_count];
         memset(e, 0, sizeof(*e));
         strncpy(e->path, path, sizeof(e->path) - 1);
-        strncpy(e->color, color, sizeof(e->color) - 1);
-        strncpy(e->label, label, sizeof(e->label) - 1);
-        strncpy(e->args, args, sizeof(e->args) - 1);
+        strncpy(e->color, trim(f[1]), sizeof(e->color) - 1);
+        strncpy(e->label, trim(f[2]), sizeof(e->label) - 1);
+        if (n > 3)
+            strncpy(e->args, trim(f[3]), sizeof(e->args) - 1);
+        if (n > 4)
+            strncpy(e->icon, trim(f[4]), sizeof(e->icon) - 1);
+        e->dock = (n > 5) ? (*trim(f[5]) != '0') : 1;
+        if (n > 6)
+            strncpy(e->name, trim(f[6]), sizeof(e->name) - 1);
         e->path_len = (int)strlen(e->path);
         e->color_len = (int)strlen(e->color);
         e->label_len = (int)strlen(e->label);
         e->args_len = (int)strlen(e->args);
+        e->name_len = (int)strlen(e->name);
+        e->icon_len = (int)strlen(e->icon);
         dock_count++;
     }
     fclose(fp);
-    snprintf(dock_status, sizeof(dock_status), "Loaded %d dock app(s).", dock_count);
+    snprintf(dock_status, sizeof(dock_status), "Loaded %d app(s).", dock_count);
 }
 
 static void save_dock(nk_harp_t *nh)
@@ -560,13 +570,17 @@ static void save_dock(nk_harp_t *nh)
         snprintf(dock_status, sizeof(dock_status), "Save failed.");
         return;
     }
+    fprintf(fp, "#harp-cfg 2\n");
+    fprintf(fp, "# path;color;label;args;icon;dock;name\n");
+    fprintf(fp, "# icon : file name in /lib/harp/icons without .png (spaces become _), or - for a text tile\n");
+    fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
     for (int i = 0; i < dock_count; i++)
     {
         dock_entry_t *e = &dock_entries[i];
         clean_cfg_field(e->path, &e->path_len, sizeof(e->path), 0);
         clean_cfg_field(e->color, &e->color_len, sizeof(e->color), 0);
         clean_cfg_field(e->label, &e->label_len, sizeof(e->label), 0);
-        clean_cfg_field(e->args, &e->args_len, sizeof(e->args), 1);
+        clean_cfg_field(e->args, &e->args_len, sizeof(e->args), 0);
         if (e->label_len > 3)
         {
             e->label_len = 3;
@@ -578,7 +592,13 @@ static void save_dock(nk_harp_t *nh)
             strncpy(e->label, "APP", sizeof(e->label) - 1);
         e->color_len = (int)strlen(e->color);
         e->label_len = (int)strlen(e->label);
-        fprintf(fp, "%s;%s;%s;%s\n", e->path, e->color, e->label, e->args);
+        clean_cfg_field(e->name, &e->name_len, sizeof(e->name), 0);
+        clean_cfg_field(e->icon, &e->icon_len, sizeof(e->icon), 0);
+        if (!*e->icon)
+            strncpy(e->icon, "-", sizeof(e->icon) - 1);
+        e->icon_len = (int)strlen(e->icon);
+        fprintf(fp, "%s;%s;%s;%s;%s;%d;%s\n", e->path, e->color, e->label, e->args,
+                e->icon, e->dock ? 1 : 0, e->name);
     }
     fclose(fp);
     harp_reload_dock(nh->win);
@@ -592,7 +612,7 @@ static void render_dock(nk_harp_t *nh)
     nk_layout_row_dynamic(ctx, 20, 1);
     nk_label(ctx, "Harp Dock", NK_TEXT_LEFT);
     nk_layout_row_dynamic(ctx, 16, 1);
-    nk_label_colored(ctx, "Up to 8 icons. Args are optional launch parameters.",
+    nk_label_colored(ctx, "Up to 24 apps. Icon = name in /lib/harp/icons, or - for a text tile. Dock pins it.",
                      NK_TEXT_LEFT, nk_rgb(150, 150, 165));
 
     nk_layout_row_dynamic(ctx, 4, 1);
@@ -652,6 +672,23 @@ static void render_dock(nk_harp_t *nh)
             nk_label(ctx, "Args", NK_TEXT_RIGHT);
             nk_edit_string(ctx, NK_EDIT_FIELD, e->args, &e->args_len,
                            (int)sizeof(e->args) - 1, nk_filter_default);
+
+            nk_layout_row_template_begin(ctx, 24);
+            nk_layout_row_template_push_static(ctx, 60);
+            nk_layout_row_template_push_dynamic(ctx);
+            nk_layout_row_template_push_static(ctx, 40);
+            nk_layout_row_template_push_dynamic(ctx);
+            nk_layout_row_template_push_static(ctx, 64);
+            nk_layout_row_template_end(ctx);
+            nk_label(ctx, "Name", NK_TEXT_RIGHT);
+            nk_edit_string(ctx, NK_EDIT_FIELD, e->name, &e->name_len,
+                           (int)sizeof(e->name) - 1, nk_filter_default);
+            nk_label(ctx, "Icon", NK_TEXT_RIGHT);
+            nk_edit_string(ctx, NK_EDIT_FIELD, e->icon, &e->icon_len,
+                           (int)sizeof(e->icon) - 1, nk_filter_default);
+            nk_bool dock_on = e->dock ? 1 : 0;
+            nk_checkbox_label(ctx, "Dock", &dock_on);
+            e->dock = dock_on ? 1 : 0;
         }
         nk_group_end(ctx);
     }
@@ -691,6 +728,11 @@ static void render_dock(nk_harp_t *nh)
         strncpy(e->path, DRIVE_ROOT "/bin/", sizeof(e->path) - 1);
         strncpy(e->color, "0x3C3C50", sizeof(e->color) - 1);
         strncpy(e->label, "APP", sizeof(e->label) - 1);
+        strncpy(e->name, "App", sizeof(e->name) - 1);
+        strncpy(e->icon, "-", sizeof(e->icon) - 1);
+        e->dock = 1;
+        e->name_len = (int)strlen(e->name);
+        e->icon_len = (int)strlen(e->icon);
         e->path_len = (int)strlen(e->path);
         e->color_len = (int)strlen(e->color);
         e->label_len = (int)strlen(e->label);
