@@ -200,7 +200,7 @@ static void get_drive_root_from_cwd(void)
     if (strncmp(cwd, "/mnt/drv", 8) != 0 ||
         (cwd[8] != '/' && cwd[8] != '\0'))
     {
-        strcpy(drive_root, "/");
+        strcpy(drive_root, "");
         return;
     }
 
@@ -213,7 +213,7 @@ static void get_drive_root_from_cwd(void)
 
     if (len >= sizeof(drive_root))
     {
-        strcpy(drive_root, "/");
+        strcpy(drive_root, "");
         return;
     }
 
@@ -980,6 +980,8 @@ static void load_launcher_cfg(void)
         char *name = n > 6 ? trim_ws(f[6]) : "";
         if (*path == 0)
             continue;
+        while (path[0] == '/' && path[1] == '/')
+            path++;
         launcher_app_t *app = &launcher_apps[launcher_app_count];
         memset(app, 0, sizeof(*app));
         strncpy(app->path, path, sizeof(app->path) - 1);

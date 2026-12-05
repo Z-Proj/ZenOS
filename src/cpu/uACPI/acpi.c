@@ -619,7 +619,7 @@ void AcpiGetPowerInfo(acpi_power_info_t *out)
     memset(&ps, 0, sizeof(ps));
     memset(out, 0, sizeof(*out));
     out->percent = -1;
-    if (!s_acpi_enabled)
+    if (!s_acpi_enabled || !AcpiEnsureLevel(2))
         return;
     uacpi_find_devices("PNP0C0A", battery_cb, &ps);
     uacpi_find_devices("ACPI0003", ac_cb, &ps);
