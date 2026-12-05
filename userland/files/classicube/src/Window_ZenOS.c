@@ -7,10 +7,14 @@
 #include "InputHandler.h"
 #include "Platform.h"
 #include "String_.h"
+#include "Utils.h"
 #include <linux/input.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include "../../../include/harp_api.h"
+#include "../../../include/shelf_dialog.h"
 
 struct cc_window Window_Alt;
 
@@ -32,8 +36,61 @@ static void Cursor_GetRawPos(int* x, int* y) {
 static void Cursor_DoSetVisible(cc_bool visible) { }
 
 static void ShowDialogCore(const char* title, const char* msg) {
+	shelf_dialog_t box = { 0 };
 	Platform_LogConst(title);
 	Platform_LogConst(msg);
+	if (!shelf_dialog_start(&box, "--message", title, NULL, NULL, NULL, msg))
+		shelf_dialog_wait(&box, NULL, 0);
+}
+
+static shelf_dialog_t fileDialog;
+static FileDialogCallback fileCallback;
+
+static void PollFileDialog(void) {
+	char result[SHELF_PATH_MAX];
+	cc_string path; char pathBuffer[FILENAME_SIZE];
+	int state;
+	if (!fileDialog.pid) return;
+	state = shelf_dialog_poll(&fileDialog, result, sizeof(result));
+	if (state != 1) return;
+
+	String_InitArray(path, pathBuffer);
+	String_AppendUtf8(&path, result, strlen(result));
+	fileCallback(&path);
+}
+
+static cc_result StartFileDialog(const char* mode, const char* title, const char* const* filters,
+								const char* name, FileDialogCallback callback) {
+	char list[128] = "", dir[SHELF_PATH_MAX] = "", maps[SHELF_PATH_MAX];
+	const char* sub = "maps";
+	size_t used = 0;
+	int i;
+	if (fileDialog.pid) return 0;
+
+	for (i = 0; filters && filters[i] && used < sizeof(list); i++)
+		used += snprintf(list + used, sizeof(list) - used, "%s%s", i ? ";" : "", filters[i]);
+	if (filters && filters[0] && !strcmp(filters[0], ".zip")) sub = "texpacks";
+
+	if (getcwd(dir, sizeof(dir))) {
+		snprintf(maps, sizeof(maps), "%s/%s", strcmp(dir, "/") ? dir : "", sub);
+	} else {
+		snprintf(maps, sizeof(maps), "/ClassiCube/%s", sub);
+	}
+
+	fileCallback = callback;
+	{
+		struct stat st;
+		if (stat(SHELF_BIN, &st)) {
+			Platform_LogConst("Shelf is missing: install it to " SHELF_BIN);
+			return ENOENT;
+		}
+	}
+	errno = 0;
+	if (shelf_dialog_start(&fileDialog, mode, title, maps, list, name, NULL)) {
+		Platform_LogConst("Could not start " SHELF_BIN);
+		return errno ? errno : EIO;
+	}
+	return 0;
 }
 
 void Window_PreInit(void) {
@@ -196,6 +253,7 @@ static void HandleMouseButton(const harp_event_t* ev) {
 
 void Window_ProcessEvents(float delta) {
 	harp_event_t ev;
+	PollFileDialog();
 	while (win && harp_poll_event(win, &ev)) {
 		switch (ev.type) {
 		case HARP_EVENT_FOCUS:
@@ -242,11 +300,14 @@ void Cursor_SetPosition(int x, int y) {
 }
 
 cc_result Window_OpenFileDialog(const struct OpenFileDialogArgs* args) {
-	return ERR_NOT_SUPPORTED;
+	return StartFileDialog("--open", args->description, args->filters, NULL, args->Callback);
 }
 
 cc_result Window_SaveFileDialog(const struct SaveFileDialogArgs* args) {
-	return ERR_NOT_SUPPORTED;
+	char name[FILENAME_SIZE * 4 + 1];
+	int len = String_EncodeUtf8(name, &args->defaultName);
+	name[len] = '\0';
+	return StartFileDialog("--save", "Save file", args->filters, name, args->Callback);
 }
 
 void Window_AllocFramebuffer(struct Bitmap* bmp, int width, int height) {

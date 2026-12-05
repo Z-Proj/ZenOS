@@ -14,7 +14,7 @@ static char text[BUF_CAP];
 static int  text_len = 0;
 
 static char path[PATH_CAP] = "/notepad.txt";
-static int  path_len = 22;
+static int  path_len = 12;
 
 static char status[64] = "";
 
@@ -44,12 +44,16 @@ static void do_load(void)
 
 int main(int argc, char **argv)
 {
-    (void)argc; (void)argv;
 	if (!harp_online()) {
         fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
 		return -1;
 	}
     memset(text, 0, sizeof(text));
+    if (argc > 1 && strlen(argv[1]) < PATH_CAP) {
+        strcpy(path, argv[1]);
+        path_len = (int)strlen(path);
+        do_load();
+    }
 
     nk_harp_t *nh = nk_harp_init("Notepad", 120, 80, WIN_W, WIN_H,
                                   "/lib/fonts/default.ttf");
