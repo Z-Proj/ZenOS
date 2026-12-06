@@ -25,6 +25,7 @@ SRCS = \
 	$(FT)/src/base/ftlcdfil.c \
 	$(FT)/src/base/ftmm.c \
 	$(FT)/src/base/ftstroke.c \
+	$(FT)/src/cache/ftcache.c \
 	$(FT)/src/gzip/ftgzip.c \
 	$(FT)/src/truetype/truetype.c \
 	$(FT)/src/sfnt/sfnt.c \

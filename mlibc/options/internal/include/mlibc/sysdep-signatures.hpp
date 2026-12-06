@@ -188,6 +188,7 @@ SYSDEP_FUNC(Tcsetwinsize, int fd, const struct winsize *winsz);
 SYSDEP_FUNC(Pipe, int *fds, int flags);
 SYSDEP_FUNC(Socketpair, int domain, int type_and_flags, int proto, int *fds);
 SYSDEP_FUNC(Poll, struct pollfd *fds, nfds_t count, int timeout, int *num_events);
+SYSDEP_FUNC(ResolveName, const char *name, unsigned char *addr);
 SYSDEP_FUNC(Ppoll, struct pollfd *fds, nfds_t count, const struct timespec *ts, const sigset_t *mask, int *num_events);
 SYSDEP_FUNC(Ioctl, int fd, unsigned long request, void *arg, int *result);
 SYSDEP_FUNC(PosixDevctl, int fd, int dcmd, void *__restrict dev_data_ptr, size_t nbyte, int *__restrict dev_info_ptr);

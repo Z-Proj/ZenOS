@@ -6,6 +6,7 @@
 #include <limits.h>
 #include <poll.h>
 #include <sched.h>
+#include <signal.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -152,14 +153,50 @@ int Sysdeps<FutexWake>::operator()(int *pointer, bool all) {
 }
 
 int Sysdeps<VmMap>::operator()(void *hint, size_t size, int prot, int flags, int fd, off_t offset, void **window) {
-	if(fd != -1 || offset)
-		return ENOSYS;
+	if(fd == -1) {
+		if(offset)
+			return EINVAL;
+		long ret = zenos_do_syscall4(ZENOS_SYSCALL_MMAP, reinterpret_cast<long>(hint),
+				size, prot, flags);
+		int e = sc_error(ret);
+		if(e)
+			return e;
+		*window = reinterpret_cast<void *>(ret);
+		return 0;
+	}
+
+	if((flags & MAP_SHARED) && (prot & PROT_WRITE))
+		return ENOTSUP;
+
+	int anon_flags = (flags & ~MAP_SHARED) | MAP_PRIVATE | MAP_ANONYMOUS;
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_MMAP, reinterpret_cast<long>(hint),
-			size, prot, flags);
+			size, PROT_READ | PROT_WRITE, anon_flags);
 	int e = sc_error(ret);
 	if(e)
 		return e;
-	*window = reinterpret_cast<void *>(ret);
+	auto base = reinterpret_cast<char *>(ret);
+
+	size_t done = 0;
+	while(done < size) {
+		ssize_t got = 0;
+		e = sysdep<Pread>(fd, base + done, size - done, offset + done, &got);
+		if(e) {
+			sysdep<VmUnmap>(base, size);
+			return e;
+		}
+		if(got <= 0)
+			break;
+		done += got;
+	}
+
+	if(prot != (PROT_READ | PROT_WRITE)) {
+		e = sysdep<VmProtect>(base, size, prot);
+		if(e) {
+			sysdep<VmUnmap>(base, size);
+			return e;
+		}
+	}
+	*window = base;
 	return 0;
 }
 
@@ -491,6 +528,122 @@ int Sysdeps<Poll>::operator()(struct pollfd *fds, nfds_t count, int timeout, int
 	if(int e = sc_error(ret))
 		return e;
 	*num_events = static_cast<int>(ret);
+	return 0;
+}
+
+static inline __fd_mask *zfd_bits(fd_set *set) {
+	return reinterpret_cast<__fd_mask *>(set);
+}
+
+static inline bool zfd_isset(int fd, fd_set *set) {
+	return (zfd_bits(set)[fd / __NFDBITS] >> (fd % __NFDBITS)) & 1;
+}
+
+static inline void zfd_set(int fd, fd_set *set) {
+	zfd_bits(set)[fd / __NFDBITS] |= static_cast<__fd_mask>(1) << (fd % __NFDBITS);
+}
+
+static inline void zfd_zero(fd_set *set) {
+	for(size_t i = 0; i < FD_SETSIZE / __NFDBITS; i++)
+		zfd_bits(set)[i] = 0;
+}
+
+static inline bool zname_is_localhost(const char *name) {
+	const char *lit = "localhost";
+	while(*lit && *name == *lit) {
+		name++;
+		lit++;
+	}
+	return *name == 0 && *lit == 0;
+}
+
+int Sysdeps<Pselect>::operator()(int num_fds, fd_set *read_set, fd_set *write_set,
+		fd_set *except_set, const struct timespec *timeout, const sigset_t *sigmask, int *num_events) {
+	if(num_fds < 0 || num_fds > FD_SETSIZE)
+		return EINVAL;
+
+	struct pollfd pfds[FD_SETSIZE];
+	nfds_t count = 0;
+	for(int fd = 0; fd < num_fds; fd++) {
+		short events = 0;
+		if(read_set && zfd_isset(fd, read_set))
+			events |= POLLIN;
+		if(write_set && zfd_isset(fd, write_set))
+			events |= POLLOUT;
+		if(except_set && zfd_isset(fd, except_set))
+			events |= POLLPRI;
+		if(!events)
+			continue;
+		pfds[count].fd = fd;
+		pfds[count].events = events;
+		pfds[count].revents = 0;
+		count++;
+	}
+
+	int ms = -1;
+	if(timeout) {
+		long long total = static_cast<long long>(timeout->tv_sec) * 1000
+				+ (timeout->tv_nsec + 999999) / 1000000;
+		ms = total > 0x7fffffff ? 0x7fffffff : static_cast<int>(total);
+	}
+
+	sigset_t saved{};
+	if(sigmask) {
+		if(int e = sysdep<Sigprocmask>(SIG_SETMASK, sigmask, &saved))
+			return e;
+	}
+
+	int ready = 0;
+	int e = sysdep<Poll>(pfds, count, ms, &ready);
+
+	if(sigmask)
+		sysdep<Sigprocmask>(SIG_SETMASK, &saved, nullptr);
+	if(e)
+		return e;
+
+	if(read_set)
+		zfd_zero(read_set);
+	if(write_set)
+		zfd_zero(write_set);
+	if(except_set)
+		zfd_zero(except_set);
+
+	int total = 0;
+	for(nfds_t i = 0; i < count; i++) {
+		short re = pfds[i].revents;
+		if(re & POLLNVAL)
+			return EBADF;
+		if(read_set && (pfds[i].events & POLLIN) && (re & (POLLIN | POLLHUP | POLLERR))) {
+			zfd_set(pfds[i].fd, read_set);
+			total++;
+		}
+		if(write_set && (pfds[i].events & POLLOUT) && (re & (POLLOUT | POLLERR))) {
+			zfd_set(pfds[i].fd, write_set);
+			total++;
+		}
+		if(except_set && (pfds[i].events & POLLPRI) && (re & POLLPRI)) {
+			zfd_set(pfds[i].fd, except_set);
+			total++;
+		}
+	}
+	*num_events = total;
+	return 0;
+}
+
+int Sysdeps<ResolveName>::operator()(const char *name, unsigned char *addr) {
+	if(!name || !*name)
+		return EINVAL;
+	if(zname_is_localhost(name)) {
+		addr[0] = 127;
+		addr[1] = 0;
+		addr[2] = 0;
+		addr[3] = 1;
+		return 0;
+	}
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_GETHOSTBYNAME,
+			reinterpret_cast<long>(name), reinterpret_cast<long>(addr));
+	if(ret < 0)
+		return ENOENT;
 	return 0;
 }
 

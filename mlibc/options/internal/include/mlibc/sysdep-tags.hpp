@@ -424,6 +424,7 @@ struct Sockname {};
 struct Peername {};
 // int sys_gethostname(char *buffer, size_t bufsize);
 struct GetHostname {};
+struct ResolveName {};
 // int sys_sethostname(const char *buffer, size_t bufsize);
 struct SetHostname {};
 // int sys_mkfifoat(int dirfd, const char *path, mode_t mode);

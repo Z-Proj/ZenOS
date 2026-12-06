@@ -24,7 +24,7 @@ preamble {
 
 #include "inner.h"
 
-#define CTX   ((br_x509_decoder_context *)((unsigned char *)t0ctx - offsetof(br_x509_decoder_context, cpu)))
+#define CTX   ((br_x509_decoder_context *)(void *)((unsigned char *)t0ctx - offsetof(br_x509_decoder_context, cpu)))
 #define CONTEXT_NAME   br_x509_decoder_context
 
 /* see bearssl_x509.h */
@@ -52,6 +52,9 @@ void
 br_x509_decoder_push(br_x509_decoder_context *ctx,
 	const void *data, size_t len)
 {
+	if (ctx->err != 0) {
+		return;
+	}
 	ctx->hbuf = data;
 	ctx->hlen = len;
 	br_x509_decoder_run(&ctx->cpu);

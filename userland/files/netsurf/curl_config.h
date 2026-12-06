@@ -21,6 +21,8 @@
 #define HAVE_UNISTD_H 1
 #define HAVE_ERRNO_H 1
 #define HAVE_LIBGEN_H 1
+#define HAVE_LIBZ 1
+#define HAVE_ZLIB_H 1
 #define HAVE_SOCKET 1
 #define HAVE_SELECT 1
 #define HAVE_RECV 1

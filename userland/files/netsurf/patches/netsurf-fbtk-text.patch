@@ -1,0 +1,37 @@
+diff --git a/frontends/framebuffer/fbtk/text.c b/frontends/framebuffer/fbtk/text.c
+index 9c96dce..48a28fe 100644
+--- a/frontends/framebuffer/fbtk/text.c
++++ b/frontends/framebuffer/fbtk/text.c
+@@ -362,6 +362,21 @@ text_input(fbtk_widget_t *widget, fbtk_callback_info *cbi)
+ 		caret_moved = true;
+ 		break;
+ 
++	case NSFB_KEY_DELETE:
++		if (widget->u.text.idx >= widget->u.text.len)
++			break;
++		memmove(widget->u.text.text + widget->u.text.idx,
++				widget->u.text.text + widget->u.text.idx + 1,
++				widget->u.text.len - widget->u.text.idx - 1);
++		widget->u.text.len--;
++		widget->u.text.text[widget->u.text.len] = 0;
++
++		fb_font_width(&font_style, widget->u.text.text,
++				widget->u.text.len, &widget->u.text.width);
++
++		caret_moved = true;
++		break;
++
+ 	case NSFB_KEY_RETURN:
+ 		widget->u.text.enter(widget->u.text.pw, widget->u.text.text);
+ 		break;
+@@ -428,6 +443,10 @@ text_input(fbtk_widget_t *widget, fbtk_callback_info *cbi)
+ 		modifier |= FBTK_MOD_LCTRL;
+ 		break;
+ 
++	default:
++		if (value < 0x20 || value > 0x7e)
++			break;
++
+ 	default:
+ 		if (modifier & FBTK_MOD_LCTRL || modifier & FBTK_MOD_RCTRL) {
+ 			/* CTRL pressed, don't enter any text */

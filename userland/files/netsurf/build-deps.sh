@@ -10,11 +10,14 @@ export CFLAGS="--sysroot=$S -isystem $S/usr/include -m64 -ffreestanding -mno-red
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
 mkdir -p "$WORK" "$PREFIX"
 cd "$WORK"
-for r in buildsystem libwapcaplet libnslog libnsutils libparserutils libhubbub libcss libdom libnsbmp libnsgif libnspsl libnsfb; do
+for r in buildsystem libwapcaplet libnslog libnsutils libparserutils libhubbub libcss libdom libnsbmp libnsgif libnspsl libnsfb libsvgtiny; do
     [ -d "$r" ] || git clone -q --depth 1 "https://github.com/netsurf-browser/$r"
 done
 if ! grep -q NSFB_SURFACE_HARP libnsfb/include/libnsfb.h; then
     (cd libnsfb && git apply "$HERE/patches/libnsfb-harp.patch")
+fi
+if ! grep -q NSFB_CONTROL_QUIT libnsfb/src/surface/harp.c; then
+    (cd libnsfb && git apply "$HERE/patches/libnsfb-harp-close.patch")
 fi
 build() {
     local r="$1"; shift
@@ -26,6 +29,14 @@ build() {
 for r in libwapcaplet libnslog libnsutils libparserutils libhubbub libcss libnsbmp libnsgif libnspsl; do
     build "$r"
 done
-build libdom WITH_LIBXML_BINDING=no WITH_EXPAT_BINDING=no WITH_HUBBUB_BINDING=yes
+NS_SVG="${NS_SVG:-YES}"
+EXPAT=no
+if [ "$NS_SVG" = YES ]; then
+    command -v gperf >/dev/null || { echo "failed: host tool 'gperf' missing (needed for libsvgtiny)"; exit 1; }
+    "$HERE/build-expat.sh"
+    EXPAT=yes
+fi
+build libdom WITH_LIBXML_BINDING=no WITH_EXPAT_BINDING=$EXPAT WITH_HUBBUB_BINDING=yes
+[ "$NS_SVG" != YES ] || build libsvgtiny
 CFLAGS="$CFLAGS -I$ROOT/userland/include -I$ROOT/userland" build libnsfb NSFB_HARP_AVAILABLE=yes
 echo "done: $PREFIX/lib"

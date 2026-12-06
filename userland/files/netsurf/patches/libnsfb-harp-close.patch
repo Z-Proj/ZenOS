@@ -1,0 +1,32 @@
+diff --git a/src/surface/harp.c b/src/surface/harp.c
+index cc4a72f..b4a6631 100644
+--- a/src/surface/harp.c
++++ b/src/surface/harp.c
+@@ -39,6 +39,17 @@ static void q_push(harp_state_t *hs, enum nsfb_event_type_e type, int value)
+     hs->qtail = next;
+ }
+ 
++static void q_control(harp_state_t *hs, enum nsfb_control_e code)
++{
++    int next = (hs->qtail + 1) % HARP_QLEN;
++    if (next == hs->qhead)
++        return;
++    memset(&hs->queue[hs->qtail], 0, sizeof(nsfb_event_t));
++    hs->queue[hs->qtail].type = NSFB_EVENT_CONTROL;
++    hs->queue[hs->qtail].value.controlcode = code;
++    hs->qtail = next;
++}
++
+ static void q_move(harp_state_t *hs, int x, int y)
+ {
+     int next = (hs->qtail + 1) % HARP_QLEN;
+@@ -251,6 +262,9 @@ static void pump(nsfb_t *nsfb, harp_state_t *hs)
+         case HARP_EVENT_KEY:
+             handle_key(hs, &ev);
+             break;
++        case HARP_EVENT_CLOSE_REQ:
++            q_control(hs, NSFB_CONTROL_QUIT);
++            break;
+         case HARP_EVENT_BLUR:
+             set_mods(hs, 0);
+             break;

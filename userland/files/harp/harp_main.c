@@ -838,7 +838,7 @@ static int task_alive(uint32_t pid)
     return 0;
 }
 
-#define CFG_HEADER "#harp-cfg 2"
+#define CFG_HEADER "#harp-cfg 3"
 
 static void write_default_cfg(FILE *fp)
 {
@@ -855,6 +855,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;0;Typer\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;0;Calculator\n", drive_root);
+    fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;0;Netsurf\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

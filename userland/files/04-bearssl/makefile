@@ -24,7 +24,8 @@ COMMON_CPPFLAGS := \
 	-I $(SRC_DIR) \
 	-I $(INC_DIR) \
 	-DBR_USE_UNIX_TIME=1 \
-	-DBR_USE_URANDOM=1
+	-DBR_USE_URANDOM=1 \
+	-DBR_USE_GETENTROPY=0
 
 COMMON_CFLAGS := \
 	-m64 -O2 -fPIE -fomit-frame-pointer \

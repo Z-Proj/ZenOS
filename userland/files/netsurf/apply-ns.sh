@@ -18,4 +18,9 @@ s = s.replace('#ifdef WITH_JPEG\n', '\terror = nsstb_init();\n\tif (error != NSE
 open(p, 'w').write(s)
 PY
 fi
+FB="$SRC/frontends/framebuffer"
+if ! grep -q NSFB_KEY_DELETE "$FB/fbtk/text.c"; then
+    (cd "$SRC" && git apply "$HERE/patches/netsurf-fbtk-text.patch")
+fi
+grep -q NSFB_KEY_DELETE "$FB/fbtk/text.c"
 grep -q stbimg.c "$IMG/Makefile" && grep -q nsstb_init "$IMG/image.c"

@@ -1,0 +1,12 @@
+cookie_file:/netsurf/data/Cookies
+cookie_jar:/netsurf/data/Cookies
+disc_cache_path:/netsurf/cache
+disc_cache_size:268435456
+disc_cache_age:14
+memory_cache_size:25165824
+enable_javascript:1
+accept_language:en-US,en
+send_referer:1
+animate_images:1
+font_size:140
+font_min_size:90
