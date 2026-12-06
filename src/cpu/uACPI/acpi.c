@@ -1,3 +1,18 @@
+/**
+ * 
+ * @file : /src/cpu/uACPI/acpi.h
+ * @brief : ACPI init, IRQ overrides, power info, shutdown/reboot.
+ * 
+ * This file is a part of the Zen (ZenOS)
+ * Operating System, and is released under
+ * the terms of the MIT Licensing : Read
+ * LICENSE at the root of the repository.
+ * 
+ * @copyright (c) 2026
+ * @author : Rishies2010
+ * 
+ */
+
 #include "acpi.h"
 #include "include/uacpi/uacpi.h"
 #include "include/uacpi/acpi.h"

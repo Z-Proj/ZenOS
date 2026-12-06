@@ -1,3 +1,18 @@
+/**
+ * 
+ * @file : /src/drv/audio/audio.c
+ * @brief : Initialize, register and handle audio drivers and events.
+ * 
+ * This file is a part of the Zen (ZenOS)
+ * Operating System, and is released under
+ * the terms of the MIT Licensing : Read
+ * LICENSE at the root of the repository.
+ * 
+ * @copyright (c) 2026
+ * @author : Rishies2010
+ * 
+ */
+
 #include "audio.h"
 #include "../disk/devfs.h"
 #include "../../libk/debug/log.h"

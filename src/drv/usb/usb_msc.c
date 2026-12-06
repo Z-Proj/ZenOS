@@ -1,3 +1,18 @@
+/**
+ * 
+ * @file : /src/drv/usb/usb_msc.c
+ * @brief : USB MSC disk registration, block read/write, geometry.
+ * 
+ * This file is a part of the Zen (ZenOS)
+ * Operating System, and is released under
+ * the terms of the MIT Licensing : Read
+ * LICENSE at the root of the repository.
+ * 
+ * @copyright (c) 2026
+ * @author : Rishies2010
+ * 
+ */
+
 #include "usb_msc.h"
 #include "../../libk/string.h"
 

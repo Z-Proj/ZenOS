@@ -1,3 +1,18 @@
+/**
+ * 
+ * @file : /src/drv/usb/usb_hid.c
+ * @brief : USB Human Interface Devices implementation, keyboard decoding, key repeat, mouse report parsing.
+ * 
+ * This file is a part of the Zen (ZenOS)
+ * Operating System, and is released under
+ * the terms of the MIT Licensing : Read
+ * LICENSE at the root of the repository.
+ * 
+ * @copyright (c) 2026
+ * @author : Rishies2010
+ * 
+ */
+
 #include "usb_hid.h"
 #include "../input.h"
 #include "../keyboard.h"

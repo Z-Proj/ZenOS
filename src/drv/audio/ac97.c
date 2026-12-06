@@ -1,3 +1,18 @@
+/**
+ * 
+ * @file : /src/drv/audio/ac97.c
+ * @brief : Driver for the Audio Codec' 97 sound card.
+ * 
+ * This file is a part of the Zen (ZenOS)
+ * Operating System, and is released under
+ * the terms of the MIT Licensing : Read
+ * LICENSE at the root of the repository.
+ * 
+ * @copyright (c) 2026
+ * @author : Rishies2010
+ * 
+ */
+
 #include "audio.h"
 #include "../net/pci.h"
 #include "../hpet.h"
@@ -90,8 +105,6 @@ static void poll_locked(void)
     last_civ = civ;
     if (d && !logged) {
         logged = 1;
-        log("AC97: play civ %d sr %x picb %d glob %x", 1, 0, civ, inportw(po_reg(PO_SR)),
-            inportw(po_reg(0x08)), inportl((uint16_t)(nabm + GLOB_STA)));
     }
     outportb(po_reg(PO_LVI), (uint8_t)((civ + BDL_ENTRIES - 1) & (BDL_ENTRIES - 1)));
 }
@@ -163,8 +176,6 @@ static int ac97_write(const void *buf, uint32_t size)
         if (!n) {
             if (!waitlogged) {
                 waitlogged = 1;
-                log("AC97: wait civ %d sr %x picb %d lvi %d", 1, 0, inportb(po_reg(PO_CIV)),
-                    inportw(po_reg(PO_SR)), inportw(po_reg(0x08)), inportb(po_reg(PO_LVI)));
             }
             sched_wait_io(seq, 10);
         }
