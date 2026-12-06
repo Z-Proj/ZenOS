@@ -9,7 +9,10 @@
 #include "../../kernel/sched.h"
 
 #define SB_SIZE         0x8000
-#define SB_HALF         (SB_SIZE / 2)
+#define SB_BLOCK        4096
+#define SB_LEAD         4096
+#define SB_MARGIN       2048
+#define SB_IDLE_IRQS    24
 #define SB_PAGES        (SB_SIZE / PAGE_SIZE)
 #define SB_ALLOC_TRIES  4096
 #define ISA_LIMIT       0x1000000ULL
@@ -27,10 +30,10 @@ static int irq;
 static int dma16;
 static uint64_t dma_phys;
 static uint8_t *dma_buf;
-static int filled[2];
-static int wr;
-static uint32_t wr_off;
-static int last_play;
+static uint64_t wpos;
+static uint64_t ppos;
+static uint32_t last_off;
+static int idle;
 static int running;
 static int ready;
 static uint32_t rate = 44100;
@@ -82,33 +85,55 @@ static void mixer_write(uint8_t reg, uint8_t v)
     outportb(base + 5, v);
 }
 
-static int dma_half(void)
+static uint32_t dma_offset(void)
 {
     int c = dma16 - 5;
-    outportb(DMA16_CLEAR, 0);
-    uint32_t lo = inportb(dma_addr_port[c]);
-    uint32_t hi = inportb(dma_addr_port[c]);
-    uint32_t cur = (hi << 8) | lo;
     uint32_t start = (uint32_t)(dma_phys >> 1) & 0xFFFF;
-    uint32_t off = ((cur - start) & 0xFFFF) * 2;
-    return off >= SB_HALF ? 1 : 0;
+    uint32_t prev = 0xFFFFFFFFu;
+    uint32_t cur = 0;
+    for (int i = 0; i < 8; i++) {
+        outportb(DMA16_CLEAR, 0);
+        uint32_t lo = inportb(dma_addr_port[c]);
+        uint32_t hi = inportb(dma_addr_port[c]);
+        cur = (hi << 8) | lo;
+        if (cur == prev)
+            break;
+        prev = cur;
+    }
+    return (((cur - start) & 0xFFFF) * 2) & (SB_SIZE - 1);
 }
 
-static void reap_locked(void)
+static void poll_locked(void)
 {
     if (!running)
         return;
-    int now = dma_half();
-    while (last_play != now) {
-        filled[last_play] = 0;
-        memset(dma_buf + (uint64_t)last_play * SB_HALF, 0, SB_HALF);
-        last_play ^= 1;
-    }
+    uint32_t off = dma_offset();
+    uint32_t d = (off - last_off) & (SB_SIZE - 1);
+    if (!d)
+        return;
+    uint32_t z = (uint32_t)(ppos & (SB_SIZE - 1));
+    uint32_t first = SB_SIZE - z;
+    if (first > d)
+        first = d;
+    memset(dma_buf + z, 0, first);
+    if (d > first)
+        memset(dma_buf, 0, d - first);
+    ppos += d;
+    last_off = off;
+}
+
+static void stop_locked(void)
+{
+    dsp_write(0xD9);
+    dsp_write(0xD5);
+    outportb(DMA16_MASK, (uint8_t)(4 | (dma16 & 3)));
+    running = 0;
 }
 
 static void start_locked(void)
 {
     int c = dma16 - 5;
+    memset(dma_buf, 0, SB_SIZE);
     outportb(DMA16_MASK, (uint8_t)(4 | (dma16 & 3)));
     outportb(DMA16_CLEAR, 0);
     outportb(DMA16_MODE, (uint8_t)(0x58 | (dma16 & 3)));
@@ -121,15 +146,18 @@ static void start_locked(void)
     outportb(dma_count_port[c], (uint8_t)(total >> 8));
     outportb(DMA16_MASK, (uint8_t)(dma16 & 3));
 
+    ppos = 0;
+    wpos = SB_LEAD;
+    last_off = 0;
+    idle = 0;
     dsp_write(0x41);
     dsp_write((uint8_t)(rate >> 8));
     dsp_write((uint8_t)(rate & 0xFF));
     dsp_write(0xB6);
     dsp_write(0x30);
-    uint16_t len = (uint16_t)(SB_HALF / 2 - 1);
+    uint16_t len = (uint16_t)(SB_BLOCK / 2 - 1);
     dsp_write((uint8_t)(len & 0xFF));
     dsp_write((uint8_t)(len >> 8));
-    last_play = 0;
     running = 1;
 }
 
@@ -142,38 +170,33 @@ static int sb16_write(const void *buf, uint32_t size)
     while (size) {
         uint32_t seq = sched_io_seq();
         uint64_t flags = spinlock_acquire_irqsave(&lock);
-        reap_locked();
-        int ok = !filled[wr] && !(running && wr == last_play);
-        if (ok) {
-            uint32_t n = SB_HALF - wr_off;
-            if (n > size)
-                n = size;
-            memcpy(dma_buf + (uint64_t)wr * SB_HALF + wr_off, p, n);
-            wr_off += n;
-            p += n;
-            size -= n;
-            if (wr_off == SB_HALF) {
-                filled[wr] = 1;
-                wr ^= 1;
-                wr_off = 0;
-                if (!running)
-                    start_locked();
-            }
-        }
-        spinlock_release_irqrestore(&lock, flags);
-        if (!ok)
-            sched_wait_io(seq, 10);
-    }
-
-    uint64_t flags = spinlock_acquire_irqsave(&lock);
-    if (wr_off) {
-        filled[wr] = 1;
-        wr ^= 1;
-        wr_off = 0;
         if (!running)
             start_locked();
+        poll_locked();
+        if (wpos < ppos)
+            wpos = ppos + SB_LEAD;
+        int64_t room = (int64_t)SB_SIZE - SB_MARGIN - (int64_t)(wpos - ppos);
+        uint32_t n = 0;
+        if (room > 0) {
+            n = (uint32_t)room & ~3u;
+            if (n > size)
+                n = size;
+            uint32_t w = (uint32_t)(wpos & (SB_SIZE - 1));
+            uint32_t first = SB_SIZE - w;
+            if (first > n)
+                first = n;
+            memcpy(dma_buf + w, p, first);
+            if (n > first)
+                memcpy(dma_buf, p + first, n - first);
+            wpos += n;
+            p += n;
+            size -= n;
+            idle = 0;
+        }
+        spinlock_release_irqrestore(&lock, flags);
+        if (!n)
+            sched_wait_io(seq, 10);
     }
-    spinlock_release_irqrestore(&lock, flags);
     return 0;
 }
 
@@ -207,7 +230,15 @@ static void sb16_irq(registers_t *regs)
     (void)regs;
     inportb(base + 0xF);
     uint64_t flags = spinlock_acquire_irqsave(&lock);
-    reap_locked();
+    poll_locked();
+    if (running) {
+        if (ppos >= wpos) {
+            if (++idle >= SB_IDLE_IRQS)
+                stop_locked();
+        } else {
+            idle = 0;
+        }
+    }
     spinlock_release_irqrestore(&lock, flags);
     sched_wake_io();
 }

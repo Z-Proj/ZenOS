@@ -1,8 +1,8 @@
 sysdep_supported_options = {
 	'posix': true,
 	'linux': false,
-	'glibc': false,
-	'bsd': false,
+	'glibc': true,
+	'bsd': true,
 }
 
 rtld_sources += files(
@@ -12,7 +12,6 @@ rtld_sources += files(
 libc_sources += files(
 	'generic/entry.cpp',
 	'generic/generic.cpp',
-	'generic/ioctl.cpp',
 	'generic/linux_compat.cpp',
 	'generic/mntent.cpp',
 	'generic/thread.cpp',
@@ -84,7 +83,6 @@ if not no_headers
 		'include/features.h',
 		'include/malloc.h',
 		'include/mntent.h',
-		'include/paths.h',
 	)
 
 	install_headers(

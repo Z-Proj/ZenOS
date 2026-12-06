@@ -999,6 +999,31 @@ regexec(const regex_t *restrict preg, const char *restrict string,
   tre_tnfa_t *tnfa = (void *)preg->TRE_REGEX_T_FIELD;
   reg_errcode_t status;
   regoff_t *tags = NULL, eo;
+  if (eflags & REG_STARTEND)
+    {
+      regoff_t rso = pmatch[0].rm_so, reo = pmatch[0].rm_eo;
+      size_t rlen, ri;
+      char *rbuf;
+      int rres;
+      if (rso < 0 || reo < rso)
+	return REG_NOMATCH;
+      rlen = reo - rso;
+      rbuf = xmalloc(rlen + 1);
+      if (rbuf == NULL)
+	return REG_ESPACE;
+      memcpy(rbuf, string + rso, rlen);
+      rbuf[rlen] = 0;
+      rres = regexec(preg, rbuf, nmatch, pmatch, eflags & ~REG_STARTEND);
+      xfree(rbuf);
+      if (rres == REG_OK && !(tnfa->cflags & REG_NOSUB))
+	for (ri = 0; ri < nmatch; ri++)
+	  if (pmatch[ri].rm_so >= 0)
+	    {
+	      pmatch[ri].rm_so += rso;
+	      pmatch[ri].rm_eo += rso;
+	    }
+      return rres;
+    }
   if (tnfa->cflags & REG_NOSUB) nmatch = 0;
   if (tnfa->num_tags > 0 && nmatch > 0)
     {

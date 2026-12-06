@@ -153,38 +153,6 @@ extern "C" int sched_setaffinity(pid_t pid, size_t cpusetsize, const cpu_set_t *
 	return finish(ret);
 }
 
-extern "C" void *mempcpy(void *dest, const void *src, size_t len) {
-	memcpy(dest, src, len);
-	return static_cast<char *>(dest) + len;
-}
-
-extern "C" void explicit_bzero(void *dest, size_t len) {
-	volatile unsigned char *p = static_cast<volatile unsigned char *>(dest);
-	while(len--)
-		*p++ = 0;
-}
-
-extern "C" int strverscmp(const char *a, const char *b) {
-	const unsigned char *s1 = reinterpret_cast<const unsigned char *>(a);
-	const unsigned char *s2 = reinterpret_cast<const unsigned char *>(b);
-	while(*s1 && *s1 == *s2) {
-		s1++;
-		s2++;
-	}
-	if(isdigit(*s1) && isdigit(*s2)) {
-		const unsigned char *d1 = s1, *d2 = s2;
-		while(isdigit(*d1) && isdigit(*d2)) {
-			d1++;
-			d2++;
-		}
-		if(isdigit(*d1))
-			return 1;
-		if(isdigit(*d2))
-			return -1;
-	}
-	return static_cast<int>(*s1) - static_cast<int>(*s2);
-}
-
 extern "C" int statvfs64(const char *path, struct statvfs *buf) {
 	return statvfs(path, buf);
 }

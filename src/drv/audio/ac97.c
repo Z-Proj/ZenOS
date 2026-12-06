@@ -36,7 +36,9 @@
 #define BDL_ENTRIES     32
 #define BUF_SIZE        4096
 #define BDL_IOC         0x8000
-#define START_GUARD_NS  20000000ULL
+#define LEAD_SLOTS      3
+#define MAX_LEAD_SLOTS  20
+#define STALE_NS        250000000ULL
 #define LIMIT_4G        0x100000000ULL
 
 typedef struct {
@@ -51,12 +53,18 @@ static bdl_entry_t *bdl;
 static uint64_t bdl_phys;
 static uint8_t *buffers;
 static uint64_t buffers_phys;
-static int fill;
+static uint64_t cur;
+static uint64_t wabs;
+static uint32_t woff;
+static uint32_t last_civ;
+static int idle;
+static int logged;
+static int waitlogged;
+static uint64_t last_poll_ns;
 static int running;
 static int vra;
 static int ready;
 static uint32_t rate = 48000;
-static uint64_t start_ns;
 static spinlock_t lock;
 
 static inline uint16_t po_reg(uint16_t reg)
@@ -64,25 +72,34 @@ static inline uint16_t po_reg(uint16_t reg)
     return (uint16_t)(nabm + PO_BASE + reg);
 }
 
-static int halted_locked(void)
+static void zero_slot(uint32_t slot)
 {
-    if (!running)
-        return 1;
-    if (hpet_monotonic_ns() - start_ns < START_GUARD_NS)
-        return 0;
-    if (inportw(po_reg(PO_SR)) & SR_DCH) {
-        running = 0;
-        return 1;
-    }
-    return 0;
+    memset(buffers + (uint64_t)(slot & (BDL_ENTRIES - 1)) * BUF_SIZE, 0, BUF_SIZE);
 }
 
-static int queued_locked(void)
+static void poll_locked(void)
 {
     if (!running)
-        return 0;
-    int civ = inportb(po_reg(PO_CIV)) & (BDL_ENTRIES - 1);
-    return (fill - civ + BDL_ENTRIES) % BDL_ENTRIES;
+        return;
+    last_poll_ns = hpet_monotonic_ns();
+    uint32_t civ = inportb(po_reg(PO_CIV)) & (BDL_ENTRIES - 1);
+    uint32_t d = (civ - last_civ) & (BDL_ENTRIES - 1);
+    for (uint32_t i = 0; i < d; i++)
+        zero_slot(last_civ + i);
+    cur += d;
+    last_civ = civ;
+    if (d && !logged) {
+        logged = 1;
+        log("AC97: play civ %d sr %x picb %d glob %x", 1, 0, civ, inportw(po_reg(PO_SR)),
+            inportw(po_reg(0x08)), inportl((uint16_t)(nabm + GLOB_STA)));
+    }
+    outportb(po_reg(PO_LVI), (uint8_t)((civ + BDL_ENTRIES - 1) & (BDL_ENTRIES - 1)));
+}
+
+static void stop_locked(void)
+{
+    outportb(po_reg(PO_CR), 0);
+    running = 0;
 }
 
 static void start_locked(void)
@@ -91,11 +108,21 @@ static void start_locked(void)
     outportb(po_reg(PO_CR), CR_RR);
     for (int i = 0; i < 100000 && (inportb(po_reg(PO_CR)) & CR_RR); i++)
         __asm__ volatile("pause" ::: "memory");
+    memset(buffers, 0, (uint64_t)BDL_ENTRIES * BUF_SIZE);
+    for (int i = 0; i < BDL_ENTRIES; i++) {
+        bdl[i].addr = (uint32_t)(buffers_phys + (uint64_t)i * BUF_SIZE);
+        bdl[i].samples = BUF_SIZE / 2;
+        bdl[i].flags = 0;
+    }
+    cur = 0;
+    wabs = LEAD_SLOTS;
+    woff = 0;
+    last_civ = 0;
+    idle = 0;
     outportl(po_reg(PO_BDBAR), (uint32_t)bdl_phys);
-    outportw(po_reg(PO_SR), SR_CLEAR);
-    outportb(po_reg(PO_LVI), (uint8_t)((fill - 1 + BDL_ENTRIES) % BDL_ENTRIES));
-    outportb(po_reg(PO_CR), CR_RPBM | CR_IOCE | CR_LVBIE);
-    start_ns = hpet_monotonic_ns();
+    outportw(po_reg(PO_SR), SR_CLEAR | SR_DCH);
+    outportb(po_reg(PO_LVI), BDL_ENTRIES - 1);
+    outportb(po_reg(PO_CR), CR_RPBM);
     running = 1;
 }
 
@@ -106,31 +133,41 @@ static int ac97_write(const void *buf, uint32_t size)
         return -1;
     size &= ~3u;
     while (size) {
-        uint32_t n = size > BUF_SIZE ? BUF_SIZE : size;
         uint32_t seq = sched_io_seq();
         uint64_t flags = spinlock_acquire_irqsave(&lock);
-        halted_locked();
-        int ok = queued_locked() < BDL_ENTRIES - 1;
-        if (ok) {
-            if (!running)
-                fill = 0;
-            int slot = fill;
-            memcpy(buffers + (uint64_t)slot * BUF_SIZE, p, n);
-            bdl[slot].samples = (uint16_t)(n / 2);
-            bdl[slot].flags = BDL_IOC;
-            fill = (fill + 1) % BDL_ENTRIES;
-            if (running)
-                outportb(po_reg(PO_LVI), (uint8_t)slot);
-            else
-                start_locked();
+        if (running && hpet_monotonic_ns() - last_poll_ns > STALE_NS)
+            stop_locked();
+        if (!running)
+            start_locked();
+        poll_locked();
+        if (wabs <= cur + 1) {
+            wabs = cur + LEAD_SLOTS;
+            woff = 0;
+        }
+        uint32_t n = 0;
+        if (wabs - cur < MAX_LEAD_SLOTS) {
+            n = BUF_SIZE - woff;
+            if (n > size)
+                n = size;
+            memcpy(buffers + (uint64_t)(wabs & (BDL_ENTRIES - 1)) * BUF_SIZE + woff, p, n);
+            woff += n;
+            if (woff == BUF_SIZE) {
+                woff = 0;
+                wabs++;
+            }
+            p += n;
+            size -= n;
+            idle = 0;
         }
         spinlock_release_irqrestore(&lock, flags);
-        if (!ok) {
+        if (!n) {
+            if (!waitlogged) {
+                waitlogged = 1;
+                log("AC97: wait civ %d sr %x picb %d lvi %d", 1, 0, inportb(po_reg(PO_CIV)),
+                    inportw(po_reg(PO_SR)), inportw(po_reg(0x08)), inportb(po_reg(PO_LVI)));
+            }
             sched_wait_io(seq, 10);
-            continue;
         }
-        p += n;
-        size -= n;
     }
     return 0;
 }
@@ -140,7 +177,8 @@ static int ac97_set_rate(uint32_t hz)
     if (hz < 8000 || hz > 48000)
         return -1;
     uint64_t flags = spinlock_acquire_irqsave(&lock);
-    halted_locked();
+    if (running && hpet_monotonic_ns() - last_poll_ns > STALE_NS)
+        stop_locked();
     int busy = running;
     spinlock_release_irqrestore(&lock, flags);
     if (busy)
@@ -163,16 +201,6 @@ static const audio_ops_t ac97_ops = {
     .set_rate = ac97_set_rate,
     .get_rate = ac97_get_rate,
 };
-
-static void ac97_irq(registers_t *regs)
-{
-    (void)regs;
-    uint16_t sr = inportw(po_reg(PO_SR));
-    if (!(sr & SR_CLEAR))
-        return;
-    outportw(po_reg(PO_SR), (uint16_t)(sr & SR_CLEAR));
-    sched_wake_io();
-}
 
 void ac97_init(void)
 {
@@ -208,7 +236,7 @@ void ac97_init(void)
     }
 
     outportw((uint16_t)(nam + NAM_MASTER), 0x0000);
-    outportw((uint16_t)(nam + NAM_PCM), 0x0808);
+    outportw((uint16_t)(nam + NAM_PCM), 0x0000);
 
     if (inportw((uint16_t)(nam + NAM_EXT_ID)) & 1) {
         outportw((uint16_t)(nam + NAM_EXT_CTRL), (uint16_t)(inportw((uint16_t)(nam + NAM_EXT_CTRL)) | 1));
@@ -235,8 +263,9 @@ void ac97_init(void)
     for (int i = 0; i < BDL_ENTRIES; i++)
         bdl[i].addr = (uint32_t)(buffers_phys + (uint64_t)i * BUF_SIZE);
 
-    if (d->interrupt_line < 16)
-        register_interrupt_handler(32 + d->interrupt_line, ac97_irq, "AC97");
+    log("AC97: master %x pcm %x extid %x extctl %x", 1, 0,
+        inportw((uint16_t)(nam + NAM_MASTER)), inportw((uint16_t)(nam + NAM_PCM)),
+        inportw((uint16_t)(nam + NAM_EXT_ID)), inportw((uint16_t)(nam + NAM_EXT_CTRL)));
 
     ready = 1;
     audio_register(&ac97_ops);

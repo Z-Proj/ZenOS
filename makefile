@@ -252,10 +252,11 @@ mlibc:
 			-Dlinux_kernel_headers=true \
 			-Dlinux_option=disabled \
 			-Dposix_option=enabled \
-			-Dglibc_option=disabled \
-			-Dbsd_option=disabled \
+			-Dglibc_option=enabled \
+			-Dbsd_option=enabled \
 			"-Ddefault_library_paths=['/lib','/usr/lib']"; \
 	fi
+	meson configure mlibc-build-zenos-shared -Dglibc_option=enabled -Dbsd_option=enabled >/dev/null
 	ninja -C mlibc-build-zenos-shared
 	@echo "Building mlibc (static)..."
 	@if [ ! -d mlibc-build-zenos-static ]; then \
@@ -266,10 +267,11 @@ mlibc:
 			-Dlinux_kernel_headers=true \
 			-Dlinux_option=disabled \
 			-Dposix_option=enabled \
-			-Dglibc_option=disabled \
-			-Dbsd_option=disabled \
+			-Dglibc_option=enabled \
+			-Dbsd_option=enabled \
 			"-Ddefault_library_paths=['/lib','/usr/lib']"; \
 	fi
+	meson configure mlibc-build-zenos-static -Dglibc_option=enabled -Dbsd_option=enabled >/dev/null
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 

@@ -61,6 +61,7 @@ libc_sources += files(
 	'generic/utmpx.cpp',
 	'generic/monetary.cpp',
 	'generic/aio.cpp',
+	'generic/regex-gnu.cpp',
 )
 
 if not headers_only

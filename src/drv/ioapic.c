@@ -61,11 +61,13 @@ void IoApicSetIrq(uint8_t *base, uint8_t irq, uint8_t vector, uint8_t dest_apic_
     IoApicSetEntry(base, irq, entry);
 }
 
-void IoApicSetIrqMapped(int irq, int vector)
+static void ioapic_map(int irq, int vector, int pci)
 {
     int gsi = irq;
     uint16_t flags = 0;
     AcpiGetIrqOverride(irq, &gsi, &flags);
+    if (pci && !(flags & 0xF))
+        flags = 0xF;
 
     int ioapic_irq = gsi - (int)g_ioApicGsiBase;
     if (ioapic_irq < 0)
@@ -86,6 +88,16 @@ void IoApicSetIrqMapped(int irq, int vector)
                     ((uint64_t)LocalApicGetId() << 56);
 
     IoApicSetEntry(g_ioApicAddr, (uint8_t)ioapic_irq, entry);
+}
+
+void IoApicSetIrqMapped(int irq, int vector)
+{
+    ioapic_map(irq, vector, 0);
+}
+
+void IoApicSetIrqPci(int irq, int vector)
+{
+    ioapic_map(irq, vector, 1);
 }
 
 void IoApicInit()
