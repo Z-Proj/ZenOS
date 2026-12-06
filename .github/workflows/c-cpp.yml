@@ -22,7 +22,7 @@ jobs:
           g++-14 libstdc++-14-dev \
           build-essential python3 python3-pip \
           python3-venv python3-numpy zip \
-          gperf flex bison pkg-config \
+          gperf flex bison pkg-config libpng-dev \
           qemu-system-x86 qemu-utils qemu-block-extra
 
     - name: Creating disks...

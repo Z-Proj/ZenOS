@@ -21,7 +21,7 @@
 - Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
-- **DOOM**, **Lua**, **BusyBox**, and many more
+- **DOOM**, **Lua**, **BusyBox**, sound playback and much more
 (Scroll down for screenshots for more attention grab!)
 
 #### Kernel
@@ -33,7 +33,7 @@
 
 - [uACPI](https://github.com/uACPI/uACPI).
 - PS/2 / USB HID keyboard and mouse (xHCI)
-- PC speaker
+- SoundBlaster 16 (SB16), Audio Codec 97 (AC97), PC speaker
 - ATA disk driver (DMA/PIO, 28-bit LBA)
 - PCI, Intel e1000 Ethernet driver
 - RTC / HPET, etc.
@@ -63,7 +63,7 @@
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping
-- **Misc** - hello, init, busybox
+- **Misc** - hello, init, busybox, audioctl
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**

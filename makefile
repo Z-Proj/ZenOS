@@ -181,6 +181,26 @@ deps:
 	check bison; \
 	check flex; \
 	check gperf; \
+	check make; \
+	check cc; \
+	check git; \
+	check curl; \
+	check perl; \
+	check patch; \
+	check strip; \
+	check objcopy; \
+	check llvm-ar; \
+	check pkg-config; \
+	checklib() { \
+		if pkg-config --exists $$1 >/dev/null 2>&1; then \
+			printf "  [OK]      %s (dev headers)\n" $$1; \
+		else \
+			printf "  [NO] %s (dev headers)\n" $$1; \
+			missing=1; \
+		fi; \
+	}; \
+	checklib libpng; \
+	checklib zlib; \
 	if [ $$missing -ne 0 ]; then \
 		echo ""; \
 		echo "Some dependencies are missing."; \
@@ -208,7 +228,7 @@ qemu:
 	-enable-kvm \
 	-cpu host \
 	-device qemu-xhci,id=xhci \
-	-device sb16,audiodev=snd0 \
+	-device ac97,audiodev=snd0 \
 	-device usb-kbd,bus=xhci.0 \
 	-device usb-mouse,bus=xhci.0
 
