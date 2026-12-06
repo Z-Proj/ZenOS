@@ -64,6 +64,7 @@
 #include "../drv/net/net.h"
 #include "../cpu/uACPI/acpi.h"
 #include "../drv/speaker.h"
+#include "../drv/audio/audio.h"
 #include "../libk/core/elf.h"
 #include "../drv/keyboard.h"
 #include "../drv/disk/ata.h"
@@ -149,6 +150,7 @@ void _start(void)
 #endif
     vfs_init();
     input_register_devfs();
+    audio_init();
     if (!(framebuffer_bpp == 32))
         log("\nZenOS only supports 32bpp displays right now.\n", -1, 1);
     ft_run(true);

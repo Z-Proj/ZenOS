@@ -208,6 +208,7 @@ qemu:
 	-enable-kvm \
 	-cpu host \
 	-device qemu-xhci,id=xhci \
+	-device sb16,audiodev=snd0 \
 	-device usb-kbd,bus=xhci.0 \
 	-device usb-mouse,bus=xhci.0
 
@@ -228,6 +229,7 @@ qemuExtended:
 	-enable-kvm \
 	-cpu host \
 	-device qemu-xhci,id=xhci \
+	-device sb16,audiodev=snd0 \
 	-device usb-kbd,bus=xhci.0 \
 	-device usb-mouse,bus=xhci.0
 

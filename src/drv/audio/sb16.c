@@ -1,0 +1,285 @@
+#include "audio.h"
+#include "../ioapic.h"
+#include "../../cpu/isr.h"
+#include "../../libk/ports.h"
+#include "../../libk/spinlock.h"
+#include "../../libk/string.h"
+#include "../../libk/core/mem.h"
+#include "../../libk/debug/log.h"
+#include "../../kernel/sched.h"
+
+#define SB_SIZE         0x8000
+#define SB_HALF         (SB_SIZE / 2)
+#define SB_PAGES        (SB_SIZE / PAGE_SIZE)
+#define SB_ALLOC_TRIES  4096
+#define ISA_LIMIT       0x1000000ULL
+#define DMA16_MASK      0xD4
+#define DMA16_MODE      0xD6
+#define DMA16_CLEAR     0xD8
+
+static const uint16_t bases[] = {0x220, 0x240, 0x260, 0x280};
+static const uint8_t dma_page_port[3] = {0x8B, 0x89, 0x8A};
+static const uint8_t dma_addr_port[3] = {0xC4, 0xC8, 0xCC};
+static const uint8_t dma_count_port[3] = {0xC6, 0xCA, 0xCE};
+
+static uint16_t base;
+static int irq;
+static int dma16;
+static uint64_t dma_phys;
+static uint8_t *dma_buf;
+static int filled[2];
+static int wr;
+static uint32_t wr_off;
+static int last_play;
+static int running;
+static int ready;
+static uint32_t rate = 44100;
+static spinlock_t lock;
+
+static void io_delay(void)
+{
+    for (int i = 0; i < 16; i++)
+        inportb(0x80);
+}
+
+static int dsp_write(uint8_t v)
+{
+    for (int i = 0; i < 100000; i++) {
+        if (!(inportb(base + 0xC) & 0x80)) {
+            outportb(base + 0xC, v);
+            return 0;
+        }
+    }
+    return -1;
+}
+
+static int dsp_read(void)
+{
+    for (int i = 0; i < 100000; i++)
+        if (inportb(base + 0xE) & 0x80)
+            return inportb(base + 0xA);
+    return -1;
+}
+
+static int dsp_reset(uint16_t port)
+{
+    base = port;
+    outportb(base + 6, 1);
+    io_delay();
+    outportb(base + 6, 0);
+    return dsp_read() == 0xAA ? 0 : -1;
+}
+
+static uint8_t mixer_read(uint8_t reg)
+{
+    outportb(base + 4, reg);
+    return inportb(base + 5);
+}
+
+static void mixer_write(uint8_t reg, uint8_t v)
+{
+    outportb(base + 4, reg);
+    outportb(base + 5, v);
+}
+
+static int dma_half(void)
+{
+    int c = dma16 - 5;
+    outportb(DMA16_CLEAR, 0);
+    uint32_t lo = inportb(dma_addr_port[c]);
+    uint32_t hi = inportb(dma_addr_port[c]);
+    uint32_t cur = (hi << 8) | lo;
+    uint32_t start = (uint32_t)(dma_phys >> 1) & 0xFFFF;
+    uint32_t off = ((cur - start) & 0xFFFF) * 2;
+    return off >= SB_HALF ? 1 : 0;
+}
+
+static void reap_locked(void)
+{
+    if (!running)
+        return;
+    int now = dma_half();
+    while (last_play != now) {
+        filled[last_play] = 0;
+        memset(dma_buf + (uint64_t)last_play * SB_HALF, 0, SB_HALF);
+        last_play ^= 1;
+    }
+}
+
+static void start_locked(void)
+{
+    int c = dma16 - 5;
+    outportb(DMA16_MASK, (uint8_t)(4 | (dma16 & 3)));
+    outportb(DMA16_CLEAR, 0);
+    outportb(DMA16_MODE, (uint8_t)(0x58 | (dma16 & 3)));
+    outportb(dma_page_port[c], (uint8_t)((dma_phys >> 16) & 0xFF));
+    uint16_t a = (uint16_t)((dma_phys >> 1) & 0xFFFF);
+    outportb(dma_addr_port[c], (uint8_t)(a & 0xFF));
+    outportb(dma_addr_port[c], (uint8_t)(a >> 8));
+    uint16_t total = (uint16_t)(SB_SIZE / 2 - 1);
+    outportb(dma_count_port[c], (uint8_t)(total & 0xFF));
+    outportb(dma_count_port[c], (uint8_t)(total >> 8));
+    outportb(DMA16_MASK, (uint8_t)(dma16 & 3));
+
+    dsp_write(0x41);
+    dsp_write((uint8_t)(rate >> 8));
+    dsp_write((uint8_t)(rate & 0xFF));
+    dsp_write(0xB6);
+    dsp_write(0x30);
+    uint16_t len = (uint16_t)(SB_HALF / 2 - 1);
+    dsp_write((uint8_t)(len & 0xFF));
+    dsp_write((uint8_t)(len >> 8));
+    last_play = 0;
+    running = 1;
+}
+
+static int sb16_write(const void *buf, uint32_t size)
+{
+    const uint8_t *p = buf;
+    if (!ready || (!buf && size))
+        return -1;
+    size &= ~3u;
+    while (size) {
+        uint32_t seq = sched_io_seq();
+        uint64_t flags = spinlock_acquire_irqsave(&lock);
+        reap_locked();
+        int ok = !filled[wr] && !(running && wr == last_play);
+        if (ok) {
+            uint32_t n = SB_HALF - wr_off;
+            if (n > size)
+                n = size;
+            memcpy(dma_buf + (uint64_t)wr * SB_HALF + wr_off, p, n);
+            wr_off += n;
+            p += n;
+            size -= n;
+            if (wr_off == SB_HALF) {
+                filled[wr] = 1;
+                wr ^= 1;
+                wr_off = 0;
+                if (!running)
+                    start_locked();
+            }
+        }
+        spinlock_release_irqrestore(&lock, flags);
+        if (!ok)
+            sched_wait_io(seq, 10);
+    }
+
+    uint64_t flags = spinlock_acquire_irqsave(&lock);
+    if (wr_off) {
+        filled[wr] = 1;
+        wr ^= 1;
+        wr_off = 0;
+        if (!running)
+            start_locked();
+    }
+    spinlock_release_irqrestore(&lock, flags);
+    return 0;
+}
+
+static int sb16_set_rate(uint32_t hz)
+{
+    if (hz < 5000 || hz > 44100)
+        return -1;
+    uint64_t flags = spinlock_acquire_irqsave(&lock);
+    int busy = running;
+    spinlock_release_irqrestore(&lock, flags);
+    if (busy)
+        return -1;
+    rate = hz;
+    return 0;
+}
+
+static uint32_t sb16_get_rate(void)
+{
+    return rate;
+}
+
+static const audio_ops_t sb16_ops = {
+    .name = "SB16",
+    .write = sb16_write,
+    .set_rate = sb16_set_rate,
+    .get_rate = sb16_get_rate,
+};
+
+static void sb16_irq(registers_t *regs)
+{
+    (void)regs;
+    inportb(base + 0xF);
+    uint64_t flags = spinlock_acquire_irqsave(&lock);
+    reap_locked();
+    spinlock_release_irqrestore(&lock, flags);
+    sched_wake_io();
+}
+
+static uint64_t alloc_isa_dma(void)
+{
+    uint64_t *rejected = kmalloc(SB_ALLOC_TRIES * sizeof(uint64_t));
+    if (!rejected)
+        return 0;
+    int count = 0;
+    uint64_t found = 0;
+    for (int i = 0; i < SB_ALLOC_TRIES; i++) {
+        uint64_t p = alloc_pages(SB_PAGES);
+        if (!p)
+            break;
+        if (p + SB_SIZE <= ISA_LIMIT && (p & 0x1FFFF) + SB_SIZE <= 0x20000) {
+            found = p;
+            break;
+        }
+        rejected[count++] = p;
+    }
+    for (int i = 0; i < count; i++)
+        free_pages(rejected[i], SB_PAGES);
+    kfree(rejected);
+    return found;
+}
+
+void sb16_init(void)
+{
+    int found = 0;
+    for (size_t i = 0; i < sizeof(bases) / sizeof(bases[0]); i++) {
+        if (dsp_reset(bases[i]))
+            continue;
+        if (dsp_write(0xE1))
+            continue;
+        int major = dsp_read();
+        int minor = dsp_read();
+        if (major >= 4) {
+            log("SB16: DSP %d.%d @ %x", 1, 0, major, minor, base);
+            found = 1;
+            break;
+        }
+    }
+    if (!found)
+        return;
+
+    uint8_t irq_mask = mixer_read(0x80);
+    uint8_t dma_mask = mixer_read(0x81);
+    irq = irq_mask & 1 ? 2 : irq_mask & 2 ? 5 : irq_mask & 4 ? 7 : irq_mask & 8 ? 10 : 5;
+    dma16 = dma_mask & 0x20 ? 5 : dma_mask & 0x40 ? 6 : dma_mask & 0x80 ? 7 : 0;
+    if (!dma16) {
+        log("SB16: no 16-bit DMA channel", 2, 0);
+        return;
+    }
+
+    dma_phys = alloc_isa_dma();
+    if (!dma_phys) {
+        log("SB16: no ISA DMA memory", 2, 0);
+        return;
+    }
+    dma_buf = (uint8_t *)(dma_phys + KERNEL_VIRT_OFFSET);
+    memset(dma_buf, 0, SB_SIZE);
+    spinlock_init(&lock);
+
+    mixer_write(0x22, 0xFF);
+    mixer_write(0x04, 0xFF);
+    dsp_write(0xD1);
+
+    IoApicSetIrqMapped(irq, 32 + irq);
+    register_interrupt_handler(32 + irq, sb16_irq, "SB16");
+
+    ready = 1;
+    audio_register(&sb16_ops);
+    log("SB16: IRQ %d DMA16 %d buf %x", 1, 0, irq, dma16, (uint32_t)dma_phys);
+}

@@ -620,7 +620,10 @@ static void launch(const char *path)
         {".pic", "/bin/glance"}, {".pnm", "/bin/glance"}, {".ppm", "/bin/glance"}, {".pgm", "/bin/glance"},
         {".cw", "/bin/classicube"}, {".lvl", "/bin/classicube"}, {".mine", "/bin/classicube"},
         {".fcm", "/bin/classicube"}, {".mclevel", "/bin/classicube"},
+        {".html", "/bin/netsurf"}, {".htm", "/bin/netsurf"}, {".xhtml", "/bin/netsurf"},
+        {".xht", "/bin/netsurf"}, {".shtml", "/bin/netsurf"}, {".svg", "/bin/netsurf"},
         {".wad", "/bin/doom", "-iwad"}};
+    char url[P + 8];
     const char *app = "/bin/typer", *flag = NULL;
     for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++)
         if (ends_with(path, types[i].ext, strlen(types[i].ext)))
@@ -629,6 +632,11 @@ static void launch(const char *path)
             flag = types[i].flag;
         }
     char *argv[] = {(char *)app, (char *)(flag ? flag : path), flag ? (char *)path : NULL, NULL};
+    if (!strcmp(app, "/bin/netsurf"))
+    {
+        snprintf(url, sizeof(url), "file://%s", path);
+        argv[1] = url;
+    }
     if (got == 4 && !memcmp(magic, "\177ELF", 4))
     {
         argv[0] = (char *)path;
