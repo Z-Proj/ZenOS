@@ -63,7 +63,7 @@
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping
-- **Misc** - hello, init, busybox, audioctl
+- **Misc** - hello, init, busybox, audioctl, volume
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**

@@ -195,11 +195,36 @@ static uint32_t ac97_get_rate(void)
     return rate;
 }
 
+static uint32_t volume = 100;
+
+static int ac97_set_volume(uint32_t pct)
+{
+    if (!ready || pct > 100)
+        return -1;
+    uint16_t v;
+    if (pct == 0) {
+        v = 0x9F1F;
+    } else {
+        uint16_t att = (uint16_t)((100 - pct) * 31 / 100);
+        v = (uint16_t)((att << 8) | att);
+    }
+    outportw((uint16_t)(nam + NAM_MASTER), v);
+    volume = pct;
+    return 0;
+}
+
+static uint32_t ac97_get_volume(void)
+{
+    return volume;
+}
+
 static const audio_ops_t ac97_ops = {
     .name = "AC97",
     .write = ac97_write,
     .set_rate = ac97_set_rate,
     .get_rate = ac97_get_rate,
+    .set_volume = ac97_set_volume,
+    .get_volume = ac97_get_volume,
 };
 
 void ac97_init(void)

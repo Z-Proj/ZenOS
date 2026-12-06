@@ -17,6 +17,17 @@ static int card_ioctl(int i, unsigned long req, void *argp)
         *(uint32_t *)argp = cards[i]->get_rate();
         return 0;
     }
+    if (req == AUDIO_IOC_SET_VOLUME) {
+        if (!cards[i]->set_volume)
+            return -1;
+        return cards[i]->set_volume(*(uint32_t *)argp);
+    }
+    if (req == AUDIO_IOC_GET_VOLUME) {
+        if (!cards[i]->get_volume)
+            return -1;
+        *(uint32_t *)argp = cards[i]->get_volume();
+        return 0;
+    }
     return -1;
 }
 

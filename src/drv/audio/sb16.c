@@ -218,11 +218,30 @@ static uint32_t sb16_get_rate(void)
     return rate;
 }
 
+static uint32_t volume = 100;
+
+static int sb16_set_volume(uint32_t pct)
+{
+    if (!ready || pct > 100)
+        return -1;
+    uint8_t lvl = (uint8_t)(pct * 15 / 100);
+    mixer_write(0x22, (uint8_t)((lvl << 4) | lvl));
+    volume = pct;
+    return 0;
+}
+
+static uint32_t sb16_get_volume(void)
+{
+    return volume;
+}
+
 static const audio_ops_t sb16_ops = {
     .name = "SB16",
     .write = sb16_write,
     .set_rate = sb16_set_rate,
     .get_rate = sb16_get_rate,
+    .set_volume = sb16_set_volume,
+    .get_volume = sb16_get_volume,
 };
 
 static void sb16_irq(registers_t *regs)

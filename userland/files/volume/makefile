@@ -1,3 +1,3 @@
-APP = avxtest
+APP = volume
 
 include ../../mlibc_app.mk
