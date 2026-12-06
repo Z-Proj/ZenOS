@@ -242,8 +242,35 @@ static void apply_fallback(void)
     log("net: DHCP timeout, using static 10.0.2.15", 2, 0);
 }
 
+static bool link_seen = false;
+static bool dhcp_begun = false;
+
+static void net_link_poll(void)
+{
+    bool up = e1000_link_up() != 0;
+    if (up == link_seen)
+        return;
+    link_seen = up;
+    if (!up)
+    {
+        netif_set_link_down(&zif);
+        log("net: link down", 2, 0);
+        return;
+    }
+    netif_set_link_up(&zif);
+    log("net: link up", 1, 0);
+    if (!dhcp_begun && !fallback_done)
+    {
+        dhcp_begun = true;
+        dhcp_started_at = sys_now();
+        dhcp_start(&zif);
+        log("net: DHCP started", 1, 0);
+    }
+}
+
 static void net_housekeeping(void)
 {
+    net_link_poll();
     if (!addr_logged && addr_ready())
     {
         const ip4_addr_t *a = netif_ip4_addr(&zif);
@@ -254,7 +281,7 @@ static void net_housekeeping(void)
             ip4_addr1(g), ip4_addr2(g), ip4_addr3(g), ip4_addr4(g));
         sched_wake_io();
     }
-    if (!fallback_done && !addr_ready() && (uint32_t)(sys_now() - dhcp_started_at) > DHCP_FALLBACK_MS)
+    if (link_seen && dhcp_begun && !fallback_done && !addr_ready() && (uint32_t)(sys_now() - dhcp_started_at) > DHCP_FALLBACK_MS)
     {
         apply_fallback();
         sched_wake_io();
@@ -281,11 +308,10 @@ void net_init(void)
     netif_add(&zif, &a, &m, &g, NULL, zif_init, ethernet_input);
     netif_set_default(&zif);
     netif_set_up(&zif);
-    netif_set_link_up(&zif);
+    netif_set_link_down(&zif);
     dhcp_started_at = sys_now();
-    dhcp_start(&zif);
     net_ready = true;
-    log("net: lwIP up, MAC %02x:%02x:%02x:%02x:%02x:%02x, DHCP started", 1, 0,
+    log("net: lwIP up, MAC %02x:%02x:%02x:%02x:%02x:%02x, waiting for link", 1, 0,
         mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
