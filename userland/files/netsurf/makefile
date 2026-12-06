@@ -49,8 +49,8 @@ all: $(APP)
 $(DEPS_STAMP):
 	$(HERE)/build-deps.sh
 
-$(SVG_STAMP):
-	$(HERE)/build-deps.sh
+$(SVG_STAMP): $(DEPS_STAMP)
+	[ -f $@ ] || $(HERE)/build-deps.sh
 	[ ! -f $(CURL_STAMP) ] || touch $(CURL_STAMP)
 
 $(ZLIB_STAMP):

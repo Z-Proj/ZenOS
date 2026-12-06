@@ -17,6 +17,7 @@
 #include "vga.h"
 #include "mouse.h"
 #include "input.h"
+#include "hpet.h"
 #include "../cpu/isr.h"
 #include "../libk/ports.h"
 #include "../libk/spinlock.h"
@@ -167,9 +168,19 @@ typedef struct {
 static modifier_state_t modifiers = {0};
 static input_buffer_t key_buffer = {0};
 static bool key_states[256] = {0};
+static bool ext_key_states[256] = {0};
 static bool waiting_for_release_code = false;
 static bool waiting_for_extended_code = false;
 static spinlock_t kbdlock;
+
+#define KBD_REPEAT_DELAY_NS 500000000ULL
+#define KBD_REPEAT_RATE_NS  33000000ULL
+
+static spinlock_t repeat_lock;
+static bool repeat_active = false;
+static bool repeat_ext = false;
+static uint8_t repeat_scancode = 0;
+static uint64_t repeat_at = 0;
 
 static void ps2_wait_input(void)
 {
@@ -398,6 +409,81 @@ static const char *kbd_function_sequence(uint8_t sc)
 
 int font_id = 3;
 
+static bool kbd_ext_repeatable(uint8_t sc)
+{
+    switch (sc) {
+    case 0x75: case 0x72: case 0x74: case 0x6B:
+    case 0x6C: case 0x69: case 0x71: case 0x7D: case 0x7A:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static void kbd_repeat_arm(uint8_t sc, bool ext)
+{
+    uint64_t at = hpet_monotonic_ns() + KBD_REPEAT_DELAY_NS;
+    uint64_t rflags = spinlock_acquire_irqsave(&repeat_lock);
+    repeat_scancode = sc;
+    repeat_ext = ext;
+    repeat_at = at;
+    repeat_active = true;
+    spinlock_release_irqrestore(&repeat_lock, rflags);
+}
+
+static void kbd_repeat_clear(uint8_t sc, bool ext)
+{
+    uint64_t rflags = spinlock_acquire_irqsave(&repeat_lock);
+    if (repeat_active && repeat_scancode == sc && repeat_ext == ext)
+        repeat_active = false;
+    spinlock_release_irqrestore(&repeat_lock, rflags);
+}
+
+static void kbd_repeat_poll(void)
+{
+    uint64_t rflags = spinlock_acquire_irqsave(&repeat_lock);
+    bool active = repeat_active;
+    uint8_t sc = repeat_scancode;
+    bool ext = repeat_ext;
+    uint64_t at = repeat_at;
+    spinlock_release_irqrestore(&repeat_lock, rflags);
+    if (!active)
+        return;
+
+    uint64_t now = hpet_monotonic_ns();
+    if (now < at)
+        return;
+
+    rflags = spinlock_acquire_irqsave(&repeat_lock);
+    bool still = repeat_active && repeat_scancode == sc && repeat_ext == ext;
+    if (still)
+        repeat_at = now + KBD_REPEAT_RATE_NS;
+    spinlock_release_irqrestore(&repeat_lock, rflags);
+    if (!still)
+        return;
+
+    input_enqueue_key(input_keycode_from_scancode(sc, ext), 2);
+    if (ext) {
+        kbd_emit_extended(sc);
+        return;
+    }
+    char c = process_key(sc);
+    if (c != 0) {
+        if (modifiers.left_alt || modifiers.right_alt)
+            buffer_put_char(27);
+        kbd_emit(c);
+    }
+}
+
+static void kbd_repeat_task(void)
+{
+    while (1) {
+        uint32_t seq = sched_io_seq();
+        kbd_repeat_poll();
+        sched_wait_io(seq, 4);
+    }
+}
+
 static void kbd_handle_scancode(uint8_t scancode)
 {
     if (scancode == SCANCODE_EXTENDED_PREFIX) {
@@ -416,8 +502,11 @@ static void kbd_handle_scancode(uint8_t scancode)
     waiting_for_release_code  = false;
 
     if (released) {
-        if (!extended)
+        if (extended)
+            ext_key_states[scancode] = false;
+        else
             key_states[scancode] = false;
+        kbd_repeat_clear(scancode, extended);
         update_modifier_state(scancode, false, extended);
         input_enqueue_key(input_keycode_from_scancode(scancode, extended), 0);
         return;
@@ -425,8 +514,13 @@ static void kbd_handle_scancode(uint8_t scancode)
 
     if (extended) {
         update_modifier_state(scancode, true, true);
+        if (ext_key_states[scancode])
+            return;
+        ext_key_states[scancode] = true;
         input_enqueue_key(input_keycode_from_scancode(scancode, 1), 1);
         kbd_emit_extended(scancode);
+        if (kbd_ext_repeatable(scancode))
+            kbd_repeat_arm(scancode, true);
         return;
     }
 
@@ -461,6 +555,7 @@ static void kbd_handle_scancode(uint8_t scancode)
             if (modifiers.left_alt || modifiers.right_alt)
                 buffer_put_char(27);
             kbd_emit(c);
+            kbd_repeat_arm(scancode, false);
         }
     }
 }
@@ -479,6 +574,7 @@ static void kbd_interrupt_handler(registers_t *regs)
 void init_keyboard(void)
 {
     spinlock_init(&kbdlock);
+    spinlock_init(&repeat_lock);
     ps2_write_command(PS2_CMD_DISABLE_PORT1);
     ps2_write_command(PS2_CMD_DISABLE_PORT2);
 
@@ -502,6 +598,7 @@ void init_keyboard(void)
     kbd_send_command(KBD_CMD_ENABLE_SCAN);
 
     register_interrupt_handler(IRQ1, kbd_interrupt_handler, "Keyboard Handler");
+    task_create(kbd_repeat_task, "kbdrpt");
     log("Keyboard Initialized.", 1, 0);
 }
 
