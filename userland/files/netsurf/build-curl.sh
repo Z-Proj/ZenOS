@@ -26,6 +26,9 @@ find curl/lib -name '*.c' | xargs -P "$(nproc)" -I{} sh -c '
         -Icurl/include -Icurl/lib -I"$BEAR/bearssl/inc" -w \
         -c "$1" -o "$OBJ/$(echo "$1" | tr / _).o"' _ {} \
     || { echo "failed: curl"; exit 1; }
+clang --sysroot="$S" -isystem "$S/usr/include" -m64 -ffreestanding -mno-red-zone -fPIE -O2 \
+    -fno-stack-protector -D_GNU_SOURCE -w -c "$HERE/compat/zenres.c" -o "$OBJ/zenres.o" \
+    || { echo "failed: zenres"; exit 1; }
 rm -f "$PREFIX/lib/libcurl.a"
 llvm-ar rcs "$PREFIX/lib/libcurl.a" "$OBJ"/*.o
 cp curl/include/curl/*.h "$PREFIX/include/curl/"

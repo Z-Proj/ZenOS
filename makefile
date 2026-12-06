@@ -220,7 +220,7 @@ qemuExtended:
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
-	-smp 16 \
+	-smp 4 \
 	-serial stdio \
 	-netdev user,id=net0 \
 	-display sdl \
