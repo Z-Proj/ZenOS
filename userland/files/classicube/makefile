@@ -115,8 +115,10 @@ MAKEFLAGS += -j$(shell nproc 2>/dev/null || echo 4)
 
 all: $(APP)
 
+-include $(OBJS:.o=.d)
+
 %.o: %.c
-	$(CC) $(COMMON_CPPFLAGS) $(CPPFLAGS) $(COMMON_CFLAGS) $(CFLAGS) -c $< -o $@
+	$(CC) $(COMMON_CPPFLAGS) $(CPPFLAGS) $(COMMON_CFLAGS) $(CFLAGS) -MD -MP -c $< -o $@
 
 %.o: %.sfn
 	objcopy -I binary -O elf64-x86-64 -B i386:x86-64 $< $@
@@ -141,7 +143,7 @@ install: $(APP)
 	@$(INSTALL_HOOK)
 
 clean:
-	rm -f $(OBJS) $(APP).elf
+	rm -f $(OBJS) $(OBJS:.o=.d) $(APP).elf
 
 size: $(APP)
 	@size $(APP).elf

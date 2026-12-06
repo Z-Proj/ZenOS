@@ -2,7 +2,7 @@
  * Automatically generated C config: don't edit
  * Busybox version: 1.37.0
  */
-#define AUTOCONF_TIMESTAMP "2026-12-06 01:15:17 IST"
+#define AUTOCONF_TIMESTAMP "2026-12-06 19:53:02 IST"
 
 #define CONFIG_HAVE_DOT_CONFIG 1
 #define ENABLE_HAVE_DOT_CONFIG 1
@@ -36,10 +36,14 @@
 # define IF_INCLUDE_SUSv2(...) __VA_ARGS__
 #endif
 #define IF_NOT_INCLUDE_SUSv2(...)
-#undef CONFIG_LONG_OPTS
-#define ENABLE_LONG_OPTS 0
-#define IF_LONG_OPTS(...)
-#define IF_NOT_LONG_OPTS(...) __VA_ARGS__
+#define CONFIG_LONG_OPTS 1
+#define ENABLE_LONG_OPTS 1
+#ifdef MAKE_SUID
+# define IF_LONG_OPTS(...) __VA_ARGS__ "CONFIG_LONG_OPTS"
+#else
+# define IF_LONG_OPTS(...) __VA_ARGS__
+#endif
+#define IF_NOT_LONG_OPTS(...)
 #define CONFIG_SHOW_USAGE 1
 #define ENABLE_SHOW_USAGE 1
 #ifdef MAKE_SUID
@@ -464,10 +468,14 @@
 # define IF_FEATURE_EDITING_MAX_LEN(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_EDITING_MAX_LEN(...)
-#undef CONFIG_FEATURE_EDITING_VI
-#define ENABLE_FEATURE_EDITING_VI 0
-#define IF_FEATURE_EDITING_VI(...)
-#define IF_NOT_FEATURE_EDITING_VI(...) __VA_ARGS__
+#define CONFIG_FEATURE_EDITING_VI 1
+#define ENABLE_FEATURE_EDITING_VI 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_EDITING_VI(...) __VA_ARGS__ "CONFIG_FEATURE_EDITING_VI"
+#else
+# define IF_FEATURE_EDITING_VI(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_EDITING_VI(...)
 #define CONFIG_FEATURE_EDITING_HISTORY 128
 #define ENABLE_FEATURE_EDITING_HISTORY 1
 #ifdef MAKE_SUID
@@ -488,10 +496,14 @@
 #define ENABLE_FEATURE_EDITING_SAVE_ON_EXIT 0
 #define IF_FEATURE_EDITING_SAVE_ON_EXIT(...)
 #define IF_NOT_FEATURE_EDITING_SAVE_ON_EXIT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_REVERSE_SEARCH
-#define ENABLE_FEATURE_REVERSE_SEARCH 0
-#define IF_FEATURE_REVERSE_SEARCH(...)
-#define IF_NOT_FEATURE_REVERSE_SEARCH(...) __VA_ARGS__
+#define CONFIG_FEATURE_REVERSE_SEARCH 1
+#define ENABLE_FEATURE_REVERSE_SEARCH 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_REVERSE_SEARCH(...) __VA_ARGS__ "CONFIG_FEATURE_REVERSE_SEARCH"
+#else
+# define IF_FEATURE_REVERSE_SEARCH(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_REVERSE_SEARCH(...)
 #define CONFIG_FEATURE_TAB_COMPLETION 1
 #define ENABLE_FEATURE_TAB_COMPLETION 1
 #ifdef MAKE_SUID
@@ -604,22 +616,34 @@
 /*
  * Archival Utilities
  */
-#undef CONFIG_FEATURE_SEAMLESS_XZ
-#define ENABLE_FEATURE_SEAMLESS_XZ 0
-#define IF_FEATURE_SEAMLESS_XZ(...)
-#define IF_NOT_FEATURE_SEAMLESS_XZ(...) __VA_ARGS__
+#define CONFIG_FEATURE_SEAMLESS_XZ 1
+#define ENABLE_FEATURE_SEAMLESS_XZ 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_SEAMLESS_XZ(...) __VA_ARGS__ "CONFIG_FEATURE_SEAMLESS_XZ"
+#else
+# define IF_FEATURE_SEAMLESS_XZ(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_SEAMLESS_XZ(...)
 #undef CONFIG_FEATURE_SEAMLESS_LZMA
 #define ENABLE_FEATURE_SEAMLESS_LZMA 0
 #define IF_FEATURE_SEAMLESS_LZMA(...)
 #define IF_NOT_FEATURE_SEAMLESS_LZMA(...) __VA_ARGS__
-#undef CONFIG_FEATURE_SEAMLESS_BZ2
-#define ENABLE_FEATURE_SEAMLESS_BZ2 0
-#define IF_FEATURE_SEAMLESS_BZ2(...)
-#define IF_NOT_FEATURE_SEAMLESS_BZ2(...) __VA_ARGS__
-#undef CONFIG_FEATURE_SEAMLESS_GZ
-#define ENABLE_FEATURE_SEAMLESS_GZ 0
-#define IF_FEATURE_SEAMLESS_GZ(...)
-#define IF_NOT_FEATURE_SEAMLESS_GZ(...) __VA_ARGS__
+#define CONFIG_FEATURE_SEAMLESS_BZ2 1
+#define ENABLE_FEATURE_SEAMLESS_BZ2 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_SEAMLESS_BZ2(...) __VA_ARGS__ "CONFIG_FEATURE_SEAMLESS_BZ2"
+#else
+# define IF_FEATURE_SEAMLESS_BZ2(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_SEAMLESS_BZ2(...)
+#define CONFIG_FEATURE_SEAMLESS_GZ 1
+#define ENABLE_FEATURE_SEAMLESS_GZ 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_SEAMLESS_GZ(...) __VA_ARGS__ "CONFIG_FEATURE_SEAMLESS_GZ"
+#else
+# define IF_FEATURE_SEAMLESS_GZ(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_SEAMLESS_GZ(...)
 #undef CONFIG_FEATURE_SEAMLESS_Z
 #define ENABLE_FEATURE_SEAMLESS_Z 0
 #define IF_FEATURE_SEAMLESS_Z(...)
@@ -640,54 +664,90 @@
 #define ENABLE_UNCOMPRESS 0
 #define IF_UNCOMPRESS(...)
 #define IF_NOT_UNCOMPRESS(...) __VA_ARGS__
-#undef CONFIG_GUNZIP
-#define ENABLE_GUNZIP 0
-#define IF_GUNZIP(...)
-#define IF_NOT_GUNZIP(...) __VA_ARGS__
-#undef CONFIG_ZCAT
-#define ENABLE_ZCAT 0
-#define IF_ZCAT(...)
-#define IF_NOT_ZCAT(...) __VA_ARGS__
+#define CONFIG_GUNZIP 1
+#define ENABLE_GUNZIP 1
+#ifdef MAKE_SUID
+# define IF_GUNZIP(...) __VA_ARGS__ "CONFIG_GUNZIP"
+#else
+# define IF_GUNZIP(...) __VA_ARGS__
+#endif
+#define IF_NOT_GUNZIP(...)
+#define CONFIG_ZCAT 1
+#define ENABLE_ZCAT 1
+#ifdef MAKE_SUID
+# define IF_ZCAT(...) __VA_ARGS__ "CONFIG_ZCAT"
+#else
+# define IF_ZCAT(...) __VA_ARGS__
+#endif
+#define IF_NOT_ZCAT(...)
 #undef CONFIG_FEATURE_GUNZIP_LONG_OPTIONS
 #define ENABLE_FEATURE_GUNZIP_LONG_OPTIONS 0
 #define IF_FEATURE_GUNZIP_LONG_OPTIONS(...)
 #define IF_NOT_FEATURE_GUNZIP_LONG_OPTIONS(...) __VA_ARGS__
-#undef CONFIG_BUNZIP2
-#define ENABLE_BUNZIP2 0
-#define IF_BUNZIP2(...)
-#define IF_NOT_BUNZIP2(...) __VA_ARGS__
-#undef CONFIG_BZCAT
-#define ENABLE_BZCAT 0
-#define IF_BZCAT(...)
-#define IF_NOT_BZCAT(...) __VA_ARGS__
-#undef CONFIG_UNLZMA
-#define ENABLE_UNLZMA 0
-#define IF_UNLZMA(...)
-#define IF_NOT_UNLZMA(...) __VA_ARGS__
-#undef CONFIG_LZCAT
-#define ENABLE_LZCAT 0
-#define IF_LZCAT(...)
-#define IF_NOT_LZCAT(...) __VA_ARGS__
+#define CONFIG_BUNZIP2 1
+#define ENABLE_BUNZIP2 1
+#ifdef MAKE_SUID
+# define IF_BUNZIP2(...) __VA_ARGS__ "CONFIG_BUNZIP2"
+#else
+# define IF_BUNZIP2(...) __VA_ARGS__
+#endif
+#define IF_NOT_BUNZIP2(...)
+#define CONFIG_BZCAT 1
+#define ENABLE_BZCAT 1
+#ifdef MAKE_SUID
+# define IF_BZCAT(...) __VA_ARGS__ "CONFIG_BZCAT"
+#else
+# define IF_BZCAT(...) __VA_ARGS__
+#endif
+#define IF_NOT_BZCAT(...)
+#define CONFIG_UNLZMA 1
+#define ENABLE_UNLZMA 1
+#ifdef MAKE_SUID
+# define IF_UNLZMA(...) __VA_ARGS__ "CONFIG_UNLZMA"
+#else
+# define IF_UNLZMA(...) __VA_ARGS__
+#endif
+#define IF_NOT_UNLZMA(...)
+#define CONFIG_LZCAT 1
+#define ENABLE_LZCAT 1
+#ifdef MAKE_SUID
+# define IF_LZCAT(...) __VA_ARGS__ "CONFIG_LZCAT"
+#else
+# define IF_LZCAT(...) __VA_ARGS__
+#endif
+#define IF_NOT_LZCAT(...)
 #undef CONFIG_LZMA
 #define ENABLE_LZMA 0
 #define IF_LZMA(...)
 #define IF_NOT_LZMA(...) __VA_ARGS__
-#undef CONFIG_UNXZ
-#define ENABLE_UNXZ 0
-#define IF_UNXZ(...)
-#define IF_NOT_UNXZ(...) __VA_ARGS__
-#undef CONFIG_XZCAT
-#define ENABLE_XZCAT 0
-#define IF_XZCAT(...)
-#define IF_NOT_XZCAT(...) __VA_ARGS__
+#define CONFIG_UNXZ 1
+#define ENABLE_UNXZ 1
+#ifdef MAKE_SUID
+# define IF_UNXZ(...) __VA_ARGS__ "CONFIG_UNXZ"
+#else
+# define IF_UNXZ(...) __VA_ARGS__
+#endif
+#define IF_NOT_UNXZ(...)
+#define CONFIG_XZCAT 1
+#define ENABLE_XZCAT 1
+#ifdef MAKE_SUID
+# define IF_XZCAT(...) __VA_ARGS__ "CONFIG_XZCAT"
+#else
+# define IF_XZCAT(...) __VA_ARGS__
+#endif
+#define IF_NOT_XZCAT(...)
 #undef CONFIG_XZ
 #define ENABLE_XZ 0
 #define IF_XZ(...)
 #define IF_NOT_XZ(...) __VA_ARGS__
-#undef CONFIG_BZIP2
-#define ENABLE_BZIP2 0
-#define IF_BZIP2(...)
-#define IF_NOT_BZIP2(...) __VA_ARGS__
+#define CONFIG_BZIP2 1
+#define ENABLE_BZIP2 1
+#ifdef MAKE_SUID
+# define IF_BZIP2(...) __VA_ARGS__ "CONFIG_BZIP2"
+#else
+# define IF_BZIP2(...) __VA_ARGS__
+#endif
+#define IF_NOT_BZIP2(...)
 #define CONFIG_BZIP2_SMALL 0
 #define ENABLE_BZIP2_SMALL 1
 #ifdef MAKE_SUID
@@ -696,22 +756,38 @@
 # define IF_BZIP2_SMALL(...) __VA_ARGS__
 #endif
 #define IF_NOT_BZIP2_SMALL(...)
-#undef CONFIG_FEATURE_BZIP2_DECOMPRESS
-#define ENABLE_FEATURE_BZIP2_DECOMPRESS 0
-#define IF_FEATURE_BZIP2_DECOMPRESS(...)
-#define IF_NOT_FEATURE_BZIP2_DECOMPRESS(...) __VA_ARGS__
-#undef CONFIG_CPIO
-#define ENABLE_CPIO 0
-#define IF_CPIO(...)
-#define IF_NOT_CPIO(...) __VA_ARGS__
-#undef CONFIG_FEATURE_CPIO_O
-#define ENABLE_FEATURE_CPIO_O 0
-#define IF_FEATURE_CPIO_O(...)
-#define IF_NOT_FEATURE_CPIO_O(...) __VA_ARGS__
-#undef CONFIG_FEATURE_CPIO_P
-#define ENABLE_FEATURE_CPIO_P 0
-#define IF_FEATURE_CPIO_P(...)
-#define IF_NOT_FEATURE_CPIO_P(...) __VA_ARGS__
+#define CONFIG_FEATURE_BZIP2_DECOMPRESS 1
+#define ENABLE_FEATURE_BZIP2_DECOMPRESS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_BZIP2_DECOMPRESS(...) __VA_ARGS__ "CONFIG_FEATURE_BZIP2_DECOMPRESS"
+#else
+# define IF_FEATURE_BZIP2_DECOMPRESS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_BZIP2_DECOMPRESS(...)
+#define CONFIG_CPIO 1
+#define ENABLE_CPIO 1
+#ifdef MAKE_SUID
+# define IF_CPIO(...) __VA_ARGS__ "CONFIG_CPIO"
+#else
+# define IF_CPIO(...) __VA_ARGS__
+#endif
+#define IF_NOT_CPIO(...)
+#define CONFIG_FEATURE_CPIO_O 1
+#define ENABLE_FEATURE_CPIO_O 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_CPIO_O(...) __VA_ARGS__ "CONFIG_FEATURE_CPIO_O"
+#else
+# define IF_FEATURE_CPIO_O(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_CPIO_O(...)
+#define CONFIG_FEATURE_CPIO_P 1
+#define ENABLE_FEATURE_CPIO_P 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_CPIO_P(...) __VA_ARGS__ "CONFIG_FEATURE_CPIO_P"
+#else
+# define IF_FEATURE_CPIO_P(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_CPIO_P(...)
 #undef CONFIG_FEATURE_CPIO_IGNORE_DEVNO
 #define ENABLE_FEATURE_CPIO_IGNORE_DEVNO 0
 #define IF_FEATURE_CPIO_IGNORE_DEVNO(...)
@@ -728,10 +804,14 @@
 #define ENABLE_DPKG_DEB 0
 #define IF_DPKG_DEB(...)
 #define IF_NOT_DPKG_DEB(...) __VA_ARGS__
-#undef CONFIG_GZIP
-#define ENABLE_GZIP 0
-#define IF_GZIP(...)
-#define IF_NOT_GZIP(...) __VA_ARGS__
+#define CONFIG_GZIP 1
+#define ENABLE_GZIP 1
+#ifdef MAKE_SUID
+# define IF_GZIP(...) __VA_ARGS__ "CONFIG_GZIP"
+#else
+# define IF_GZIP(...) __VA_ARGS__
+#endif
+#define IF_NOT_GZIP(...)
 #undef CONFIG_FEATURE_GZIP_LONG_OPTIONS
 #define ENABLE_FEATURE_GZIP_LONG_OPTIONS 0
 #define IF_FEATURE_GZIP_LONG_OPTIONS(...)
@@ -748,10 +828,14 @@
 #define ENABLE_FEATURE_GZIP_LEVELS 0
 #define IF_FEATURE_GZIP_LEVELS(...)
 #define IF_NOT_FEATURE_GZIP_LEVELS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_GZIP_DECOMPRESS
-#define ENABLE_FEATURE_GZIP_DECOMPRESS 0
-#define IF_FEATURE_GZIP_DECOMPRESS(...)
-#define IF_NOT_FEATURE_GZIP_DECOMPRESS(...) __VA_ARGS__
+#define CONFIG_FEATURE_GZIP_DECOMPRESS 1
+#define ENABLE_FEATURE_GZIP_DECOMPRESS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_GZIP_DECOMPRESS(...) __VA_ARGS__ "CONFIG_FEATURE_GZIP_DECOMPRESS"
+#else
+# define IF_FEATURE_GZIP_DECOMPRESS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_GZIP_DECOMPRESS(...)
 #undef CONFIG_LZOP
 #define ENABLE_LZOP 0
 #define IF_LZOP(...)
@@ -776,26 +860,46 @@
 #define ENABLE_RPM2CPIO 0
 #define IF_RPM2CPIO(...)
 #define IF_NOT_RPM2CPIO(...) __VA_ARGS__
-#undef CONFIG_TAR
-#define ENABLE_TAR 0
-#define IF_TAR(...)
-#define IF_NOT_TAR(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TAR_LONG_OPTIONS
-#define ENABLE_FEATURE_TAR_LONG_OPTIONS 0
-#define IF_FEATURE_TAR_LONG_OPTIONS(...)
-#define IF_NOT_FEATURE_TAR_LONG_OPTIONS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TAR_CREATE
-#define ENABLE_FEATURE_TAR_CREATE 0
-#define IF_FEATURE_TAR_CREATE(...)
-#define IF_NOT_FEATURE_TAR_CREATE(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TAR_AUTODETECT
-#define ENABLE_FEATURE_TAR_AUTODETECT 0
-#define IF_FEATURE_TAR_AUTODETECT(...)
-#define IF_NOT_FEATURE_TAR_AUTODETECT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TAR_FROM
-#define ENABLE_FEATURE_TAR_FROM 0
-#define IF_FEATURE_TAR_FROM(...)
-#define IF_NOT_FEATURE_TAR_FROM(...) __VA_ARGS__
+#define CONFIG_TAR 1
+#define ENABLE_TAR 1
+#ifdef MAKE_SUID
+# define IF_TAR(...) __VA_ARGS__ "CONFIG_TAR"
+#else
+# define IF_TAR(...) __VA_ARGS__
+#endif
+#define IF_NOT_TAR(...)
+#define CONFIG_FEATURE_TAR_LONG_OPTIONS 1
+#define ENABLE_FEATURE_TAR_LONG_OPTIONS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TAR_LONG_OPTIONS(...) __VA_ARGS__ "CONFIG_FEATURE_TAR_LONG_OPTIONS"
+#else
+# define IF_FEATURE_TAR_LONG_OPTIONS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TAR_LONG_OPTIONS(...)
+#define CONFIG_FEATURE_TAR_CREATE 1
+#define ENABLE_FEATURE_TAR_CREATE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TAR_CREATE(...) __VA_ARGS__ "CONFIG_FEATURE_TAR_CREATE"
+#else
+# define IF_FEATURE_TAR_CREATE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TAR_CREATE(...)
+#define CONFIG_FEATURE_TAR_AUTODETECT 1
+#define ENABLE_FEATURE_TAR_AUTODETECT 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TAR_AUTODETECT(...) __VA_ARGS__ "CONFIG_FEATURE_TAR_AUTODETECT"
+#else
+# define IF_FEATURE_TAR_AUTODETECT(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TAR_AUTODETECT(...)
+#define CONFIG_FEATURE_TAR_FROM 1
+#define ENABLE_FEATURE_TAR_FROM 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TAR_FROM(...) __VA_ARGS__ "CONFIG_FEATURE_TAR_FROM"
+#else
+# define IF_FEATURE_TAR_FROM(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TAR_FROM(...)
 #undef CONFIG_FEATURE_TAR_OLDGNU_COMPATIBILITY
 #define ENABLE_FEATURE_TAR_OLDGNU_COMPATIBILITY 0
 #define IF_FEATURE_TAR_OLDGNU_COMPATIBILITY(...)
@@ -804,14 +908,22 @@
 #define ENABLE_FEATURE_TAR_OLDSUN_COMPATIBILITY 0
 #define IF_FEATURE_TAR_OLDSUN_COMPATIBILITY(...)
 #define IF_NOT_FEATURE_TAR_OLDSUN_COMPATIBILITY(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TAR_GNU_EXTENSIONS
-#define ENABLE_FEATURE_TAR_GNU_EXTENSIONS 0
-#define IF_FEATURE_TAR_GNU_EXTENSIONS(...)
-#define IF_NOT_FEATURE_TAR_GNU_EXTENSIONS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TAR_TO_COMMAND
-#define ENABLE_FEATURE_TAR_TO_COMMAND 0
-#define IF_FEATURE_TAR_TO_COMMAND(...)
-#define IF_NOT_FEATURE_TAR_TO_COMMAND(...) __VA_ARGS__
+#define CONFIG_FEATURE_TAR_GNU_EXTENSIONS 1
+#define ENABLE_FEATURE_TAR_GNU_EXTENSIONS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TAR_GNU_EXTENSIONS(...) __VA_ARGS__ "CONFIG_FEATURE_TAR_GNU_EXTENSIONS"
+#else
+# define IF_FEATURE_TAR_GNU_EXTENSIONS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TAR_GNU_EXTENSIONS(...)
+#define CONFIG_FEATURE_TAR_TO_COMMAND 1
+#define ENABLE_FEATURE_TAR_TO_COMMAND 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TAR_TO_COMMAND(...) __VA_ARGS__ "CONFIG_FEATURE_TAR_TO_COMMAND"
+#else
+# define IF_FEATURE_TAR_TO_COMMAND(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TAR_TO_COMMAND(...)
 #undef CONFIG_FEATURE_TAR_UNAME_GNAME
 #define ENABLE_FEATURE_TAR_UNAME_GNAME 0
 #define IF_FEATURE_TAR_UNAME_GNAME(...)
@@ -824,14 +936,22 @@
 #define ENABLE_FEATURE_TAR_SELINUX 0
 #define IF_FEATURE_TAR_SELINUX(...)
 #define IF_NOT_FEATURE_TAR_SELINUX(...) __VA_ARGS__
-#undef CONFIG_UNZIP
-#define ENABLE_UNZIP 0
-#define IF_UNZIP(...)
-#define IF_NOT_UNZIP(...) __VA_ARGS__
-#undef CONFIG_FEATURE_UNZIP_CDF
-#define ENABLE_FEATURE_UNZIP_CDF 0
-#define IF_FEATURE_UNZIP_CDF(...)
-#define IF_NOT_FEATURE_UNZIP_CDF(...) __VA_ARGS__
+#define CONFIG_UNZIP 1
+#define ENABLE_UNZIP 1
+#ifdef MAKE_SUID
+# define IF_UNZIP(...) __VA_ARGS__ "CONFIG_UNZIP"
+#else
+# define IF_UNZIP(...) __VA_ARGS__
+#endif
+#define IF_NOT_UNZIP(...)
+#define CONFIG_FEATURE_UNZIP_CDF 1
+#define ENABLE_FEATURE_UNZIP_CDF 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_UNZIP_CDF(...) __VA_ARGS__ "CONFIG_FEATURE_UNZIP_CDF"
+#else
+# define IF_FEATURE_UNZIP_CDF(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_UNZIP_CDF(...)
 #undef CONFIG_FEATURE_UNZIP_BZIP2
 #define ENABLE_FEATURE_UNZIP_BZIP2 0
 #define IF_FEATURE_UNZIP_BZIP2(...)
@@ -948,18 +1068,30 @@
 #define ENABLE_CHROOT 0
 #define IF_CHROOT(...)
 #define IF_NOT_CHROOT(...) __VA_ARGS__
-#undef CONFIG_CKSUM
-#define ENABLE_CKSUM 0
-#define IF_CKSUM(...)
-#define IF_NOT_CKSUM(...) __VA_ARGS__
-#undef CONFIG_CRC32
-#define ENABLE_CRC32 0
-#define IF_CRC32(...)
-#define IF_NOT_CRC32(...) __VA_ARGS__
-#undef CONFIG_COMM
-#define ENABLE_COMM 0
-#define IF_COMM(...)
-#define IF_NOT_COMM(...) __VA_ARGS__
+#define CONFIG_CKSUM 1
+#define ENABLE_CKSUM 1
+#ifdef MAKE_SUID
+# define IF_CKSUM(...) __VA_ARGS__ "CONFIG_CKSUM"
+#else
+# define IF_CKSUM(...) __VA_ARGS__
+#endif
+#define IF_NOT_CKSUM(...)
+#define CONFIG_CRC32 1
+#define ENABLE_CRC32 1
+#ifdef MAKE_SUID
+# define IF_CRC32(...) __VA_ARGS__ "CONFIG_CRC32"
+#else
+# define IF_CRC32(...) __VA_ARGS__
+#endif
+#define IF_NOT_CRC32(...)
+#define CONFIG_COMM 1
+#define ENABLE_COMM 1
+#ifdef MAKE_SUID
+# define IF_COMM(...) __VA_ARGS__ "CONFIG_COMM"
+#else
+# define IF_COMM(...) __VA_ARGS__
+#endif
+#define IF_NOT_COMM(...)
 #define CONFIG_CP 1
 #define ENABLE_CP 1
 #ifdef MAKE_SUID
@@ -968,10 +1100,14 @@
 # define IF_CP(...) __VA_ARGS__
 #endif
 #define IF_NOT_CP(...)
-#undef CONFIG_FEATURE_CP_LONG_OPTIONS
-#define ENABLE_FEATURE_CP_LONG_OPTIONS 0
-#define IF_FEATURE_CP_LONG_OPTIONS(...)
-#define IF_NOT_FEATURE_CP_LONG_OPTIONS(...) __VA_ARGS__
+#define CONFIG_FEATURE_CP_LONG_OPTIONS 1
+#define ENABLE_FEATURE_CP_LONG_OPTIONS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_CP_LONG_OPTIONS(...) __VA_ARGS__ "CONFIG_FEATURE_CP_LONG_OPTIONS"
+#else
+# define IF_FEATURE_CP_LONG_OPTIONS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_CP_LONG_OPTIONS(...)
 #undef CONFIG_FEATURE_CP_REFLINK
 #define ENABLE_FEATURE_CP_REFLINK 0
 #define IF_FEATURE_CP_REFLINK(...)
@@ -1068,14 +1204,22 @@
 # define IF_DIRNAME(...) __VA_ARGS__
 #endif
 #define IF_NOT_DIRNAME(...)
-#undef CONFIG_DOS2UNIX
-#define ENABLE_DOS2UNIX 0
-#define IF_DOS2UNIX(...)
-#define IF_NOT_DOS2UNIX(...) __VA_ARGS__
-#undef CONFIG_UNIX2DOS
-#define ENABLE_UNIX2DOS 0
-#define IF_UNIX2DOS(...)
-#define IF_NOT_UNIX2DOS(...) __VA_ARGS__
+#define CONFIG_DOS2UNIX 1
+#define ENABLE_DOS2UNIX 1
+#ifdef MAKE_SUID
+# define IF_DOS2UNIX(...) __VA_ARGS__ "CONFIG_DOS2UNIX"
+#else
+# define IF_DOS2UNIX(...) __VA_ARGS__
+#endif
+#define IF_NOT_DOS2UNIX(...)
+#define CONFIG_UNIX2DOS 1
+#define ENABLE_UNIX2DOS 1
+#ifdef MAKE_SUID
+# define IF_UNIX2DOS(...) __VA_ARGS__ "CONFIG_UNIX2DOS"
+#else
+# define IF_UNIX2DOS(...) __VA_ARGS__
+#endif
+#define IF_NOT_UNIX2DOS(...)
 #define CONFIG_DU 1
 #define ENABLE_DU 1
 #ifdef MAKE_SUID
@@ -1116,26 +1260,46 @@
 # define IF_ENV(...) __VA_ARGS__
 #endif
 #define IF_NOT_ENV(...)
-#undef CONFIG_EXPAND
-#define ENABLE_EXPAND 0
-#define IF_EXPAND(...)
-#define IF_NOT_EXPAND(...) __VA_ARGS__
-#undef CONFIG_UNEXPAND
-#define ENABLE_UNEXPAND 0
-#define IF_UNEXPAND(...)
-#define IF_NOT_UNEXPAND(...) __VA_ARGS__
-#undef CONFIG_EXPR
-#define ENABLE_EXPR 0
-#define IF_EXPR(...)
-#define IF_NOT_EXPR(...) __VA_ARGS__
-#undef CONFIG_EXPR_MATH_SUPPORT_64
-#define ENABLE_EXPR_MATH_SUPPORT_64 0
-#define IF_EXPR_MATH_SUPPORT_64(...)
-#define IF_NOT_EXPR_MATH_SUPPORT_64(...) __VA_ARGS__
-#undef CONFIG_FACTOR
-#define ENABLE_FACTOR 0
-#define IF_FACTOR(...)
-#define IF_NOT_FACTOR(...) __VA_ARGS__
+#define CONFIG_EXPAND 1
+#define ENABLE_EXPAND 1
+#ifdef MAKE_SUID
+# define IF_EXPAND(...) __VA_ARGS__ "CONFIG_EXPAND"
+#else
+# define IF_EXPAND(...) __VA_ARGS__
+#endif
+#define IF_NOT_EXPAND(...)
+#define CONFIG_UNEXPAND 1
+#define ENABLE_UNEXPAND 1
+#ifdef MAKE_SUID
+# define IF_UNEXPAND(...) __VA_ARGS__ "CONFIG_UNEXPAND"
+#else
+# define IF_UNEXPAND(...) __VA_ARGS__
+#endif
+#define IF_NOT_UNEXPAND(...)
+#define CONFIG_EXPR 1
+#define ENABLE_EXPR 1
+#ifdef MAKE_SUID
+# define IF_EXPR(...) __VA_ARGS__ "CONFIG_EXPR"
+#else
+# define IF_EXPR(...) __VA_ARGS__
+#endif
+#define IF_NOT_EXPR(...)
+#define CONFIG_EXPR_MATH_SUPPORT_64 1
+#define ENABLE_EXPR_MATH_SUPPORT_64 1
+#ifdef MAKE_SUID
+# define IF_EXPR_MATH_SUPPORT_64(...) __VA_ARGS__ "CONFIG_EXPR_MATH_SUPPORT_64"
+#else
+# define IF_EXPR_MATH_SUPPORT_64(...) __VA_ARGS__
+#endif
+#define IF_NOT_EXPR_MATH_SUPPORT_64(...)
+#define CONFIG_FACTOR 1
+#define ENABLE_FACTOR 1
+#ifdef MAKE_SUID
+# define IF_FACTOR(...) __VA_ARGS__ "CONFIG_FACTOR"
+#else
+# define IF_FACTOR(...) __VA_ARGS__
+#endif
+#define IF_NOT_FACTOR(...)
 #define CONFIG_FALSE 1
 #define ENABLE_FALSE 1
 #ifdef MAKE_SUID
@@ -1144,10 +1308,14 @@
 # define IF_FALSE(...) __VA_ARGS__
 #endif
 #define IF_NOT_FALSE(...)
-#undef CONFIG_FOLD
-#define ENABLE_FOLD 0
-#define IF_FOLD(...)
-#define IF_NOT_FOLD(...) __VA_ARGS__
+#define CONFIG_FOLD 1
+#define ENABLE_FOLD 1
+#ifdef MAKE_SUID
+# define IF_FOLD(...) __VA_ARGS__ "CONFIG_FOLD"
+#else
+# define IF_FOLD(...) __VA_ARGS__
+#endif
+#define IF_NOT_FOLD(...)
 #define CONFIG_HEAD 1
 #define ENABLE_HEAD 1
 #ifdef MAKE_SUID
@@ -1168,14 +1336,22 @@
 #define ENABLE_HOSTID 0
 #define IF_HOSTID(...)
 #define IF_NOT_HOSTID(...) __VA_ARGS__
-#undef CONFIG_ID
-#define ENABLE_ID 0
-#define IF_ID(...)
-#define IF_NOT_ID(...) __VA_ARGS__
-#undef CONFIG_GROUPS
-#define ENABLE_GROUPS 0
-#define IF_GROUPS(...)
-#define IF_NOT_GROUPS(...) __VA_ARGS__
+#define CONFIG_ID 1
+#define ENABLE_ID 1
+#ifdef MAKE_SUID
+# define IF_ID(...) __VA_ARGS__ "CONFIG_ID"
+#else
+# define IF_ID(...) __VA_ARGS__
+#endif
+#define IF_NOT_ID(...)
+#define CONFIG_GROUPS 1
+#define ENABLE_GROUPS 1
+#ifdef MAKE_SUID
+# define IF_GROUPS(...) __VA_ARGS__ "CONFIG_GROUPS"
+#else
+# define IF_GROUPS(...) __VA_ARGS__
+#endif
+#define IF_NOT_GROUPS(...)
 #define CONFIG_INSTALL 1
 #define ENABLE_INSTALL 1
 #ifdef MAKE_SUID
@@ -1200,10 +1376,14 @@
 # define IF_LN(...) __VA_ARGS__
 #endif
 #define IF_NOT_LN(...)
-#undef CONFIG_LOGNAME
-#define ENABLE_LOGNAME 0
-#define IF_LOGNAME(...)
-#define IF_NOT_LOGNAME(...) __VA_ARGS__
+#define CONFIG_LOGNAME 1
+#define ENABLE_LOGNAME 1
+#ifdef MAKE_SUID
+# define IF_LOGNAME(...) __VA_ARGS__ "CONFIG_LOGNAME"
+#else
+# define IF_LOGNAME(...) __VA_ARGS__
+#endif
+#define IF_NOT_LOGNAME(...)
 #define CONFIG_LS 1
 #define ENABLE_LS 1
 #ifdef MAKE_SUID
@@ -1268,38 +1448,70 @@
 # define IF_FEATURE_LS_USERNAME(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_LS_USERNAME(...)
-#undef CONFIG_FEATURE_LS_COLOR
-#define ENABLE_FEATURE_LS_COLOR 0
-#define IF_FEATURE_LS_COLOR(...)
-#define IF_NOT_FEATURE_LS_COLOR(...) __VA_ARGS__
-#undef CONFIG_FEATURE_LS_COLOR_IS_DEFAULT
-#define ENABLE_FEATURE_LS_COLOR_IS_DEFAULT 0
-#define IF_FEATURE_LS_COLOR_IS_DEFAULT(...)
-#define IF_NOT_FEATURE_LS_COLOR_IS_DEFAULT(...) __VA_ARGS__
-#undef CONFIG_MD5SUM
-#define ENABLE_MD5SUM 0
-#define IF_MD5SUM(...)
-#define IF_NOT_MD5SUM(...) __VA_ARGS__
-#undef CONFIG_SHA1SUM
-#define ENABLE_SHA1SUM 0
-#define IF_SHA1SUM(...)
-#define IF_NOT_SHA1SUM(...) __VA_ARGS__
-#undef CONFIG_SHA256SUM
-#define ENABLE_SHA256SUM 0
-#define IF_SHA256SUM(...)
-#define IF_NOT_SHA256SUM(...) __VA_ARGS__
-#undef CONFIG_SHA512SUM
-#define ENABLE_SHA512SUM 0
-#define IF_SHA512SUM(...)
-#define IF_NOT_SHA512SUM(...) __VA_ARGS__
+#define CONFIG_FEATURE_LS_COLOR 1
+#define ENABLE_FEATURE_LS_COLOR 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LS_COLOR(...) __VA_ARGS__ "CONFIG_FEATURE_LS_COLOR"
+#else
+# define IF_FEATURE_LS_COLOR(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LS_COLOR(...)
+#define CONFIG_FEATURE_LS_COLOR_IS_DEFAULT 1
+#define ENABLE_FEATURE_LS_COLOR_IS_DEFAULT 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LS_COLOR_IS_DEFAULT(...) __VA_ARGS__ "CONFIG_FEATURE_LS_COLOR_IS_DEFAULT"
+#else
+# define IF_FEATURE_LS_COLOR_IS_DEFAULT(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LS_COLOR_IS_DEFAULT(...)
+#define CONFIG_MD5SUM 1
+#define ENABLE_MD5SUM 1
+#ifdef MAKE_SUID
+# define IF_MD5SUM(...) __VA_ARGS__ "CONFIG_MD5SUM"
+#else
+# define IF_MD5SUM(...) __VA_ARGS__
+#endif
+#define IF_NOT_MD5SUM(...)
+#define CONFIG_SHA1SUM 1
+#define ENABLE_SHA1SUM 1
+#ifdef MAKE_SUID
+# define IF_SHA1SUM(...) __VA_ARGS__ "CONFIG_SHA1SUM"
+#else
+# define IF_SHA1SUM(...) __VA_ARGS__
+#endif
+#define IF_NOT_SHA1SUM(...)
+#define CONFIG_SHA256SUM 1
+#define ENABLE_SHA256SUM 1
+#ifdef MAKE_SUID
+# define IF_SHA256SUM(...) __VA_ARGS__ "CONFIG_SHA256SUM"
+#else
+# define IF_SHA256SUM(...) __VA_ARGS__
+#endif
+#define IF_NOT_SHA256SUM(...)
+#define CONFIG_SHA512SUM 1
+#define ENABLE_SHA512SUM 1
+#ifdef MAKE_SUID
+# define IF_SHA512SUM(...) __VA_ARGS__ "CONFIG_SHA512SUM"
+#else
+# define IF_SHA512SUM(...) __VA_ARGS__
+#endif
+#define IF_NOT_SHA512SUM(...)
 #undef CONFIG_SHA3SUM
 #define ENABLE_SHA3SUM 0
 #define IF_SHA3SUM(...)
 #define IF_NOT_SHA3SUM(...) __VA_ARGS__
-#undef CONFIG_FEATURE_MD5_SHA1_SUM_CHECK
-#define ENABLE_FEATURE_MD5_SHA1_SUM_CHECK 0
-#define IF_FEATURE_MD5_SHA1_SUM_CHECK(...)
-#define IF_NOT_FEATURE_MD5_SHA1_SUM_CHECK(...) __VA_ARGS__
+
+/*
+ * Common options for md5sum, sha1sum, sha256sum, sha512sum, sha3sum
+ */
+#define CONFIG_FEATURE_MD5_SHA1_SUM_CHECK 1
+#define ENABLE_FEATURE_MD5_SHA1_SUM_CHECK 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_MD5_SHA1_SUM_CHECK(...) __VA_ARGS__ "CONFIG_FEATURE_MD5_SHA1_SUM_CHECK"
+#else
+# define IF_FEATURE_MD5_SHA1_SUM_CHECK(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_MD5_SHA1_SUM_CHECK(...)
 #define CONFIG_MKDIR 1
 #define ENABLE_MKDIR 1
 #ifdef MAKE_SUID
@@ -1316,10 +1528,14 @@
 #define ENABLE_MKNOD 0
 #define IF_MKNOD(...)
 #define IF_NOT_MKNOD(...) __VA_ARGS__
-#undef CONFIG_MKTEMP
-#define ENABLE_MKTEMP 0
-#define IF_MKTEMP(...)
-#define IF_NOT_MKTEMP(...) __VA_ARGS__
+#define CONFIG_MKTEMP 1
+#define ENABLE_MKTEMP 1
+#ifdef MAKE_SUID
+# define IF_MKTEMP(...) __VA_ARGS__ "CONFIG_MKTEMP"
+#else
+# define IF_MKTEMP(...) __VA_ARGS__
+#endif
+#define IF_NOT_MKTEMP(...)
 #define CONFIG_MV 1
 #define ENABLE_MV 1
 #ifdef MAKE_SUID
@@ -1332,30 +1548,54 @@
 #define ENABLE_NICE 0
 #define IF_NICE(...)
 #define IF_NOT_NICE(...) __VA_ARGS__
-#undef CONFIG_NL
-#define ENABLE_NL 0
-#define IF_NL(...)
-#define IF_NOT_NL(...) __VA_ARGS__
-#undef CONFIG_NOHUP
-#define ENABLE_NOHUP 0
-#define IF_NOHUP(...)
-#define IF_NOT_NOHUP(...) __VA_ARGS__
-#undef CONFIG_NPROC
-#define ENABLE_NPROC 0
-#define IF_NPROC(...)
-#define IF_NOT_NPROC(...) __VA_ARGS__
-#undef CONFIG_OD
-#define ENABLE_OD 0
-#define IF_OD(...)
-#define IF_NOT_OD(...) __VA_ARGS__
-#undef CONFIG_PASTE
-#define ENABLE_PASTE 0
-#define IF_PASTE(...)
-#define IF_NOT_PASTE(...) __VA_ARGS__
-#undef CONFIG_PRINTENV
-#define ENABLE_PRINTENV 0
-#define IF_PRINTENV(...)
-#define IF_NOT_PRINTENV(...) __VA_ARGS__
+#define CONFIG_NL 1
+#define ENABLE_NL 1
+#ifdef MAKE_SUID
+# define IF_NL(...) __VA_ARGS__ "CONFIG_NL"
+#else
+# define IF_NL(...) __VA_ARGS__
+#endif
+#define IF_NOT_NL(...)
+#define CONFIG_NOHUP 1
+#define ENABLE_NOHUP 1
+#ifdef MAKE_SUID
+# define IF_NOHUP(...) __VA_ARGS__ "CONFIG_NOHUP"
+#else
+# define IF_NOHUP(...) __VA_ARGS__
+#endif
+#define IF_NOT_NOHUP(...)
+#define CONFIG_NPROC 1
+#define ENABLE_NPROC 1
+#ifdef MAKE_SUID
+# define IF_NPROC(...) __VA_ARGS__ "CONFIG_NPROC"
+#else
+# define IF_NPROC(...) __VA_ARGS__
+#endif
+#define IF_NOT_NPROC(...)
+#define CONFIG_OD 1
+#define ENABLE_OD 1
+#ifdef MAKE_SUID
+# define IF_OD(...) __VA_ARGS__ "CONFIG_OD"
+#else
+# define IF_OD(...) __VA_ARGS__
+#endif
+#define IF_NOT_OD(...)
+#define CONFIG_PASTE 1
+#define ENABLE_PASTE 1
+#ifdef MAKE_SUID
+# define IF_PASTE(...) __VA_ARGS__ "CONFIG_PASTE"
+#else
+# define IF_PASTE(...) __VA_ARGS__
+#endif
+#define IF_NOT_PASTE(...)
+#define CONFIG_PRINTENV 1
+#define ENABLE_PRINTENV 1
+#ifdef MAKE_SUID
+# define IF_PRINTENV(...) __VA_ARGS__ "CONFIG_PRINTENV"
+#else
+# define IF_PRINTENV(...) __VA_ARGS__
+#endif
+#define IF_NOT_PRINTENV(...)
 #define CONFIG_PRINTF 1
 #define ENABLE_PRINTF 1
 #ifdef MAKE_SUID
@@ -1412,18 +1652,26 @@
 # define IF_RMDIR(...) __VA_ARGS__
 #endif
 #define IF_NOT_RMDIR(...)
-#undef CONFIG_SEQ
-#define ENABLE_SEQ 0
-#define IF_SEQ(...)
-#define IF_NOT_SEQ(...) __VA_ARGS__
+#define CONFIG_SEQ 1
+#define ENABLE_SEQ 1
+#ifdef MAKE_SUID
+# define IF_SEQ(...) __VA_ARGS__ "CONFIG_SEQ"
+#else
+# define IF_SEQ(...) __VA_ARGS__
+#endif
+#define IF_NOT_SEQ(...)
 #undef CONFIG_SHRED
 #define ENABLE_SHRED 0
 #define IF_SHRED(...)
 #define IF_NOT_SHRED(...) __VA_ARGS__
-#undef CONFIG_SHUF
-#define ENABLE_SHUF 0
-#define IF_SHUF(...)
-#define IF_NOT_SHUF(...) __VA_ARGS__
+#define CONFIG_SHUF 1
+#define ENABLE_SHUF 1
+#ifdef MAKE_SUID
+# define IF_SHUF(...) __VA_ARGS__ "CONFIG_SHUF"
+#else
+# define IF_SHUF(...) __VA_ARGS__
+#endif
+#define IF_NOT_SHUF(...)
 #define CONFIG_SLEEP 1
 #define ENABLE_SLEEP 1
 #ifdef MAKE_SUID
@@ -1460,14 +1708,22 @@
 #define ENABLE_FEATURE_SORT_OPTIMIZE_MEMORY 0
 #define IF_FEATURE_SORT_OPTIMIZE_MEMORY(...)
 #define IF_NOT_FEATURE_SORT_OPTIMIZE_MEMORY(...) __VA_ARGS__
-#undef CONFIG_SPLIT
-#define ENABLE_SPLIT 0
-#define IF_SPLIT(...)
-#define IF_NOT_SPLIT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_SPLIT_FANCY
-#define ENABLE_FEATURE_SPLIT_FANCY 0
-#define IF_FEATURE_SPLIT_FANCY(...)
-#define IF_NOT_FEATURE_SPLIT_FANCY(...) __VA_ARGS__
+#define CONFIG_SPLIT 1
+#define ENABLE_SPLIT 1
+#ifdef MAKE_SUID
+# define IF_SPLIT(...) __VA_ARGS__ "CONFIG_SPLIT"
+#else
+# define IF_SPLIT(...) __VA_ARGS__
+#endif
+#define IF_NOT_SPLIT(...)
+#define CONFIG_FEATURE_SPLIT_FANCY 1
+#define ENABLE_FEATURE_SPLIT_FANCY 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_SPLIT_FANCY(...) __VA_ARGS__ "CONFIG_FEATURE_SPLIT_FANCY"
+#else
+# define IF_FEATURE_SPLIT_FANCY(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_SPLIT_FANCY(...)
 #define CONFIG_STAT 1
 #define ENABLE_STAT 1
 #ifdef MAKE_SUID
@@ -1492,10 +1748,14 @@
 # define IF_FEATURE_STAT_FILESYSTEM(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_STAT_FILESYSTEM(...)
-#undef CONFIG_STTY
-#define ENABLE_STTY 0
-#define IF_STTY(...)
-#define IF_NOT_STTY(...) __VA_ARGS__
+#define CONFIG_STTY 1
+#define ENABLE_STTY 1
+#ifdef MAKE_SUID
+# define IF_STTY(...) __VA_ARGS__ "CONFIG_STTY"
+#else
+# define IF_STTY(...) __VA_ARGS__
+#endif
+#define IF_NOT_STTY(...)
 #undef CONFIG_SUM
 #define ENABLE_SUM 0
 #define IF_SUM(...)
@@ -1512,10 +1772,14 @@
 #define ENABLE_FSYNC 0
 #define IF_FSYNC(...)
 #define IF_NOT_FSYNC(...) __VA_ARGS__
-#undef CONFIG_TAC
-#define ENABLE_TAC 0
-#define IF_TAC(...)
-#define IF_NOT_TAC(...) __VA_ARGS__
+#define CONFIG_TAC 1
+#define ENABLE_TAC 1
+#ifdef MAKE_SUID
+# define IF_TAC(...) __VA_ARGS__ "CONFIG_TAC"
+#else
+# define IF_TAC(...) __VA_ARGS__
+#endif
+#define IF_NOT_TAC(...)
 #define CONFIG_TAIL 1
 #define ENABLE_TAIL 1
 #ifdef MAKE_SUID
@@ -1572,10 +1836,14 @@
 #define ENABLE_FEATURE_TEST_64 0
 #define IF_FEATURE_TEST_64(...)
 #define IF_NOT_FEATURE_TEST_64(...) __VA_ARGS__
-#undef CONFIG_TIMEOUT
-#define ENABLE_TIMEOUT 0
-#define IF_TIMEOUT(...)
-#define IF_NOT_TIMEOUT(...) __VA_ARGS__
+#define CONFIG_TIMEOUT 1
+#define ENABLE_TIMEOUT 1
+#ifdef MAKE_SUID
+# define IF_TIMEOUT(...) __VA_ARGS__ "CONFIG_TIMEOUT"
+#else
+# define IF_TIMEOUT(...) __VA_ARGS__
+#endif
+#define IF_NOT_TIMEOUT(...)
 #define CONFIG_TOUCH 1
 #define ENABLE_TOUCH 1
 #ifdef MAKE_SUID
@@ -1616,18 +1884,26 @@
 # define IF_TRUE(...) __VA_ARGS__
 #endif
 #define IF_NOT_TRUE(...)
-#undef CONFIG_TRUNCATE
-#define ENABLE_TRUNCATE 0
-#define IF_TRUNCATE(...)
-#define IF_NOT_TRUNCATE(...) __VA_ARGS__
+#define CONFIG_TRUNCATE 1
+#define ENABLE_TRUNCATE 1
+#ifdef MAKE_SUID
+# define IF_TRUNCATE(...) __VA_ARGS__ "CONFIG_TRUNCATE"
+#else
+# define IF_TRUNCATE(...) __VA_ARGS__
+#endif
+#define IF_NOT_TRUNCATE(...)
 #undef CONFIG_TSORT
 #define ENABLE_TSORT 0
 #define IF_TSORT(...)
 #define IF_NOT_TSORT(...) __VA_ARGS__
-#undef CONFIG_TTY
-#define ENABLE_TTY 0
-#define IF_TTY(...)
-#define IF_NOT_TTY(...) __VA_ARGS__
+#define CONFIG_TTY 1
+#define ENABLE_TTY 1
+#ifdef MAKE_SUID
+# define IF_TTY(...) __VA_ARGS__ "CONFIG_TTY"
+#else
+# define IF_TTY(...) __VA_ARGS__
+#endif
+#define IF_NOT_TTY(...)
 #define CONFIG_UNAME 1
 #define ENABLE_UNAME 1
 #ifdef MAKE_SUID
@@ -1648,30 +1924,46 @@
 #define ENABLE_BB_ARCH 0
 #define IF_BB_ARCH(...)
 #define IF_NOT_BB_ARCH(...) __VA_ARGS__
-#undef CONFIG_UNIQ
-#define ENABLE_UNIQ 0
-#define IF_UNIQ(...)
-#define IF_NOT_UNIQ(...) __VA_ARGS__
+#define CONFIG_UNIQ 1
+#define ENABLE_UNIQ 1
+#ifdef MAKE_SUID
+# define IF_UNIQ(...) __VA_ARGS__ "CONFIG_UNIQ"
+#else
+# define IF_UNIQ(...) __VA_ARGS__
+#endif
+#define IF_NOT_UNIQ(...)
 #undef CONFIG_UNLINK
 #define ENABLE_UNLINK 0
 #define IF_UNLINK(...)
 #define IF_NOT_UNLINK(...) __VA_ARGS__
-#undef CONFIG_USLEEP
-#define ENABLE_USLEEP 0
-#define IF_USLEEP(...)
-#define IF_NOT_USLEEP(...) __VA_ARGS__
+#define CONFIG_USLEEP 1
+#define ENABLE_USLEEP 1
+#ifdef MAKE_SUID
+# define IF_USLEEP(...) __VA_ARGS__ "CONFIG_USLEEP"
+#else
+# define IF_USLEEP(...) __VA_ARGS__
+#endif
+#define IF_NOT_USLEEP(...)
 #undef CONFIG_UUDECODE
 #define ENABLE_UUDECODE 0
 #define IF_UUDECODE(...)
 #define IF_NOT_UUDECODE(...) __VA_ARGS__
-#undef CONFIG_BASE32
-#define ENABLE_BASE32 0
-#define IF_BASE32(...)
-#define IF_NOT_BASE32(...) __VA_ARGS__
-#undef CONFIG_BASE64
-#define ENABLE_BASE64 0
-#define IF_BASE64(...)
-#define IF_NOT_BASE64(...) __VA_ARGS__
+#define CONFIG_BASE32 1
+#define ENABLE_BASE32 1
+#ifdef MAKE_SUID
+# define IF_BASE32(...) __VA_ARGS__ "CONFIG_BASE32"
+#else
+# define IF_BASE32(...) __VA_ARGS__
+#endif
+#define IF_NOT_BASE32(...)
+#define CONFIG_BASE64 1
+#define ENABLE_BASE64 1
+#ifdef MAKE_SUID
+# define IF_BASE64(...) __VA_ARGS__ "CONFIG_BASE64"
+#else
+# define IF_BASE64(...) __VA_ARGS__
+#endif
+#define IF_NOT_BASE64(...)
 #undef CONFIG_UUENCODE
 #define ENABLE_UUENCODE 0
 #define IF_UUENCODE(...)
@@ -1704,10 +1996,14 @@
 #define ENABLE_USERS 0
 #define IF_USERS(...)
 #define IF_NOT_USERS(...) __VA_ARGS__
-#undef CONFIG_WHOAMI
-#define ENABLE_WHOAMI 0
-#define IF_WHOAMI(...)
-#define IF_NOT_WHOAMI(...) __VA_ARGS__
+#define CONFIG_WHOAMI 1
+#define ENABLE_WHOAMI 1
+#ifdef MAKE_SUID
+# define IF_WHOAMI(...) __VA_ARGS__ "CONFIG_WHOAMI"
+#else
+# define IF_WHOAMI(...) __VA_ARGS__
+#endif
+#define IF_NOT_WHOAMI(...)
 #define CONFIG_YES 1
 #define ENABLE_YES 1
 #ifdef MAKE_SUID
@@ -1784,10 +2080,14 @@
 #define ENABLE_OPENVT 0
 #define IF_OPENVT(...)
 #define IF_NOT_OPENVT(...) __VA_ARGS__
-#undef CONFIG_RESET
-#define ENABLE_RESET 0
-#define IF_RESET(...)
-#define IF_NOT_RESET(...) __VA_ARGS__
+#define CONFIG_RESET 1
+#define ENABLE_RESET 1
+#ifdef MAKE_SUID
+# define IF_RESET(...) __VA_ARGS__ "CONFIG_RESET"
+#else
+# define IF_RESET(...) __VA_ARGS__
+#endif
+#define IF_NOT_RESET(...)
 #undef CONFIG_RESIZE
 #define ENABLE_RESIZE 0
 #define IF_RESIZE(...)
@@ -1904,30 +2204,54 @@
 # define IF_FEATURE_AWK_GNU_EXTENSIONS(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_AWK_GNU_EXTENSIONS(...)
-#undef CONFIG_CMP
-#define ENABLE_CMP 0
-#define IF_CMP(...)
-#define IF_NOT_CMP(...) __VA_ARGS__
-#undef CONFIG_DIFF
-#define ENABLE_DIFF 0
-#define IF_DIFF(...)
-#define IF_NOT_DIFF(...) __VA_ARGS__
-#undef CONFIG_FEATURE_DIFF_LONG_OPTIONS
-#define ENABLE_FEATURE_DIFF_LONG_OPTIONS 0
-#define IF_FEATURE_DIFF_LONG_OPTIONS(...)
-#define IF_NOT_FEATURE_DIFF_LONG_OPTIONS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_DIFF_DIR
-#define ENABLE_FEATURE_DIFF_DIR 0
-#define IF_FEATURE_DIFF_DIR(...)
-#define IF_NOT_FEATURE_DIFF_DIR(...) __VA_ARGS__
-#undef CONFIG_ED
-#define ENABLE_ED 0
-#define IF_ED(...)
-#define IF_NOT_ED(...) __VA_ARGS__
-#undef CONFIG_PATCH
-#define ENABLE_PATCH 0
-#define IF_PATCH(...)
-#define IF_NOT_PATCH(...) __VA_ARGS__
+#define CONFIG_CMP 1
+#define ENABLE_CMP 1
+#ifdef MAKE_SUID
+# define IF_CMP(...) __VA_ARGS__ "CONFIG_CMP"
+#else
+# define IF_CMP(...) __VA_ARGS__
+#endif
+#define IF_NOT_CMP(...)
+#define CONFIG_DIFF 1
+#define ENABLE_DIFF 1
+#ifdef MAKE_SUID
+# define IF_DIFF(...) __VA_ARGS__ "CONFIG_DIFF"
+#else
+# define IF_DIFF(...) __VA_ARGS__
+#endif
+#define IF_NOT_DIFF(...)
+#define CONFIG_FEATURE_DIFF_LONG_OPTIONS 1
+#define ENABLE_FEATURE_DIFF_LONG_OPTIONS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_DIFF_LONG_OPTIONS(...) __VA_ARGS__ "CONFIG_FEATURE_DIFF_LONG_OPTIONS"
+#else
+# define IF_FEATURE_DIFF_LONG_OPTIONS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_DIFF_LONG_OPTIONS(...)
+#define CONFIG_FEATURE_DIFF_DIR 1
+#define ENABLE_FEATURE_DIFF_DIR 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_DIFF_DIR(...) __VA_ARGS__ "CONFIG_FEATURE_DIFF_DIR"
+#else
+# define IF_FEATURE_DIFF_DIR(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_DIFF_DIR(...)
+#define CONFIG_ED 1
+#define ENABLE_ED 1
+#ifdef MAKE_SUID
+# define IF_ED(...) __VA_ARGS__ "CONFIG_ED"
+#else
+# define IF_ED(...) __VA_ARGS__
+#endif
+#define IF_NOT_ED(...)
+#define CONFIG_PATCH 1
+#define ENABLE_PATCH 1
+#ifdef MAKE_SUID
+# define IF_PATCH(...) __VA_ARGS__ "CONFIG_PATCH"
+#else
+# define IF_PATCH(...) __VA_ARGS__
+#endif
+#define IF_NOT_PATCH(...)
 #define CONFIG_SED 1
 #define ENABLE_SED 1
 #ifdef MAKE_SUID
@@ -1936,11 +2260,15 @@
 # define IF_SED(...) __VA_ARGS__
 #endif
 #define IF_NOT_SED(...)
-#undef CONFIG_VI
-#define ENABLE_VI 0
-#define IF_VI(...)
-#define IF_NOT_VI(...) __VA_ARGS__
-#define CONFIG_FEATURE_VI_MAX_LEN 0
+#define CONFIG_VI 1
+#define ENABLE_VI 1
+#ifdef MAKE_SUID
+# define IF_VI(...) __VA_ARGS__ "CONFIG_VI"
+#else
+# define IF_VI(...) __VA_ARGS__
+#endif
+#define IF_NOT_VI(...)
+#define CONFIG_FEATURE_VI_MAX_LEN 4096
 #define ENABLE_FEATURE_VI_MAX_LEN 1
 #ifdef MAKE_SUID
 # define IF_FEATURE_VI_MAX_LEN(...) __VA_ARGS__ "CONFIG_FEATURE_VI_MAX_LEN"
@@ -1952,63 +2280,115 @@
 #define ENABLE_FEATURE_VI_8BIT 0
 #define IF_FEATURE_VI_8BIT(...)
 #define IF_NOT_FEATURE_VI_8BIT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_COLON
-#define ENABLE_FEATURE_VI_COLON 0
-#define IF_FEATURE_VI_COLON(...)
-#define IF_NOT_FEATURE_VI_COLON(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_COLON_EXPAND
-#define ENABLE_FEATURE_VI_COLON_EXPAND 0
-#define IF_FEATURE_VI_COLON_EXPAND(...)
-#define IF_NOT_FEATURE_VI_COLON_EXPAND(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_YANKMARK
-#define ENABLE_FEATURE_VI_YANKMARK 0
-#define IF_FEATURE_VI_YANKMARK(...)
-#define IF_NOT_FEATURE_VI_YANKMARK(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_SEARCH
-#define ENABLE_FEATURE_VI_SEARCH 0
-#define IF_FEATURE_VI_SEARCH(...)
-#define IF_NOT_FEATURE_VI_SEARCH(...) __VA_ARGS__
+#define CONFIG_FEATURE_VI_COLON 1
+#define ENABLE_FEATURE_VI_COLON 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_COLON(...) __VA_ARGS__ "CONFIG_FEATURE_VI_COLON"
+#else
+# define IF_FEATURE_VI_COLON(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_COLON(...)
+#define CONFIG_FEATURE_VI_COLON_EXPAND 1
+#define ENABLE_FEATURE_VI_COLON_EXPAND 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_COLON_EXPAND(...) __VA_ARGS__ "CONFIG_FEATURE_VI_COLON_EXPAND"
+#else
+# define IF_FEATURE_VI_COLON_EXPAND(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_COLON_EXPAND(...)
+#define CONFIG_FEATURE_VI_YANKMARK 1
+#define ENABLE_FEATURE_VI_YANKMARK 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_YANKMARK(...) __VA_ARGS__ "CONFIG_FEATURE_VI_YANKMARK"
+#else
+# define IF_FEATURE_VI_YANKMARK(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_YANKMARK(...)
+#define CONFIG_FEATURE_VI_SEARCH 1
+#define ENABLE_FEATURE_VI_SEARCH 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_SEARCH(...) __VA_ARGS__ "CONFIG_FEATURE_VI_SEARCH"
+#else
+# define IF_FEATURE_VI_SEARCH(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_SEARCH(...)
 #undef CONFIG_FEATURE_VI_REGEX_SEARCH
 #define ENABLE_FEATURE_VI_REGEX_SEARCH 0
 #define IF_FEATURE_VI_REGEX_SEARCH(...)
 #define IF_NOT_FEATURE_VI_REGEX_SEARCH(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_USE_SIGNALS
-#define ENABLE_FEATURE_VI_USE_SIGNALS 0
-#define IF_FEATURE_VI_USE_SIGNALS(...)
-#define IF_NOT_FEATURE_VI_USE_SIGNALS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_DOT_CMD
-#define ENABLE_FEATURE_VI_DOT_CMD 0
-#define IF_FEATURE_VI_DOT_CMD(...)
-#define IF_NOT_FEATURE_VI_DOT_CMD(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_READONLY
-#define ENABLE_FEATURE_VI_READONLY 0
-#define IF_FEATURE_VI_READONLY(...)
-#define IF_NOT_FEATURE_VI_READONLY(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_SETOPTS
-#define ENABLE_FEATURE_VI_SETOPTS 0
-#define IF_FEATURE_VI_SETOPTS(...)
-#define IF_NOT_FEATURE_VI_SETOPTS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_SET
-#define ENABLE_FEATURE_VI_SET 0
-#define IF_FEATURE_VI_SET(...)
-#define IF_NOT_FEATURE_VI_SET(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_WIN_RESIZE
-#define ENABLE_FEATURE_VI_WIN_RESIZE 0
-#define IF_FEATURE_VI_WIN_RESIZE(...)
-#define IF_NOT_FEATURE_VI_WIN_RESIZE(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_ASK_TERMINAL
-#define ENABLE_FEATURE_VI_ASK_TERMINAL 0
-#define IF_FEATURE_VI_ASK_TERMINAL(...)
-#define IF_NOT_FEATURE_VI_ASK_TERMINAL(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_UNDO
-#define ENABLE_FEATURE_VI_UNDO 0
-#define IF_FEATURE_VI_UNDO(...)
-#define IF_NOT_FEATURE_VI_UNDO(...) __VA_ARGS__
-#undef CONFIG_FEATURE_VI_UNDO_QUEUE
-#define ENABLE_FEATURE_VI_UNDO_QUEUE 0
-#define IF_FEATURE_VI_UNDO_QUEUE(...)
-#define IF_NOT_FEATURE_VI_UNDO_QUEUE(...) __VA_ARGS__
-#define CONFIG_FEATURE_VI_UNDO_QUEUE_MAX 0
+#define CONFIG_FEATURE_VI_USE_SIGNALS 1
+#define ENABLE_FEATURE_VI_USE_SIGNALS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_USE_SIGNALS(...) __VA_ARGS__ "CONFIG_FEATURE_VI_USE_SIGNALS"
+#else
+# define IF_FEATURE_VI_USE_SIGNALS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_USE_SIGNALS(...)
+#define CONFIG_FEATURE_VI_DOT_CMD 1
+#define ENABLE_FEATURE_VI_DOT_CMD 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_DOT_CMD(...) __VA_ARGS__ "CONFIG_FEATURE_VI_DOT_CMD"
+#else
+# define IF_FEATURE_VI_DOT_CMD(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_DOT_CMD(...)
+#define CONFIG_FEATURE_VI_READONLY 1
+#define ENABLE_FEATURE_VI_READONLY 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_READONLY(...) __VA_ARGS__ "CONFIG_FEATURE_VI_READONLY"
+#else
+# define IF_FEATURE_VI_READONLY(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_READONLY(...)
+#define CONFIG_FEATURE_VI_SETOPTS 1
+#define ENABLE_FEATURE_VI_SETOPTS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_SETOPTS(...) __VA_ARGS__ "CONFIG_FEATURE_VI_SETOPTS"
+#else
+# define IF_FEATURE_VI_SETOPTS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_SETOPTS(...)
+#define CONFIG_FEATURE_VI_SET 1
+#define ENABLE_FEATURE_VI_SET 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_SET(...) __VA_ARGS__ "CONFIG_FEATURE_VI_SET"
+#else
+# define IF_FEATURE_VI_SET(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_SET(...)
+#define CONFIG_FEATURE_VI_WIN_RESIZE 1
+#define ENABLE_FEATURE_VI_WIN_RESIZE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_WIN_RESIZE(...) __VA_ARGS__ "CONFIG_FEATURE_VI_WIN_RESIZE"
+#else
+# define IF_FEATURE_VI_WIN_RESIZE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_WIN_RESIZE(...)
+#define CONFIG_FEATURE_VI_ASK_TERMINAL 1
+#define ENABLE_FEATURE_VI_ASK_TERMINAL 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_ASK_TERMINAL(...) __VA_ARGS__ "CONFIG_FEATURE_VI_ASK_TERMINAL"
+#else
+# define IF_FEATURE_VI_ASK_TERMINAL(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_ASK_TERMINAL(...)
+#define CONFIG_FEATURE_VI_UNDO 1
+#define ENABLE_FEATURE_VI_UNDO 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_UNDO(...) __VA_ARGS__ "CONFIG_FEATURE_VI_UNDO"
+#else
+# define IF_FEATURE_VI_UNDO(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_UNDO(...)
+#define CONFIG_FEATURE_VI_UNDO_QUEUE 1
+#define ENABLE_FEATURE_VI_UNDO_QUEUE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_VI_UNDO_QUEUE(...) __VA_ARGS__ "CONFIG_FEATURE_VI_UNDO_QUEUE"
+#else
+# define IF_FEATURE_VI_UNDO_QUEUE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_VI_UNDO_QUEUE(...)
+#define CONFIG_FEATURE_VI_UNDO_QUEUE_MAX 256
 #define ENABLE_FEATURE_VI_UNDO_QUEUE_MAX 1
 #ifdef MAKE_SUID
 # define IF_FEATURE_VI_UNDO_QUEUE_MAX(...) __VA_ARGS__ "CONFIG_FEATURE_VI_UNDO_QUEUE_MAX"
@@ -2072,10 +2452,14 @@
 #define ENABLE_FEATURE_FIND_CMIN 0
 #define IF_FEATURE_FIND_CMIN(...)
 #define IF_NOT_FEATURE_FIND_CMIN(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_PERM
-#define ENABLE_FEATURE_FIND_PERM 0
-#define IF_FEATURE_FIND_PERM(...)
-#define IF_NOT_FEATURE_FIND_PERM(...) __VA_ARGS__
+#define CONFIG_FEATURE_FIND_PERM 1
+#define ENABLE_FEATURE_FIND_PERM 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_PERM(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_PERM"
+#else
+# define IF_FEATURE_FIND_PERM(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_PERM(...)
 #define CONFIG_FEATURE_FIND_TYPE 1
 #define ENABLE_FEATURE_FIND_TYPE 1
 #ifdef MAKE_SUID
@@ -2104,10 +2488,14 @@
 # define IF_FEATURE_FIND_MAXDEPTH(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_FIND_MAXDEPTH(...)
-#undef CONFIG_FEATURE_FIND_NEWER
-#define ENABLE_FEATURE_FIND_NEWER 0
-#define IF_FEATURE_FIND_NEWER(...)
-#define IF_NOT_FEATURE_FIND_NEWER(...) __VA_ARGS__
+#define CONFIG_FEATURE_FIND_NEWER 1
+#define ENABLE_FEATURE_FIND_NEWER 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_NEWER(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_NEWER"
+#else
+# define IF_FEATURE_FIND_NEWER(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_NEWER(...)
 #undef CONFIG_FEATURE_FIND_INUM
 #define ENABLE_FEATURE_FIND_INUM 0
 #define IF_FEATURE_FIND_INUM(...)
@@ -2148,50 +2536,86 @@
 # define IF_FEATURE_FIND_NOT(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_FIND_NOT(...)
-#undef CONFIG_FEATURE_FIND_DEPTH
-#define ENABLE_FEATURE_FIND_DEPTH 0
-#define IF_FEATURE_FIND_DEPTH(...)
-#define IF_NOT_FEATURE_FIND_DEPTH(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_PAREN
-#define ENABLE_FEATURE_FIND_PAREN 0
-#define IF_FEATURE_FIND_PAREN(...)
-#define IF_NOT_FEATURE_FIND_PAREN(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_SIZE
-#define ENABLE_FEATURE_FIND_SIZE 0
-#define IF_FEATURE_FIND_SIZE(...)
-#define IF_NOT_FEATURE_FIND_SIZE(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_PRUNE
-#define ENABLE_FEATURE_FIND_PRUNE 0
-#define IF_FEATURE_FIND_PRUNE(...)
-#define IF_NOT_FEATURE_FIND_PRUNE(...) __VA_ARGS__
+#define CONFIG_FEATURE_FIND_DEPTH 1
+#define ENABLE_FEATURE_FIND_DEPTH 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_DEPTH(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_DEPTH"
+#else
+# define IF_FEATURE_FIND_DEPTH(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_DEPTH(...)
+#define CONFIG_FEATURE_FIND_PAREN 1
+#define ENABLE_FEATURE_FIND_PAREN 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_PAREN(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_PAREN"
+#else
+# define IF_FEATURE_FIND_PAREN(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_PAREN(...)
+#define CONFIG_FEATURE_FIND_SIZE 1
+#define ENABLE_FEATURE_FIND_SIZE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_SIZE(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_SIZE"
+#else
+# define IF_FEATURE_FIND_SIZE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_SIZE(...)
+#define CONFIG_FEATURE_FIND_PRUNE 1
+#define ENABLE_FEATURE_FIND_PRUNE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_PRUNE(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_PRUNE"
+#else
+# define IF_FEATURE_FIND_PRUNE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_PRUNE(...)
 #undef CONFIG_FEATURE_FIND_QUIT
 #define ENABLE_FEATURE_FIND_QUIT 0
 #define IF_FEATURE_FIND_QUIT(...)
 #define IF_NOT_FEATURE_FIND_QUIT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_DELETE
-#define ENABLE_FEATURE_FIND_DELETE 0
-#define IF_FEATURE_FIND_DELETE(...)
-#define IF_NOT_FEATURE_FIND_DELETE(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_EMPTY
-#define ENABLE_FEATURE_FIND_EMPTY 0
-#define IF_FEATURE_FIND_EMPTY(...)
-#define IF_NOT_FEATURE_FIND_EMPTY(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_PATH
-#define ENABLE_FEATURE_FIND_PATH 0
-#define IF_FEATURE_FIND_PATH(...)
-#define IF_NOT_FEATURE_FIND_PATH(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_REGEX
-#define ENABLE_FEATURE_FIND_REGEX 0
-#define IF_FEATURE_FIND_REGEX(...)
-#define IF_NOT_FEATURE_FIND_REGEX(...) __VA_ARGS__
+#define CONFIG_FEATURE_FIND_DELETE 1
+#define ENABLE_FEATURE_FIND_DELETE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_DELETE(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_DELETE"
+#else
+# define IF_FEATURE_FIND_DELETE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_DELETE(...)
+#define CONFIG_FEATURE_FIND_EMPTY 1
+#define ENABLE_FEATURE_FIND_EMPTY 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_EMPTY(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_EMPTY"
+#else
+# define IF_FEATURE_FIND_EMPTY(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_EMPTY(...)
+#define CONFIG_FEATURE_FIND_PATH 1
+#define ENABLE_FEATURE_FIND_PATH 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_PATH(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_PATH"
+#else
+# define IF_FEATURE_FIND_PATH(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_PATH(...)
+#define CONFIG_FEATURE_FIND_REGEX 1
+#define ENABLE_FEATURE_FIND_REGEX 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_REGEX(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_REGEX"
+#else
+# define IF_FEATURE_FIND_REGEX(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_REGEX(...)
 #undef CONFIG_FEATURE_FIND_CONTEXT
 #define ENABLE_FEATURE_FIND_CONTEXT 0
 #define IF_FEATURE_FIND_CONTEXT(...)
 #define IF_NOT_FEATURE_FIND_CONTEXT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FIND_LINKS
-#define ENABLE_FEATURE_FIND_LINKS 0
-#define IF_FEATURE_FIND_LINKS(...)
-#define IF_NOT_FEATURE_FIND_LINKS(...) __VA_ARGS__
+#define CONFIG_FEATURE_FIND_LINKS 1
+#define ENABLE_FEATURE_FIND_LINKS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FIND_LINKS(...) __VA_ARGS__ "CONFIG_FEATURE_FIND_LINKS"
+#else
+# define IF_FEATURE_FIND_LINKS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FIND_LINKS(...)
 #define CONFIG_GREP 1
 #define ENABLE_GREP 1
 #ifdef MAKE_SUID
@@ -2200,14 +2624,22 @@
 # define IF_GREP(...) __VA_ARGS__
 #endif
 #define IF_NOT_GREP(...)
-#undef CONFIG_EGREP
-#define ENABLE_EGREP 0
-#define IF_EGREP(...)
-#define IF_NOT_EGREP(...) __VA_ARGS__
-#undef CONFIG_FGREP
-#define ENABLE_FGREP 0
-#define IF_FGREP(...)
-#define IF_NOT_FGREP(...) __VA_ARGS__
+#define CONFIG_EGREP 1
+#define ENABLE_EGREP 1
+#ifdef MAKE_SUID
+# define IF_EGREP(...) __VA_ARGS__ "CONFIG_EGREP"
+#else
+# define IF_EGREP(...) __VA_ARGS__
+#endif
+#define IF_NOT_EGREP(...)
+#define CONFIG_FGREP 1
+#define ENABLE_FGREP 1
+#ifdef MAKE_SUID
+# define IF_FGREP(...) __VA_ARGS__ "CONFIG_FGREP"
+#else
+# define IF_FGREP(...) __VA_ARGS__
+#endif
+#define IF_NOT_FGREP(...)
 #define CONFIG_FEATURE_GREP_CONTEXT 1
 #define ENABLE_FEATURE_GREP_CONTEXT 1
 #ifdef MAKE_SUID
@@ -2224,18 +2656,30 @@
 # define IF_XARGS(...) __VA_ARGS__
 #endif
 #define IF_NOT_XARGS(...)
-#undef CONFIG_FEATURE_XARGS_SUPPORT_CONFIRMATION
-#define ENABLE_FEATURE_XARGS_SUPPORT_CONFIRMATION 0
-#define IF_FEATURE_XARGS_SUPPORT_CONFIRMATION(...)
-#define IF_NOT_FEATURE_XARGS_SUPPORT_CONFIRMATION(...) __VA_ARGS__
-#undef CONFIG_FEATURE_XARGS_SUPPORT_QUOTES
-#define ENABLE_FEATURE_XARGS_SUPPORT_QUOTES 0
-#define IF_FEATURE_XARGS_SUPPORT_QUOTES(...)
-#define IF_NOT_FEATURE_XARGS_SUPPORT_QUOTES(...) __VA_ARGS__
-#undef CONFIG_FEATURE_XARGS_SUPPORT_TERMOPT
-#define ENABLE_FEATURE_XARGS_SUPPORT_TERMOPT 0
-#define IF_FEATURE_XARGS_SUPPORT_TERMOPT(...)
-#define IF_NOT_FEATURE_XARGS_SUPPORT_TERMOPT(...) __VA_ARGS__
+#define CONFIG_FEATURE_XARGS_SUPPORT_CONFIRMATION 1
+#define ENABLE_FEATURE_XARGS_SUPPORT_CONFIRMATION 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_XARGS_SUPPORT_CONFIRMATION(...) __VA_ARGS__ "CONFIG_FEATURE_XARGS_SUPPORT_CONFIRMATION"
+#else
+# define IF_FEATURE_XARGS_SUPPORT_CONFIRMATION(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_XARGS_SUPPORT_CONFIRMATION(...)
+#define CONFIG_FEATURE_XARGS_SUPPORT_QUOTES 1
+#define ENABLE_FEATURE_XARGS_SUPPORT_QUOTES 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_XARGS_SUPPORT_QUOTES(...) __VA_ARGS__ "CONFIG_FEATURE_XARGS_SUPPORT_QUOTES"
+#else
+# define IF_FEATURE_XARGS_SUPPORT_QUOTES(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_XARGS_SUPPORT_QUOTES(...)
+#define CONFIG_FEATURE_XARGS_SUPPORT_TERMOPT 1
+#define ENABLE_FEATURE_XARGS_SUPPORT_TERMOPT 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_XARGS_SUPPORT_TERMOPT(...) __VA_ARGS__ "CONFIG_FEATURE_XARGS_SUPPORT_TERMOPT"
+#else
+# define IF_FEATURE_XARGS_SUPPORT_TERMOPT(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_XARGS_SUPPORT_TERMOPT(...)
 #define CONFIG_FEATURE_XARGS_SUPPORT_ZERO_TERM 1
 #define ENABLE_FEATURE_XARGS_SUPPORT_ZERO_TERM 1
 #ifdef MAKE_SUID
@@ -2248,10 +2692,14 @@
 #define ENABLE_FEATURE_XARGS_SUPPORT_REPL_STR 0
 #define IF_FEATURE_XARGS_SUPPORT_REPL_STR(...)
 #define IF_NOT_FEATURE_XARGS_SUPPORT_REPL_STR(...) __VA_ARGS__
-#undef CONFIG_FEATURE_XARGS_SUPPORT_PARALLEL
-#define ENABLE_FEATURE_XARGS_SUPPORT_PARALLEL 0
-#define IF_FEATURE_XARGS_SUPPORT_PARALLEL(...)
-#define IF_NOT_FEATURE_XARGS_SUPPORT_PARALLEL(...) __VA_ARGS__
+#define CONFIG_FEATURE_XARGS_SUPPORT_PARALLEL 1
+#define ENABLE_FEATURE_XARGS_SUPPORT_PARALLEL 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_XARGS_SUPPORT_PARALLEL(...) __VA_ARGS__ "CONFIG_FEATURE_XARGS_SUPPORT_PARALLEL"
+#else
+# define IF_FEATURE_XARGS_SUPPORT_PARALLEL(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_XARGS_SUPPORT_PARALLEL(...)
 #undef CONFIG_FEATURE_XARGS_SUPPORT_ARGS_FILE
 #define ENABLE_FEATURE_XARGS_SUPPORT_ARGS_FILE 0
 #define IF_FEATURE_XARGS_SUPPORT_ARGS_FILE(...)
@@ -2668,10 +3116,14 @@
 #define ENABLE_BLOCKDEV 0
 #define IF_BLOCKDEV(...)
 #define IF_NOT_BLOCKDEV(...) __VA_ARGS__
-#undef CONFIG_CAL
-#define ENABLE_CAL 0
-#define IF_CAL(...)
-#define IF_NOT_CAL(...) __VA_ARGS__
+#define CONFIG_CAL 1
+#define ENABLE_CAL 1
+#ifdef MAKE_SUID
+# define IF_CAL(...) __VA_ARGS__ "CONFIG_CAL"
+#else
+# define IF_CAL(...) __VA_ARGS__
+#endif
+#define IF_NOT_CAL(...)
 #undef CONFIG_CHRT
 #define ENABLE_CHRT 0
 #define IF_CHRT(...)
@@ -2788,18 +3240,30 @@
 #define ENABLE_FEATURE_GETOPT_LONG 0
 #define IF_FEATURE_GETOPT_LONG(...)
 #define IF_NOT_FEATURE_GETOPT_LONG(...) __VA_ARGS__
-#undef CONFIG_HEXDUMP
-#define ENABLE_HEXDUMP 0
-#define IF_HEXDUMP(...)
-#define IF_NOT_HEXDUMP(...) __VA_ARGS__
-#undef CONFIG_HD
-#define ENABLE_HD 0
-#define IF_HD(...)
-#define IF_NOT_HD(...) __VA_ARGS__
-#undef CONFIG_XXD
-#define ENABLE_XXD 0
-#define IF_XXD(...)
-#define IF_NOT_XXD(...) __VA_ARGS__
+#define CONFIG_HEXDUMP 1
+#define ENABLE_HEXDUMP 1
+#ifdef MAKE_SUID
+# define IF_HEXDUMP(...) __VA_ARGS__ "CONFIG_HEXDUMP"
+#else
+# define IF_HEXDUMP(...) __VA_ARGS__
+#endif
+#define IF_NOT_HEXDUMP(...)
+#define CONFIG_HD 1
+#define ENABLE_HD 1
+#ifdef MAKE_SUID
+# define IF_HD(...) __VA_ARGS__ "CONFIG_HD"
+#else
+# define IF_HD(...) __VA_ARGS__
+#endif
+#define IF_NOT_HD(...)
+#define CONFIG_XXD 1
+#define ENABLE_XXD 1
+#ifdef MAKE_SUID
+# define IF_XXD(...) __VA_ARGS__ "CONFIG_XXD"
+#else
+# define IF_XXD(...) __VA_ARGS__
+#endif
+#define IF_NOT_XXD(...)
 #undef CONFIG_HWCLOCK
 #define ENABLE_HWCLOCK 0
 #define IF_HWCLOCK(...)
@@ -2912,10 +3376,14 @@
 #define ENABLE_FEATURE_MKSWAP_UUID 0
 #define IF_FEATURE_MKSWAP_UUID(...)
 #define IF_NOT_FEATURE_MKSWAP_UUID(...) __VA_ARGS__
-#undef CONFIG_MORE
-#define ENABLE_MORE 0
-#define IF_MORE(...)
-#define IF_NOT_MORE(...) __VA_ARGS__
+#define CONFIG_MORE 1
+#define ENABLE_MORE 1
+#ifdef MAKE_SUID
+# define IF_MORE(...) __VA_ARGS__ "CONFIG_MORE"
+#else
+# define IF_MORE(...) __VA_ARGS__
+#endif
+#define IF_NOT_MORE(...)
 #undef CONFIG_MOUNT
 #define ENABLE_MOUNT 0
 #define IF_MOUNT(...)
@@ -2992,10 +3460,14 @@
 #define ENABLE_RENICE 0
 #define IF_RENICE(...)
 #define IF_NOT_RENICE(...) __VA_ARGS__
-#undef CONFIG_REV
-#define ENABLE_REV 0
-#define IF_REV(...)
-#define IF_NOT_REV(...) __VA_ARGS__
+#define CONFIG_REV 1
+#define ENABLE_REV 1
+#ifdef MAKE_SUID
+# define IF_REV(...) __VA_ARGS__ "CONFIG_REV"
+#else
+# define IF_REV(...) __VA_ARGS__
+#endif
+#define IF_NOT_REV(...)
 #undef CONFIG_RTCWAKE
 #define ENABLE_RTCWAKE 0
 #define IF_RTCWAKE(...)
@@ -3036,10 +3508,14 @@
 #define ENABLE_FEATURE_SETPRIV_CAPABILITY_NAMES 0
 #define IF_FEATURE_SETPRIV_CAPABILITY_NAMES(...)
 #define IF_NOT_FEATURE_SETPRIV_CAPABILITY_NAMES(...) __VA_ARGS__
-#undef CONFIG_SETSID
-#define ENABLE_SETSID 0
-#define IF_SETSID(...)
-#define IF_NOT_SETSID(...) __VA_ARGS__
+#define CONFIG_SETSID 1
+#define ENABLE_SETSID 1
+#ifdef MAKE_SUID
+# define IF_SETSID(...) __VA_ARGS__ "CONFIG_SETSID"
+#else
+# define IF_SETSID(...) __VA_ARGS__
+#endif
+#define IF_NOT_SETSID(...)
 #undef CONFIG_SWAPON
 #define ENABLE_SWAPON 0
 #define IF_SWAPON(...)
@@ -3236,18 +3712,30 @@
 #define ENABLE_FEATURE_COMPRESS_BBCONFIG 0
 #define IF_FEATURE_COMPRESS_BBCONFIG(...)
 #define IF_NOT_FEATURE_COMPRESS_BBCONFIG(...) __VA_ARGS__
-#undef CONFIG_BC
-#define ENABLE_BC 0
-#define IF_BC(...)
-#define IF_NOT_BC(...) __VA_ARGS__
-#undef CONFIG_DC
-#define ENABLE_DC 0
-#define IF_DC(...)
-#define IF_NOT_DC(...) __VA_ARGS__
-#undef CONFIG_FEATURE_DC_BIG
-#define ENABLE_FEATURE_DC_BIG 0
-#define IF_FEATURE_DC_BIG(...)
-#define IF_NOT_FEATURE_DC_BIG(...) __VA_ARGS__
+#define CONFIG_BC 1
+#define ENABLE_BC 1
+#ifdef MAKE_SUID
+# define IF_BC(...) __VA_ARGS__ "CONFIG_BC"
+#else
+# define IF_BC(...) __VA_ARGS__
+#endif
+#define IF_NOT_BC(...)
+#define CONFIG_DC 1
+#define ENABLE_DC 1
+#ifdef MAKE_SUID
+# define IF_DC(...) __VA_ARGS__ "CONFIG_DC"
+#else
+# define IF_DC(...) __VA_ARGS__
+#endif
+#define IF_NOT_DC(...)
+#define CONFIG_FEATURE_DC_BIG 1
+#define ENABLE_FEATURE_DC_BIG 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_DC_BIG(...) __VA_ARGS__ "CONFIG_FEATURE_DC_BIG"
+#else
+# define IF_FEATURE_DC_BIG(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_DC_BIG(...)
 #undef CONFIG_FEATURE_DC_LIBM
 #define ENABLE_FEATURE_DC_LIBM 0
 #define IF_FEATURE_DC_LIBM(...)
@@ -3448,11 +3936,15 @@
 #define ENABLE_INOTIFYD 0
 #define IF_INOTIFYD(...)
 #define IF_NOT_INOTIFYD(...) __VA_ARGS__
-#undef CONFIG_LESS
-#define ENABLE_LESS 0
-#define IF_LESS(...)
-#define IF_NOT_LESS(...) __VA_ARGS__
-#define CONFIG_FEATURE_LESS_MAXLINES 0
+#define CONFIG_LESS 1
+#define ENABLE_LESS 1
+#ifdef MAKE_SUID
+# define IF_LESS(...) __VA_ARGS__ "CONFIG_LESS"
+#else
+# define IF_LESS(...) __VA_ARGS__
+#endif
+#define IF_NOT_LESS(...)
+#define CONFIG_FEATURE_LESS_MAXLINES 9999999
 #define ENABLE_FEATURE_LESS_MAXLINES 1
 #ifdef MAKE_SUID
 # define IF_FEATURE_LESS_MAXLINES(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_MAXLINES"
@@ -3460,34 +3952,58 @@
 # define IF_FEATURE_LESS_MAXLINES(...) __VA_ARGS__
 #endif
 #define IF_NOT_FEATURE_LESS_MAXLINES(...)
-#undef CONFIG_FEATURE_LESS_BRACKETS
-#define ENABLE_FEATURE_LESS_BRACKETS 0
-#define IF_FEATURE_LESS_BRACKETS(...)
-#define IF_NOT_FEATURE_LESS_BRACKETS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_LESS_FLAGS
-#define ENABLE_FEATURE_LESS_FLAGS 0
-#define IF_FEATURE_LESS_FLAGS(...)
-#define IF_NOT_FEATURE_LESS_FLAGS(...) __VA_ARGS__
+#define CONFIG_FEATURE_LESS_BRACKETS 1
+#define ENABLE_FEATURE_LESS_BRACKETS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LESS_BRACKETS(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_BRACKETS"
+#else
+# define IF_FEATURE_LESS_BRACKETS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LESS_BRACKETS(...)
+#define CONFIG_FEATURE_LESS_FLAGS 1
+#define ENABLE_FEATURE_LESS_FLAGS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LESS_FLAGS(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_FLAGS"
+#else
+# define IF_FEATURE_LESS_FLAGS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LESS_FLAGS(...)
 #undef CONFIG_FEATURE_LESS_TRUNCATE
 #define ENABLE_FEATURE_LESS_TRUNCATE 0
 #define IF_FEATURE_LESS_TRUNCATE(...)
 #define IF_NOT_FEATURE_LESS_TRUNCATE(...) __VA_ARGS__
-#undef CONFIG_FEATURE_LESS_MARKS
-#define ENABLE_FEATURE_LESS_MARKS 0
-#define IF_FEATURE_LESS_MARKS(...)
-#define IF_NOT_FEATURE_LESS_MARKS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_LESS_REGEXP
-#define ENABLE_FEATURE_LESS_REGEXP 0
-#define IF_FEATURE_LESS_REGEXP(...)
-#define IF_NOT_FEATURE_LESS_REGEXP(...) __VA_ARGS__
-#undef CONFIG_FEATURE_LESS_WINCH
-#define ENABLE_FEATURE_LESS_WINCH 0
-#define IF_FEATURE_LESS_WINCH(...)
-#define IF_NOT_FEATURE_LESS_WINCH(...) __VA_ARGS__
-#undef CONFIG_FEATURE_LESS_ASK_TERMINAL
-#define ENABLE_FEATURE_LESS_ASK_TERMINAL 0
-#define IF_FEATURE_LESS_ASK_TERMINAL(...)
-#define IF_NOT_FEATURE_LESS_ASK_TERMINAL(...) __VA_ARGS__
+#define CONFIG_FEATURE_LESS_MARKS 1
+#define ENABLE_FEATURE_LESS_MARKS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LESS_MARKS(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_MARKS"
+#else
+# define IF_FEATURE_LESS_MARKS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LESS_MARKS(...)
+#define CONFIG_FEATURE_LESS_REGEXP 1
+#define ENABLE_FEATURE_LESS_REGEXP 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LESS_REGEXP(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_REGEXP"
+#else
+# define IF_FEATURE_LESS_REGEXP(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LESS_REGEXP(...)
+#define CONFIG_FEATURE_LESS_WINCH 1
+#define ENABLE_FEATURE_LESS_WINCH 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LESS_WINCH(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_WINCH"
+#else
+# define IF_FEATURE_LESS_WINCH(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LESS_WINCH(...)
+#define CONFIG_FEATURE_LESS_ASK_TERMINAL 1
+#define ENABLE_FEATURE_LESS_ASK_TERMINAL 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_LESS_ASK_TERMINAL(...) __VA_ARGS__ "CONFIG_FEATURE_LESS_ASK_TERMINAL"
+#else
+# define IF_FEATURE_LESS_ASK_TERMINAL(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_LESS_ASK_TERMINAL(...)
 #undef CONFIG_FEATURE_LESS_DASHCMD
 #define ENABLE_FEATURE_LESS_DASHCMD 0
 #define IF_FEATURE_LESS_DASHCMD(...)
@@ -3580,14 +4096,22 @@
 #define ENABLE_SETSERIAL 0
 #define IF_SETSERIAL(...)
 #define IF_NOT_SETSERIAL(...) __VA_ARGS__
-#undef CONFIG_STRINGS
-#define ENABLE_STRINGS 0
-#define IF_STRINGS(...)
-#define IF_NOT_STRINGS(...) __VA_ARGS__
-#undef CONFIG_TIME
-#define ENABLE_TIME 0
-#define IF_TIME(...)
-#define IF_NOT_TIME(...) __VA_ARGS__
+#define CONFIG_STRINGS 1
+#define ENABLE_STRINGS 1
+#ifdef MAKE_SUID
+# define IF_STRINGS(...) __VA_ARGS__ "CONFIG_STRINGS"
+#else
+# define IF_STRINGS(...) __VA_ARGS__
+#endif
+#define IF_NOT_STRINGS(...)
+#define CONFIG_TIME 1
+#define ENABLE_TIME 1
+#ifdef MAKE_SUID
+# define IF_TIME(...) __VA_ARGS__ "CONFIG_TIME"
+#else
+# define IF_TIME(...) __VA_ARGS__
+#endif
+#define IF_NOT_TIME(...)
 #undef CONFIG_TREE
 #define ENABLE_TREE 0
 #define IF_TREE(...)
@@ -3720,22 +4244,38 @@
 #define ENABLE_FEATURE_FTPD_AUTHENTICATION 0
 #define IF_FEATURE_FTPD_AUTHENTICATION(...)
 #define IF_NOT_FEATURE_FTPD_AUTHENTICATION(...) __VA_ARGS__
-#undef CONFIG_FTPGET
-#define ENABLE_FTPGET 0
-#define IF_FTPGET(...)
-#define IF_NOT_FTPGET(...) __VA_ARGS__
-#undef CONFIG_FTPPUT
-#define ENABLE_FTPPUT 0
-#define IF_FTPPUT(...)
-#define IF_NOT_FTPPUT(...) __VA_ARGS__
-#undef CONFIG_FEATURE_FTPGETPUT_LONG_OPTIONS
-#define ENABLE_FEATURE_FTPGETPUT_LONG_OPTIONS 0
-#define IF_FEATURE_FTPGETPUT_LONG_OPTIONS(...)
-#define IF_NOT_FEATURE_FTPGETPUT_LONG_OPTIONS(...) __VA_ARGS__
-#undef CONFIG_HOSTNAME
-#define ENABLE_HOSTNAME 0
-#define IF_HOSTNAME(...)
-#define IF_NOT_HOSTNAME(...) __VA_ARGS__
+#define CONFIG_FTPGET 1
+#define ENABLE_FTPGET 1
+#ifdef MAKE_SUID
+# define IF_FTPGET(...) __VA_ARGS__ "CONFIG_FTPGET"
+#else
+# define IF_FTPGET(...) __VA_ARGS__
+#endif
+#define IF_NOT_FTPGET(...)
+#define CONFIG_FTPPUT 1
+#define ENABLE_FTPPUT 1
+#ifdef MAKE_SUID
+# define IF_FTPPUT(...) __VA_ARGS__ "CONFIG_FTPPUT"
+#else
+# define IF_FTPPUT(...) __VA_ARGS__
+#endif
+#define IF_NOT_FTPPUT(...)
+#define CONFIG_FEATURE_FTPGETPUT_LONG_OPTIONS 1
+#define ENABLE_FEATURE_FTPGETPUT_LONG_OPTIONS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_FTPGETPUT_LONG_OPTIONS(...) __VA_ARGS__ "CONFIG_FEATURE_FTPGETPUT_LONG_OPTIONS"
+#else
+# define IF_FEATURE_FTPGETPUT_LONG_OPTIONS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_FTPGETPUT_LONG_OPTIONS(...)
+#define CONFIG_HOSTNAME 1
+#define ENABLE_HOSTNAME 1
+#ifdef MAKE_SUID
+# define IF_HOSTNAME(...) __VA_ARGS__ "CONFIG_HOSTNAME"
+#else
+# define IF_HOSTNAME(...) __VA_ARGS__
+#endif
+#define IF_NOT_HOSTNAME(...)
 #undef CONFIG_DNSDOMAINNAME
 #define ENABLE_DNSDOMAINNAME 0
 #define IF_DNSDOMAINNAME(...)
@@ -4004,10 +4544,14 @@
 #define ENABLE_NBDCLIENT 0
 #define IF_NBDCLIENT(...)
 #define IF_NOT_NBDCLIENT(...) __VA_ARGS__
-#undef CONFIG_NC
-#define ENABLE_NC 0
-#define IF_NC(...)
-#define IF_NOT_NC(...) __VA_ARGS__
+#define CONFIG_NC 1
+#define ENABLE_NC 1
+#ifdef MAKE_SUID
+# define IF_NC(...) __VA_ARGS__ "CONFIG_NC"
+#else
+# define IF_NC(...) __VA_ARGS__
+#endif
+#define IF_NOT_NC(...)
 #undef CONFIG_NETCAT
 #define ENABLE_NETCAT 0
 #define IF_NETCAT(...)
@@ -4108,18 +4652,30 @@
 #define ENABLE_UDPSVD 0
 #define IF_UDPSVD(...)
 #define IF_NOT_UDPSVD(...) __VA_ARGS__
-#undef CONFIG_TELNET
-#define ENABLE_TELNET 0
-#define IF_TELNET(...)
-#define IF_NOT_TELNET(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TELNET_TTYPE
-#define ENABLE_FEATURE_TELNET_TTYPE 0
-#define IF_FEATURE_TELNET_TTYPE(...)
-#define IF_NOT_FEATURE_TELNET_TTYPE(...) __VA_ARGS__
-#undef CONFIG_FEATURE_TELNET_AUTOLOGIN
-#define ENABLE_FEATURE_TELNET_AUTOLOGIN 0
-#define IF_FEATURE_TELNET_AUTOLOGIN(...)
-#define IF_NOT_FEATURE_TELNET_AUTOLOGIN(...) __VA_ARGS__
+#define CONFIG_TELNET 1
+#define ENABLE_TELNET 1
+#ifdef MAKE_SUID
+# define IF_TELNET(...) __VA_ARGS__ "CONFIG_TELNET"
+#else
+# define IF_TELNET(...) __VA_ARGS__
+#endif
+#define IF_NOT_TELNET(...)
+#define CONFIG_FEATURE_TELNET_TTYPE 1
+#define ENABLE_FEATURE_TELNET_TTYPE 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TELNET_TTYPE(...) __VA_ARGS__ "CONFIG_FEATURE_TELNET_TTYPE"
+#else
+# define IF_FEATURE_TELNET_TTYPE(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TELNET_TTYPE(...)
+#define CONFIG_FEATURE_TELNET_AUTOLOGIN 1
+#define ENABLE_FEATURE_TELNET_AUTOLOGIN 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_TELNET_AUTOLOGIN(...) __VA_ARGS__ "CONFIG_FEATURE_TELNET_AUTOLOGIN"
+#else
+# define IF_FEATURE_TELNET_AUTOLOGIN(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_TELNET_AUTOLOGIN(...)
 #undef CONFIG_FEATURE_TELNET_WIDTH
 #define ENABLE_FEATURE_TELNET_WIDTH 0
 #define IF_FEATURE_TELNET_WIDTH(...)
@@ -4208,30 +4764,50 @@
 #define ENABLE_VCONFIG 0
 #define IF_VCONFIG(...)
 #define IF_NOT_VCONFIG(...) __VA_ARGS__
-#undef CONFIG_WGET
-#define ENABLE_WGET 0
-#define IF_WGET(...)
-#define IF_NOT_WGET(...) __VA_ARGS__
-#undef CONFIG_FEATURE_WGET_LONG_OPTIONS
-#define ENABLE_FEATURE_WGET_LONG_OPTIONS 0
-#define IF_FEATURE_WGET_LONG_OPTIONS(...)
-#define IF_NOT_FEATURE_WGET_LONG_OPTIONS(...) __VA_ARGS__
-#undef CONFIG_FEATURE_WGET_STATUSBAR
-#define ENABLE_FEATURE_WGET_STATUSBAR 0
-#define IF_FEATURE_WGET_STATUSBAR(...)
-#define IF_NOT_FEATURE_WGET_STATUSBAR(...) __VA_ARGS__
+#define CONFIG_WGET 1
+#define ENABLE_WGET 1
+#ifdef MAKE_SUID
+# define IF_WGET(...) __VA_ARGS__ "CONFIG_WGET"
+#else
+# define IF_WGET(...) __VA_ARGS__
+#endif
+#define IF_NOT_WGET(...)
+#define CONFIG_FEATURE_WGET_LONG_OPTIONS 1
+#define ENABLE_FEATURE_WGET_LONG_OPTIONS 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_WGET_LONG_OPTIONS(...) __VA_ARGS__ "CONFIG_FEATURE_WGET_LONG_OPTIONS"
+#else
+# define IF_FEATURE_WGET_LONG_OPTIONS(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_WGET_LONG_OPTIONS(...)
+#define CONFIG_FEATURE_WGET_STATUSBAR 1
+#define ENABLE_FEATURE_WGET_STATUSBAR 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_WGET_STATUSBAR(...) __VA_ARGS__ "CONFIG_FEATURE_WGET_STATUSBAR"
+#else
+# define IF_FEATURE_WGET_STATUSBAR(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_WGET_STATUSBAR(...)
 #undef CONFIG_FEATURE_WGET_FTP
 #define ENABLE_FEATURE_WGET_FTP 0
 #define IF_FEATURE_WGET_FTP(...)
 #define IF_NOT_FEATURE_WGET_FTP(...) __VA_ARGS__
-#undef CONFIG_FEATURE_WGET_AUTHENTICATION
-#define ENABLE_FEATURE_WGET_AUTHENTICATION 0
-#define IF_FEATURE_WGET_AUTHENTICATION(...)
-#define IF_NOT_FEATURE_WGET_AUTHENTICATION(...) __VA_ARGS__
-#undef CONFIG_FEATURE_WGET_TIMEOUT
-#define ENABLE_FEATURE_WGET_TIMEOUT 0
-#define IF_FEATURE_WGET_TIMEOUT(...)
-#define IF_NOT_FEATURE_WGET_TIMEOUT(...) __VA_ARGS__
+#define CONFIG_FEATURE_WGET_AUTHENTICATION 1
+#define ENABLE_FEATURE_WGET_AUTHENTICATION 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_WGET_AUTHENTICATION(...) __VA_ARGS__ "CONFIG_FEATURE_WGET_AUTHENTICATION"
+#else
+# define IF_FEATURE_WGET_AUTHENTICATION(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_WGET_AUTHENTICATION(...)
+#define CONFIG_FEATURE_WGET_TIMEOUT 1
+#define ENABLE_FEATURE_WGET_TIMEOUT 1
+#ifdef MAKE_SUID
+# define IF_FEATURE_WGET_TIMEOUT(...) __VA_ARGS__ "CONFIG_FEATURE_WGET_TIMEOUT"
+#else
+# define IF_FEATURE_WGET_TIMEOUT(...) __VA_ARGS__
+#endif
+#define IF_NOT_FEATURE_WGET_TIMEOUT(...)
 #undef CONFIG_FEATURE_WGET_HTTPS
 #define ENABLE_FEATURE_WGET_HTTPS 0
 #define IF_FEATURE_WGET_HTTPS(...)
@@ -4456,10 +5032,14 @@
 # define IF_KILL(...) __VA_ARGS__
 #endif
 #define IF_NOT_KILL(...)
-#undef CONFIG_KILLALL
-#define ENABLE_KILLALL 0
-#define IF_KILLALL(...)
-#define IF_NOT_KILLALL(...) __VA_ARGS__
+#define CONFIG_KILLALL 1
+#define ENABLE_KILLALL 1
+#ifdef MAKE_SUID
+# define IF_KILLALL(...) __VA_ARGS__ "CONFIG_KILLALL"
+#else
+# define IF_KILLALL(...) __VA_ARGS__
+#endif
+#define IF_NOT_KILLALL(...)
 #undef CONFIG_KILLALL5
 #define ENABLE_KILLALL5 0
 #define IF_KILLALL5(...)
@@ -4592,10 +5172,14 @@
 #define ENABLE_FEATURE_UPTIME_UTMP_SUPPORT 0
 #define IF_FEATURE_UPTIME_UTMP_SUPPORT(...)
 #define IF_NOT_FEATURE_UPTIME_UTMP_SUPPORT(...) __VA_ARGS__
-#undef CONFIG_WATCH
-#define ENABLE_WATCH 0
-#define IF_WATCH(...)
-#define IF_NOT_WATCH(...) __VA_ARGS__
+#define CONFIG_WATCH 1
+#define ENABLE_WATCH 1
+#ifdef MAKE_SUID
+# define IF_WATCH(...) __VA_ARGS__ "CONFIG_WATCH"
+#else
+# define IF_WATCH(...) __VA_ARGS__
+#endif
+#define IF_NOT_WATCH(...)
 
 /*
  * Runit Utilities
@@ -4784,10 +5368,14 @@
 # define IF_ASH_BASH_COMPAT(...) __VA_ARGS__
 #endif
 #define IF_NOT_ASH_BASH_COMPAT(...)
-#undef CONFIG_ASH_BASH_SOURCE_CURDIR
-#define ENABLE_ASH_BASH_SOURCE_CURDIR 0
-#define IF_ASH_BASH_SOURCE_CURDIR(...)
-#define IF_NOT_ASH_BASH_SOURCE_CURDIR(...) __VA_ARGS__
+#define CONFIG_ASH_BASH_SOURCE_CURDIR 1
+#define ENABLE_ASH_BASH_SOURCE_CURDIR 1
+#ifdef MAKE_SUID
+# define IF_ASH_BASH_SOURCE_CURDIR(...) __VA_ARGS__ "CONFIG_ASH_BASH_SOURCE_CURDIR"
+#else
+# define IF_ASH_BASH_SOURCE_CURDIR(...) __VA_ARGS__
+#endif
+#define IF_NOT_ASH_BASH_SOURCE_CURDIR(...)
 #undef CONFIG_ASH_BASH_NOT_FOUND_HOOK
 #define ENABLE_ASH_BASH_NOT_FOUND_HOOK 0
 #define IF_ASH_BASH_NOT_FOUND_HOOK(...)
@@ -4808,10 +5396,14 @@
 # define IF_ASH_ALIAS(...) __VA_ARGS__
 #endif
 #define IF_NOT_ASH_ALIAS(...)
-#undef CONFIG_ASH_RANDOM_SUPPORT
-#define ENABLE_ASH_RANDOM_SUPPORT 0
-#define IF_ASH_RANDOM_SUPPORT(...)
-#define IF_NOT_ASH_RANDOM_SUPPORT(...) __VA_ARGS__
+#define CONFIG_ASH_RANDOM_SUPPORT 1
+#define ENABLE_ASH_RANDOM_SUPPORT 1
+#ifdef MAKE_SUID
+# define IF_ASH_RANDOM_SUPPORT(...) __VA_ARGS__ "CONFIG_ASH_RANDOM_SUPPORT"
+#else
+# define IF_ASH_RANDOM_SUPPORT(...) __VA_ARGS__
+#endif
+#define IF_NOT_ASH_RANDOM_SUPPORT(...)
 #define CONFIG_ASH_EXPAND_PRMT 1
 #define ENABLE_ASH_EXPAND_PRMT 1
 #ifdef MAKE_SUID
