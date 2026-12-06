@@ -24,14 +24,13 @@ index 9c96dce..48a28fe 100644
  	case NSFB_KEY_RETURN:
  		widget->u.text.enter(widget->u.text.pw, widget->u.text.text);
  		break;
-@@ -428,6 +443,10 @@ text_input(fbtk_widget_t *widget, fbtk_callback_info *cbi)
+@@ -428,6 +443,9 @@ text_input(fbtk_widget_t *widget, fbtk_callback_info *cbi)
  		modifier |= FBTK_MOD_LCTRL;
  		break;
  
-+	default:
+ 	default:
 +		if (value < 0x20 || value > 0x7e)
 +			break;
 +
- 	default:
  		if (modifier & FBTK_MOD_LCTRL || modifier & FBTK_MOD_RCTRL) {
  			/* CTRL pressed, don't enter any text */

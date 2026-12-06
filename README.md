@@ -19,7 +19,7 @@
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
 - Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
 - Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
-- Networking with [lwIP](https://www.nongnu.org/lwip/), and a **package manager** (zen)
+- **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
 - **DOOM**, **Lua**, **BusyBox**, and many more
 (Scroll down for screenshots for more attention grab!)
@@ -42,8 +42,9 @@
 
 - [lwIP](https://www.nongnu.org/lwip/): TCP/IP, DHCP, DNS
 - [BearSSL](https://bearssl.org/): SSL/TLS Protocols
-- **zen** - a package manager that fetches and installs packages over HTTP
-- **wget** - downloads files over HTTP/1.0
+- [NetSurf](https://www.netsurf-browser.org/): A small, fast web browser.
+- **zen**: a package manager that fetches and installs packages over HTTP
+- **wget**: downloads files over HTTP/1.0
 
 #### Filesystem
 
@@ -61,7 +62,7 @@
 - **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator.
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
-- **Networking** - wget, zen package manager, ping
+- **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping
 - **Misc** - hello, init, busybox
 
 

@@ -848,14 +848,14 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
     fprintf(fp, "%s/bin/console;0x2F6FED;CON;;Console;1;Console\n", drive_root);
     fprintf(fp, "%s/bin/classicube;0x191970;MC;;ClassiCube;1;ClassiCube\n", drive_root);
-    fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;1;DOOM\n", drive_root);
+    fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;1;Netsurf\n", drive_root);
     fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
     fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);
+    fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;1;DOOM\n", drive_root);
     fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;0;Ink\n", drive_root);
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;0;Typer\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;0;Calculator\n", drive_root);
-    fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;0;Netsurf\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

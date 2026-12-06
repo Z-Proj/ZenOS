@@ -7,7 +7,6 @@
 - [FatFs](https://elm-chan.org/fsw/ff/) — FAT32 library by CHAN
 - [uACPI](https://github.com/uACPI/uACPI) — A portable and easy-to-integrate implementation of the Advanced Configuration and Power Interface (ACPI).
 - [lwIP](https://www.nongnu.org/lwip/) — Open-source TCP/IP stack designed for embedded systems
-- [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
 
 ## Userspace Level:
 
@@ -18,6 +17,7 @@
 - [Nuklear](https://github.com/Immediate-Mode-UI/Nuklear) — An Immediate-Mode UI library.
 - [FreeType](https://freetype.org/) — Font rendering library.
 - [STB](https://github.com/nothings/stb) — Single-file libraries.
+- [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
 
 ### Fonts:
 
@@ -29,6 +29,7 @@
 - [Kilo](https://github.com/antirez/kilo) — A terminal text editor.
 - [Lua](https://www.lua.org/) — lightweight scripting language
 - [TinyCC](https://github.com/TinyCC/tinycc) — Tiny C Compiler
+- [NetSurf](https://www.netsurf-browser.org/) — A small, fast web browser.
 - [SmallerC](https://github.com/alexfru/SmallerC) — C to assembly compiler
 - [FIGlet](https://github.com/cmatsuoka/figlet) — Large ASCII text renderer
 - [BusyBox](https://busybox.net/) — The Swiss Army Knife of Embedded Linux
