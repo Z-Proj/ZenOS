@@ -1,0 +1,31 @@
+#!/bin/bash
+set -e
+USR="${ZEN_USR:?}"
+ZHERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+for a in "$@"; do
+    case "$a" in
+        -dump*|--version|-v) exec clang "$@";;
+    esac
+done
+for a in "$@"; do
+    case "$a" in
+        -c|-E|-S|-M|-MM|-MD|-MMD)
+            exec clang --sysroot="$ZEN_SYSROOT" -isystem "$ZEN_SYSROOT/usr/include" \
+                -I"$ZEN_PREFIX/include" -I"$ZHERE/compat" -m64 -ffreestanding -mno-red-zone -fPIE \
+                -fno-stack-protector -D_GNU_SOURCE -w "$@";;
+    esac
+done
+out=a.out
+ins=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o) out="$2"; shift;;
+        -lm|-lc|-lpthread|-ldl|-lrt) ;;
+        -L*|-l*|*.o|*.a) ins+=("$1");;
+        -Wl,*) IFS=',' read -ra p <<< "${1#-Wl,}"; ins+=("${p[@]}");;
+    esac
+    shift
+done
+exec ld.lld -m elf_x86_64 -pie -e _start -z max-page-size=0x1000 -z now \
+    -dynamic-linker /usr/lib/ld.so -rpath /usr/lib -L"$USR/lib" -L"${ZEN_PREFIX:-.}/lib" --gc-sections \
+    "$USR/lib/crti.o" "$USR/lib/crt0.o" "${ins[@]}" -l:libc.so -l:libm.so "$USR/lib/crtn.o" -o "$out"

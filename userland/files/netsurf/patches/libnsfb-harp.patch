@@ -1,0 +1,432 @@
+diff --git a/include/libnsfb.h b/include/libnsfb.h
+index 674df65..0f24821 100644
+--- a/include/libnsfb.h
++++ b/include/libnsfb.h
+@@ -42,6 +42,7 @@ enum nsfb_type_e {
+     NSFB_SURFACE_LINUX, /**< Linux framebuffer surface */
+     NSFB_SURFACE_ABLE, /**< ABLE framebuffer surface */
+     NSFB_SURFACE_RAM, /**< RAM surface */
++    NSFB_SURFACE_HARP, /**< ZenOS Harp window surface */
+     NSFB_SURFACE_COUNT, /**< The number of surface kinds */
+ };
+ 
+diff --git a/src/surface/Makefile b/src/surface/Makefile
+index 848c3d4..ed314f7 100644
+--- a/src/surface/Makefile
++++ b/src/surface/Makefile
+@@ -8,6 +8,7 @@ SURFACE_HANDLER_$(NSFB_SDL_AVAILABLE) += sdl.c
+ SURFACE_HANDLER_$(NSFB_XCB_AVAILABLE) += x.c
+ SURFACE_HANDLER_$(NSFB_VNC_AVAILABLE) += vnc.c
+ SURFACE_HANDLER_$(NSFB_WLD_AVAILABLE) += wld.c
++SURFACE_HANDLER_$(NSFB_HARP_AVAILABLE) += harp.c
+ 
+ DIR_SOURCES := $(SURFACE_HANDLER_yes)
+ 
+diff --git a/src/surface/harp.c b/src/surface/harp.c
+new file mode 100644
+index 0000000..cc4a72f
+--- /dev/null
++++ b/src/surface/harp.c
+@@ -0,0 +1,402 @@
++#include <stdbool.h>
++#include <stdint.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++
++#include "libnsfb.h"
++#include "libnsfb_plot.h"
++#include "libnsfb_event.h"
++#include "nsfb.h"
++#include "surface.h"
++#include "plot.h"
++
++#include <harp_api.h>
++
++#define HARP_QLEN 64
++#define HARP_TITLE "NetSurf"
++
++typedef struct {
++    harp_window_t *win;
++    nsfb_event_t queue[HARP_QLEN];
++    int qhead;
++    int qtail;
++    int held[768];
++    int shift;
++    int ctrl;
++    int mx;
++    int my;
++} harp_state_t;
++
++static void q_push(harp_state_t *hs, enum nsfb_event_type_e type, int value)
++{
++    int next = (hs->qtail + 1) % HARP_QLEN;
++    if (next == hs->qhead)
++        return;
++    memset(&hs->queue[hs->qtail], 0, sizeof(nsfb_event_t));
++    hs->queue[hs->qtail].type = type;
++    hs->queue[hs->qtail].value.keycode = (enum nsfb_key_code_e)value;
++    hs->qtail = next;
++}
++
++static void q_move(harp_state_t *hs, int x, int y)
++{
++    int next = (hs->qtail + 1) % HARP_QLEN;
++    if (next == hs->qhead)
++        return;
++    memset(&hs->queue[hs->qtail], 0, sizeof(nsfb_event_t));
++    hs->queue[hs->qtail].type = NSFB_EVENT_MOVE_ABSOLUTE;
++    hs->queue[hs->qtail].value.vector.x = x;
++    hs->queue[hs->qtail].value.vector.y = y;
++    hs->queue[hs->qtail].value.vector.z = 0;
++    hs->qtail = next;
++}
++
++static int unshift(int c, int *needs_shift)
++{
++    static const char shifted[] = "!@#$%^&*()_+{}|:\"<>?~";
++    static const char base[] = "1234567890-=[]\\;',./`";
++    *needs_shift = 0;
++    if (c >= 'A' && c <= 'Z') {
++        *needs_shift = 1;
++        return c - 'A' + 'a';
++    }
++    for (int i = 0; shifted[i]; i++) {
++        if (shifted[i] == c) {
++            *needs_shift = 1;
++            return base[i];
++        }
++    }
++    return c;
++}
++
++#ifndef KEY_HOME
++#define KEY_HOME 102
++#endif
++#ifndef KEY_PAGEUP
++#define KEY_PAGEUP 104
++#endif
++#ifndef KEY_END
++#define KEY_END 107
++#endif
++#ifndef KEY_PAGEDOWN
++#define KEY_PAGEDOWN 109
++#endif
++#ifndef KEY_INSERT
++#define KEY_INSERT 110
++#endif
++#ifndef KEY_DELETE
++#define KEY_DELETE 111
++#endif
++#ifndef KEY_KPENTER
++#define KEY_KPENTER 96
++#endif
++#ifndef KEY_F11
++#define KEY_F11 87
++#endif
++#ifndef KEY_F12
++#define KEY_F12 88
++#endif
++#ifndef KEY_F1
++#define KEY_F1 59
++#endif
++#ifndef KEY_F2
++#define KEY_F2 60
++#endif
++#ifndef KEY_F3
++#define KEY_F3 61
++#endif
++#ifndef KEY_F4
++#define KEY_F4 62
++#endif
++#ifndef KEY_F5
++#define KEY_F5 63
++#endif
++#ifndef KEY_F6
++#define KEY_F6 64
++#endif
++#ifndef KEY_F7
++#define KEY_F7 65
++#endif
++#ifndef KEY_F8
++#define KEY_F8 66
++#endif
++#ifndef KEY_F9
++#define KEY_F9 67
++#endif
++#ifndef KEY_F10
++#define KEY_F10 68
++#endif
++
++static int special_key(int code)
++{
++    switch (code) {
++    case KEY_UP: return NSFB_KEY_UP;
++    case KEY_DOWN: return NSFB_KEY_DOWN;
++    case KEY_LEFT: return NSFB_KEY_LEFT;
++    case KEY_RIGHT: return NSFB_KEY_RIGHT;
++    case KEY_HOME: return NSFB_KEY_HOME;
++    case KEY_END: return NSFB_KEY_END;
++    case KEY_PAGEUP: return NSFB_KEY_PAGEUP;
++    case KEY_PAGEDOWN: return NSFB_KEY_PAGEDOWN;
++    case KEY_DELETE: return NSFB_KEY_DELETE;
++    case KEY_INSERT: return NSFB_KEY_INSERT;
++    case KEY_ESC: return NSFB_KEY_ESCAPE;
++    case KEY_TAB: return NSFB_KEY_TAB;
++    case KEY_ENTER: return NSFB_KEY_RETURN;
++    case KEY_KPENTER: return NSFB_KEY_RETURN;
++    case KEY_BACKSPACE: return NSFB_KEY_BACKSPACE;
++    case KEY_F1: return NSFB_KEY_F1;
++    case KEY_F2: return NSFB_KEY_F2;
++    case KEY_F3: return NSFB_KEY_F3;
++    case KEY_F4: return NSFB_KEY_F4;
++    case KEY_F5: return NSFB_KEY_F5;
++    case KEY_F6: return NSFB_KEY_F6;
++    case KEY_F7: return NSFB_KEY_F7;
++    case KEY_F8: return NSFB_KEY_F8;
++    case KEY_F9: return NSFB_KEY_F9;
++    case KEY_F10: return NSFB_KEY_F10;
++    case KEY_F11: return NSFB_KEY_F11;
++    case KEY_F12: return NSFB_KEY_F12;
++    default: return 0;
++    }
++}
++
++static void set_mods(harp_state_t *hs, uint32_t mods)
++{
++    int shift = (mods & HARP_MOD_SHIFT) != 0;
++    int ctrl = (mods & HARP_MOD_CTRL) != 0;
++    if (shift != hs->shift) {
++        q_push(hs, shift ? NSFB_EVENT_KEY_DOWN : NSFB_EVENT_KEY_UP, NSFB_KEY_LSHIFT);
++        hs->shift = shift;
++    }
++    if (ctrl != hs->ctrl) {
++        q_push(hs, ctrl ? NSFB_EVENT_KEY_DOWN : NSFB_EVENT_KEY_UP, NSFB_KEY_LCTRL);
++        hs->ctrl = ctrl;
++    }
++}
++
++static void handle_key(harp_state_t *hs, const harp_event_t *ev)
++{
++    int code = ev->code;
++    if (code < 0 || code >= 768)
++        return;
++
++    if (ev->value == 0) {
++        if (hs->held[code]) {
++            q_push(hs, NSFB_EVENT_KEY_UP, hs->held[code]);
++            hs->held[code] = 0;
++        }
++        set_mods(hs, ev->modifiers);
++        return;
++    }
++
++    int nk = special_key(code);
++    if (nk == 0 && ev->key >= 1 && ev->key <= 26 && (ev->modifiers & HARP_MOD_CTRL))
++        nk = ev->key - 1 + 'a';
++    if (nk == 0 && ev->key >= 0x20 && ev->key < 0x7f) {
++        int needs_shift;
++        nk = unshift(ev->key, &needs_shift);
++        uint32_t mods = ev->modifiers;
++        if (needs_shift)
++            mods |= HARP_MOD_SHIFT;
++        else
++            mods &= ~HARP_MOD_SHIFT;
++        set_mods(hs, mods);
++    } else {
++        set_mods(hs, ev->modifiers);
++    }
++    if (nk == 0)
++        return;
++
++    if (hs->held[code] && ev->value == 2)
++        q_push(hs, NSFB_EVENT_KEY_UP, hs->held[code]);
++    q_push(hs, NSFB_EVENT_KEY_DOWN, nk);
++    hs->held[code] = nk;
++}
++
++static void pump(nsfb_t *nsfb, harp_state_t *hs)
++{
++    harp_event_t ev;
++    int budget = 32;
++    while (budget-- > 0 && harp_poll_event(hs->win, &ev)) {
++        switch (ev.type) {
++        case HARP_EVENT_MOUSE_MOVE:
++            hs->mx = ev.x;
++            hs->my = ev.y;
++            q_move(hs, ev.x, ev.y);
++            break;
++        case HARP_EVENT_MOUSE_BUTTON: {
++            int b = 0;
++            if (ev.code == BTN_LEFT) b = NSFB_KEY_MOUSE_1;
++            else if (ev.code == BTN_MIDDLE) b = NSFB_KEY_MOUSE_2;
++            else if (ev.code == BTN_RIGHT) b = NSFB_KEY_MOUSE_3;
++            if (b) {
++                q_move(hs, ev.x, ev.y);
++                q_push(hs, ev.value ? NSFB_EVENT_KEY_DOWN : NSFB_EVENT_KEY_UP, b);
++            }
++            break;
++        }
++        case HARP_EVENT_MOUSE_WHEEL: {
++            int b = ev.value > 0 ? NSFB_KEY_MOUSE_4 : NSFB_KEY_MOUSE_5;
++            int n = ev.value > 0 ? ev.value : -ev.value;
++            if (n > 8)
++                n = 8;
++            for (int i = 0; i < n; i++) {
++                q_push(hs, NSFB_EVENT_KEY_DOWN, b);
++                q_push(hs, NSFB_EVENT_KEY_UP, b);
++            }
++            break;
++        }
++        case HARP_EVENT_KEY:
++            handle_key(hs, &ev);
++            break;
++        case HARP_EVENT_BLUR:
++            set_mods(hs, 0);
++            break;
++        case HARP_EVENT_EXPOSE:
++            harp_flush_rect(hs->win, 0, 0, hs->win->w, hs->win->h);
++            break;
++        default:
++            break;
++        }
++    }
++    (void)nsfb;
++}
++
++static int harp_defaults(nsfb_t *nsfb)
++{
++    nsfb->width = 800;
++    nsfb->height = 600;
++    nsfb->format = NSFB_FMT_XRGB8888;
++    select_plotters(nsfb);
++    return 0;
++}
++
++static int harp_initialise(nsfb_t *nsfb)
++{
++    harp_state_t *hs = calloc(1, sizeof(*hs));
++    if (!hs)
++        return -1;
++
++    size_t size = (size_t)nsfb->width * nsfb->height * 4;
++    nsfb->ptr = calloc(1, size);
++    if (!nsfb->ptr) {
++        free(hs);
++        return -1;
++    }
++    nsfb->linelen = nsfb->width * 4;
++
++    hs->win = harp_open(HARP_TITLE, 60, 40, nsfb->width, nsfb->height);
++    if (!hs->win) {
++        free(nsfb->ptr);
++        nsfb->ptr = NULL;
++        free(hs);
++        return -1;
++    }
++    nsfb->surface_priv = hs;
++    return 0;
++}
++
++static int harp_finalise(nsfb_t *nsfb)
++{
++    harp_state_t *hs = nsfb->surface_priv;
++    if (hs) {
++        harp_close(hs->win);
++        free(hs);
++    }
++    free(nsfb->ptr);
++    nsfb->ptr = NULL;
++    nsfb->surface_priv = NULL;
++    return 0;
++}
++
++static int harp_geometry(nsfb_t *nsfb, int width, int height, enum nsfb_format_e format)
++{
++    if (nsfb->surface_priv != NULL)
++        return -1;
++    if (width > 0)
++        nsfb->width = width;
++    if (height > 0)
++        nsfb->height = height;
++    nsfb->format = NSFB_FMT_XRGB8888;
++    (void)format;
++    select_plotters(nsfb);
++    nsfb->linelen = nsfb->width * 4;
++    return 0;
++}
++
++static bool harp_input(nsfb_t *nsfb, nsfb_event_t *event, int timeout)
++{
++    harp_state_t *hs = nsfb->surface_priv;
++    if (!hs)
++        return false;
++
++    int waited = 0;
++    for (;;) {
++        if (hs->qhead == hs->qtail)
++            pump(nsfb, hs);
++        if (hs->qhead != hs->qtail) {
++            *event = hs->queue[hs->qhead];
++            hs->qhead = (hs->qhead + 1) % HARP_QLEN;
++            return true;
++        }
++        if (timeout == 0)
++            return false;
++        if (timeout > 0 && waited >= timeout)
++            return false;
++        struct timespec ts = {0, 4000000};
++        nanosleep(&ts, NULL);
++        waited += 4;
++    }
++}
++
++static int harp_claim(nsfb_t *nsfb, nsfb_bbox_t *box)
++{
++    (void)nsfb;
++    (void)box;
++    return 0;
++}
++
++static int harp_update(nsfb_t *nsfb, nsfb_bbox_t *box)
++{
++    harp_state_t *hs = nsfb->surface_priv;
++    if (!hs)
++        return -1;
++
++    int x0 = box->x0 < 0 ? 0 : box->x0;
++    int y0 = box->y0 < 0 ? 0 : box->y0;
++    int x1 = box->x1 > nsfb->width ? nsfb->width : box->x1;
++    int y1 = box->y1 > nsfb->height ? nsfb->height : box->y1;
++    if (x1 <= x0 || y1 <= y0)
++        return 0;
++
++    uint8_t *src = nsfb->ptr;
++    size_t span = (size_t)(x1 - x0) * 4;
++    for (int y = y0; y < y1; y++) {
++        uint32_t *dst = hs->win->buf + (size_t)y * hs->win->w + x0;
++        memcpy(dst, src + (size_t)y * nsfb->linelen + (size_t)x0 * 4, span);
++    }
++    harp_flush_rect(hs->win, x0, y0, x1 - x0, y1 - y0);
++    return 0;
++}
++
++static int harp_cursor(nsfb_t *nsfb, struct nsfb_cursor_s *cursor)
++{
++    (void)nsfb;
++    (void)cursor;
++    return 0;
++}
++
++const nsfb_surface_rtns_t harp_rtns = {
++    .defaults = harp_defaults,
++    .initialise = harp_initialise,
++    .finalise = harp_finalise,
++    .geometry = harp_geometry,
++    .input = harp_input,
++    .claim = harp_claim,
++    .update = harp_update,
++    .cursor = harp_cursor,
++};
++
++NSFB_SURFACE_DEF(harp, NSFB_SURFACE_HARP, &harp_rtns)

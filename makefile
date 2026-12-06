@@ -178,6 +178,9 @@ deps:
 	check rm; \
 	check cargo; \
 	check python3; \
+	check bison; \
+	check flex; \
+	check gperf; \
 	if [ $$missing -ne 0 ]; then \
 		echo ""; \
 		echo "Some dependencies are missing."; \

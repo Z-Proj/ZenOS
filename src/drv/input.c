@@ -108,6 +108,30 @@ static const uint16_t keycode_map[128] = {
     [0x58] = INPUT_KEY_CAPSLOCK,
     [0x05] = INPUT_KEY_F1,
     [0x06] = INPUT_KEY_F2,
+    [0x04] = INPUT_KEY_F3,
+    [0x0C] = INPUT_KEY_F4,
+    [0x03] = INPUT_KEY_F5,
+    [0x0B] = INPUT_KEY_F6,
+    [0x0A] = INPUT_KEY_F8,
+    [0x01] = INPUT_KEY_F9,
+    [0x09] = INPUT_KEY_F10,
+    [0x78] = INPUT_KEY_F11,
+    [0x07] = INPUT_KEY_F12,
+    [0x77] = INPUT_KEY_NUMLOCK,
+    [0x7C] = INPUT_KEY_KPASTERISK,
+    [0x7B] = INPUT_KEY_KPMINUS,
+    [0x79] = INPUT_KEY_KPPLUS,
+    [0x71] = INPUT_KEY_KPDOT,
+    [0x70] = INPUT_KEY_KP0,
+    [0x69] = INPUT_KEY_KP1,
+    [0x72] = INPUT_KEY_KP2,
+    [0x7A] = INPUT_KEY_KP3,
+    [0x6B] = INPUT_KEY_KP4,
+    [0x73] = INPUT_KEY_KP5,
+    [0x74] = INPUT_KEY_KP6,
+    [0x6C] = INPUT_KEY_KP7,
+    [0x75] = INPUT_KEY_KP8,
+    [0x7D] = INPUT_KEY_KP9,
 };
 
 static const uint16_t ext_keycode_map[128] = {
@@ -117,6 +141,17 @@ static const uint16_t ext_keycode_map[128] = {
     [0x72] = INPUT_KEY_DOWN,
     [0x74] = INPUT_KEY_RIGHT,
     [0x75] = INPUT_KEY_UP,
+    [0x6C] = INPUT_KEY_HOME,
+    [0x69] = INPUT_KEY_END,
+    [0x7D] = INPUT_KEY_PAGEUP,
+    [0x7A] = INPUT_KEY_PAGEDOWN,
+    [0x70] = INPUT_KEY_INSERT,
+    [0x71] = INPUT_KEY_DELETE,
+    [0x5A] = INPUT_KEY_KPENTER,
+    [0x4A] = INPUT_KEY_KPSLASH,
+    [0x1F] = INPUT_KEY_LEFTMETA,
+    [0x27] = INPUT_KEY_RIGHTMETA,
+    [0x2F] = INPUT_KEY_COMPOSE,
 };
 
 static void input_fill_time(input_event_t *event)
@@ -371,6 +406,8 @@ void input_register_devfs(void)
 
 uint16_t input_keycode_from_scancode(uint8_t scancode, int extended)
 {
+    if (scancode == 0x83 && !extended)
+        return INPUT_KEY_F7;
     if (scancode >= 128)
         return 0;
     return extended ? ext_keycode_map[scancode] : keycode_map[scancode];

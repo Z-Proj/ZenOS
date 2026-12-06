@@ -13,3 +13,5 @@ NqModels.vhd
 *.vhd
 pkgfetch.py
 pkgfetch.cfg
+userland/nsprefix/
+userland/nswork/
