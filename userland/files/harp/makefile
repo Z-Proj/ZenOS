@@ -93,6 +93,11 @@ install: $(APP)
 		$(FATMAN) $(VHD) delete /lib/harp/other/$$o.png || true; \
 		$(FATMAN) $(VHD) import assets/other/$$o.png /lib/harp/other/$$o.png; \
 	done
+	$(FATMAN) $(VHD) mkdir /usr || true; \
+	$(FATMAN) $(VHD) mkdir /usr/include || true; \
+	$(FATMAN) $(VHD) import ../../include/harp_api.h usr/include/harp_api.h
+	$(FATMAN) $(VHD) import ../../include/nk_harp.h usr/include/nk_harp.h
+	$(FATMAN) $(VHD) import ../../include/nuklear.h usr/include/nuklear.h
 
 clean:
 	rm -f $(OBJS) $(APP).elf

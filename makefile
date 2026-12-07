@@ -84,6 +84,8 @@ $(ISO_IMAGE): $(KERNEL) $(LIMINE_BINARIES)
 
 user:
 	$(USER_DIR)/build_elf.sh
+	@echo "Syncing files to VHD..."
+	$(MAKE) sync_vhd
 
 init:
 	@printf "/bin/harp\n# /bin/ash" > init.run
@@ -92,12 +94,16 @@ init:
 	@rm init.run
 	@echo "init.run imported successfully."
 
+sync_vhd:
+	@bash $(USER_DIR)/sync_vhd.sh
+
 help:
 	@echo "The ZenOS Project - Makefile Help Menu"
 	@echo "Available commands:"
 	@echo "  make all       : Build the entire OS, userspace and initialize."
 	@echo "  make $(ISO_IMAGE) : Build just the kernel."
 	@echo "  make user      : Build userspace and import to disk."
+	@echo "  make sync_vhd  : Sync the local sysroot to ZenOS.vhd."
 	@echo "  make qemu      : Run the OS in QEMU."
 	@echo "  make run       : Run in VBox (Requires you to set up a VM called ZenOS in VBox)."
 	@echo "  make clean     : Clean all build files (Doesn't affect $(ISO_IMAGE) / ZenOS.vhd)."
@@ -296,7 +302,7 @@ mlibc:
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 
-.PHONY: all clean run qemu out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init
+.PHONY: all clean run qemu out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init sync_vhd
 
 src/libk/string.o: CFLAGS += -fno-builtin-memcpy -fno-builtin-memmove -fno-builtin-memset -fno-builtin-memcmp -fno-builtin-memchr
 
