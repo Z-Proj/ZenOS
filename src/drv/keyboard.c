@@ -175,6 +175,7 @@ static spinlock_t kbdlock;
 
 #define KBD_REPEAT_DELAY_NS 500000000ULL
 #define KBD_REPEAT_RATE_NS  33000000ULL
+#define KBD_REPEAT_IDLE_MS  1000
 
 static spinlock_t repeat_lock;
 static bool repeat_active = false;
@@ -429,6 +430,7 @@ static void kbd_repeat_arm(uint8_t sc, bool ext)
     repeat_at = at;
     repeat_active = true;
     spinlock_release_irqrestore(&repeat_lock, rflags);
+    sched_wake_io();
 }
 
 static void kbd_repeat_clear(uint8_t sc, bool ext)
@@ -439,7 +441,7 @@ static void kbd_repeat_clear(uint8_t sc, bool ext)
     spinlock_release_irqrestore(&repeat_lock, rflags);
 }
 
-static void kbd_repeat_poll(void)
+static uint32_t kbd_repeat_poll(void)
 {
     uint64_t rflags = spinlock_acquire_irqsave(&repeat_lock);
     bool active = repeat_active;
@@ -448,11 +450,11 @@ static void kbd_repeat_poll(void)
     uint64_t at = repeat_at;
     spinlock_release_irqrestore(&repeat_lock, rflags);
     if (!active)
-        return;
+        return KBD_REPEAT_IDLE_MS;
 
     uint64_t now = hpet_monotonic_ns();
     if (now < at)
-        return;
+        return (uint32_t)((at - now) / 1000000ULL) + 1;
 
     rflags = spinlock_acquire_irqsave(&repeat_lock);
     bool still = repeat_active && repeat_scancode == sc && repeat_ext == ext;
@@ -460,27 +462,28 @@ static void kbd_repeat_poll(void)
         repeat_at = now + KBD_REPEAT_RATE_NS;
     spinlock_release_irqrestore(&repeat_lock, rflags);
     if (!still)
-        return;
+        return 1;
 
     input_enqueue_key(input_keycode_from_scancode(sc, ext), 2);
     if (ext) {
         kbd_emit_extended(sc);
-        return;
+    } else {
+        char c = process_key(sc);
+        if (c != 0) {
+            if (modifiers.left_alt || modifiers.right_alt)
+                buffer_put_char(27);
+            kbd_emit(c);
+        }
     }
-    char c = process_key(sc);
-    if (c != 0) {
-        if (modifiers.left_alt || modifiers.right_alt)
-            buffer_put_char(27);
-        kbd_emit(c);
-    }
+    return (uint32_t)(KBD_REPEAT_RATE_NS / 1000000ULL);
 }
 
 static void kbd_repeat_task(void)
 {
     while (1) {
         uint32_t seq = sched_io_seq();
-        kbd_repeat_poll();
-        sched_wait_io(seq, 4);
+        uint32_t wait = kbd_repeat_poll();
+        sched_wait_io(seq, wait);
     }
 }
 

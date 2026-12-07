@@ -38,6 +38,9 @@
 #include <stdint.h>
 #include <sys/stat.h>
 #include <sys/sysinfo.h>
+#include <sys/wait.h>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "../../userlib.h"
 #include "nk_harp.h"
@@ -52,6 +55,7 @@
 #define BOOT_PATH DRIVE_ROOT "/sys/init.run"
 #define HARP_DOCK_CFG DRIVE_ROOT "/lib/harp/harp.cfg"
 #define HARP_BG_CFG DRIVE_ROOT "/lib/harp/wallpaper.cfg"
+#define HARP_SND_CFG DRIVE_ROOT "/lib/harp/sound.cfg"
 #define HARP_BG_DEFAULT DRIVE_ROOT "/lib/harp/bg1.jpg"
 
 #define MAX_BOOT 40
@@ -154,13 +158,14 @@ enum
     PAGE_BOOT = 0,
     PAGE_WALLPAPER,
     PAGE_DOCK,
+    PAGE_SOUND,
     PAGE_POWER,
     PAGE_ABOUT,
     PAGE_COUNT
 };
 
 static const char *page_names[PAGE_COUNT] = {
-    "Boot Apps", "Wallpaper", "Dock", "Power", "About PC"};
+    "Boot Apps", "Wallpaper", "Dock", "Sound", "Power", "About PC"};
 
 static int page = PAGE_BOOT;
 static int about_redraw_tick = 0;
@@ -745,6 +750,116 @@ static void render_dock(nk_harp_t *nh)
 
 static int power_confirm = 0;
 
+static int snd_volume = 100;
+static int snd_sfx = 1;
+static int snd_loaded = 0;
+static int snd_dirty = 0;
+static char snd_status[64] = "";
+
+static int snd_dev_ioctl(unsigned long req, uint32_t *val)
+{
+    int dev = open("/dev/dsp", O_WRONLY);
+    if (dev < 0)
+        return -1;
+    int rc = zen_ioctl(dev, req, val);
+    close(dev);
+    return rc;
+}
+
+static void load_sound(void)
+{
+    snd_loaded = 1;
+    uint32_t cur = 0;
+    if (snd_dev_ioctl(0x4104, &cur) == 0)
+        snd_volume = (int)cur;
+    else
+        snprintf(snd_status, sizeof(snd_status), "No sound device found");
+    FILE *fp = fopen(HARP_SND_CFG, "r");
+    if (!fp)
+        return;
+    char line[64];
+    while (fgets(line, sizeof(line), fp))
+    {
+        int v;
+        if (sscanf(line, "sfx=%d", &v) == 1)
+            snd_sfx = v != 0;
+    }
+    fclose(fp);
+}
+
+static void save_sound(void)
+{
+    ensure_lib_harp_dir();
+    FILE *fp = fopen(HARP_SND_CFG, "w");
+    if (!fp)
+    {
+        snprintf(snd_status, sizeof(snd_status), "Could not save settings");
+        return;
+    }
+    fprintf(fp, "volume=%d\nsfx=%d\n", snd_volume, snd_sfx);
+    fclose(fp);
+}
+
+static void play_test_sound(void)
+{
+    char *argv[3] = {"/bin/sfx", "notify", NULL};
+    zen_spawn("/bin/sfx", argv);
+}
+
+static void render_sound(nk_harp_t *nh)
+{
+    struct nk_context *ctx = &nh->ctx;
+    if (!snd_loaded)
+        load_sound();
+    while (waitpid(-1, NULL, WNOHANG) > 0)
+    {
+    }
+
+    nk_layout_row_dynamic(ctx, 20, 1);
+    nk_label(ctx, "Sound", NK_TEXT_LEFT);
+    nk_layout_row_dynamic(ctx, 16, 1);
+    nk_spacing(ctx, 1);
+
+    char buf[32];
+    snprintf(buf, sizeof(buf), "Volume: %d%%", snd_volume);
+    nk_layout_row_dynamic(ctx, 20, 1);
+    nk_label(ctx, buf, NK_TEXT_LEFT);
+    nk_layout_row_dynamic(ctx, 28, 1);
+    int before = snd_volume;
+    nk_slider_int(ctx, 0, &snd_volume, 100, 1);
+    if (snd_volume != before)
+    {
+        uint32_t v = (uint32_t)snd_volume;
+        snd_dev_ioctl(0x4103, &v);
+        snd_dirty = 1;
+    }
+    else if (snd_dirty)
+    {
+        save_sound();
+        snd_dirty = 0;
+    }
+
+    nk_layout_row_dynamic(ctx, 10, 1);
+    nk_spacing(ctx, 1);
+    nk_layout_row_dynamic(ctx, 26, 1);
+    int sfx_before = snd_sfx;
+    nk_checkbox_label(ctx, "Play system sounds (startup, launch, crash)", &snd_sfx);
+    if (snd_sfx != sfx_before)
+        save_sound();
+
+    nk_layout_row_dynamic(ctx, 10, 1);
+    nk_spacing(ctx, 1);
+    nk_layout_row_static(ctx, 34, 160, 1);
+    if (nk_button_label(ctx, "Play test sound"))
+        play_test_sound();
+
+    if (snd_status[0])
+    {
+        nk_layout_row_dynamic(ctx, 20, 1);
+        nk_label(ctx, snd_status, NK_TEXT_LEFT);
+    }
+}
+
 static void render_power(nk_harp_t *nh)
 {
     (void)nh;
@@ -975,6 +1090,9 @@ int main(int argc, char **argv)
                     break;
                 case PAGE_DOCK:
                     render_dock(nh);
+                    break;
+                case PAGE_SOUND:
+                    render_sound(nh);
                     break;
                 case PAGE_POWER:
                     render_power(nh);

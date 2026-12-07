@@ -44,7 +44,7 @@
 - [BearSSL](https://bearssl.org/): SSL/TLS Protocols
 - [NetSurf](https://www.netsurf-browser.org/): A small, fast web browser.
 - **zen**: a package manager that fetches and installs packages over HTTP
-- **wget**: downloads files over HTTP/1.0
+- **wget** / **curl**: HTTP/1.1 and HTTPS clients (BearSSL TLS, redirects, chunked transfer, POST/PUT, basic auth)
 
 #### Filesystem
 
@@ -59,11 +59,12 @@
 - **Process Utils** - ps, kill
 - **System Info** - uname, time, sysinfo (System About)
 - **Math** - calc, primes, fibonacci, counter
+- **Audio** - audioctl, volume, sfx
 - **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator.
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping
-- **Misc** - hello, init, busybox, audioctl, volume
+- **Misc** - hello, init, busybox
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**

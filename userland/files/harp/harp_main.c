@@ -231,6 +231,46 @@ static void build_bg_cfg_path(void)
     snprintf(bg_cfg_path, sizeof(bg_cfg_path), "%s/lib/harp/wallpaper.cfg", drive_root);
 }
 
+static int sfx_enabled = 1;
+
+static void load_sound_cfg(void)
+{
+    char path[96];
+    snprintf(path, sizeof(path), "%s/lib/harp/sound.cfg", drive_root);
+    FILE *fp = fopen(path, "r");
+    if (!fp)
+        return;
+    char line[64];
+    int vol = -1;
+    while (fgets(line, sizeof(line), fp))
+    {
+        int v;
+        if (sscanf(line, "volume=%d", &v) == 1)
+            vol = v;
+        else if (sscanf(line, "sfx=%d", &v) == 1)
+            sfx_enabled = v != 0;
+    }
+    fclose(fp);
+    if (vol < 0 || vol > 100)
+        return;
+    int dev = open("/dev/dsp", O_WRONLY);
+    if (dev < 0)
+        return;
+    uint32_t pct = (uint32_t)vol;
+    zen_ioctl(dev, 0x4103, &pct);
+    close(dev);
+}
+
+static void play_sfx(const char *name)
+{
+    if (!sfx_enabled)
+        return;
+    char path[64];
+    snprintf(path, sizeof(path), "%s/bin/sfx", drive_root);
+    char *argv[3] = {path, (char *)name, NULL};
+    zen_spawn(path, argv);
+}
+
 static void load_bg_path(void)
 {
     snprintf(bg_path, sizeof(bg_path), "%s/lib/harp/bg1.jpg", drive_root);
@@ -369,6 +409,7 @@ static void launch_launcher_app(int idx)
     if (pid < 0)
         return;
     zen_set_focus(pid);
+    play_sfx("launch");
 }
 
 static void box_blur_h(uint32_t *src, uint32_t *dst, int w, int h, int r)
@@ -788,6 +829,7 @@ static void poll_ipc(void)
                 if (!windows[i].active || windows[i].pid != msg.pid)
                     continue;
                 wm_close_window(i);
+                play_sfx("close");
                 damage_dash_row();
                 break;
             }
@@ -1098,6 +1140,7 @@ static void reap_dead_windows(void)
             continue;
         wm_close_window(i);
         changed = 1;
+        play_sfx("close");
     }
     if (changed)
         damage_dash_row();
@@ -1143,6 +1186,9 @@ static void reap_spawned_children(void)
     int status = 0;
     while (waitpid(-1, &status, WNOHANG) > 0)
     {
+        int code = (status >> 8) & 0xFF;
+        if (code == 4 || code == 6 || code == 7 || code == 8 || code == 11)
+            play_sfx("crash");
     }
 }
 
@@ -1226,6 +1272,8 @@ int main(int argc, char *argv[])
         return 1;
     }
     input_init(kbd_fd, mouse_fd, SCR_W / 2, SCR_H / 2);
+    load_sound_cfg();
+    play_sfx("boot");
 
     damage_all();
     compose_pending();

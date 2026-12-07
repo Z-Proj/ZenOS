@@ -239,9 +239,19 @@ static int sb16_set_volume(uint32_t pct)
 {
     if (!ready || pct > 100)
         return -1;
-    uint8_t lvl = (uint8_t)(pct * 15 / 100);
-    mixer_write(0x22, (uint8_t)((lvl << 4) | lvl));
+    uint32_t lvl = pct ? 31 - (100 - pct) * 16 / 100 : 0;
+    uint8_t v5 = (uint8_t)(lvl << 3);
+    uint8_t v4 = (uint8_t)(lvl >> 1);
+    uint8_t leg = (uint8_t)((v4 << 4) | v4);
+    uint64_t flags = spinlock_acquire_irqsave(&lock);
+    mixer_write(0x22, leg);
+    mixer_write(0x04, leg);
+    mixer_write(0x30, v5);
+    mixer_write(0x31, v5);
+    mixer_write(0x32, v5);
+    mixer_write(0x33, v5);
     volume = pct;
+    spinlock_release_irqrestore(&lock, flags);
     return 0;
 }
 
@@ -339,6 +349,10 @@ void sb16_init(void)
 
     mixer_write(0x22, 0xFF);
     mixer_write(0x04, 0xFF);
+    mixer_write(0x30, 0xF8);
+    mixer_write(0x31, 0xF8);
+    mixer_write(0x32, 0xF8);
+    mixer_write(0x33, 0xF8);
     dsp_write(0xD1);
 
     IoApicSetIrqMapped(irq, 32 + irq);
