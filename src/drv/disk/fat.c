@@ -16,6 +16,7 @@
 #include "fat.h"
 #include "../../kernel/sched.h"
 #include "fatfs/ff.h"
+#include "fatfs/diskio.h"
 #include "../../libk/string.h"
 #include "../../libk/debug/log.h"
 #include "../../libk/core/mem.h"
@@ -93,9 +94,31 @@ void fat_unlock(void)
     sched_wake_io();
 }
 
+void fat_map_volume(int vol, uint8_t pdrv) {
+    disk_map_volume((BYTE)vol, (BYTE)pdrv);
+}
+
+int fat_probe_file(uint8_t drive, const char *path) {
+    char fpath[FAT_MAX_PATH];
+    FILINFO fno;
+    int found = 0;
+    spinlock_init(&fat_fs_lock);
+    disk_map_volume(0, drive);
+    make_fatpath_vol(path, 0, fpath, sizeof(fpath));
+    fat_lock();
+    if (f_mount(&fs_table[0], "0:", 1) == FR_OK) {
+        if (f_stat(fpath, &fno) == FR_OK && !(fno.fattrib & AM_DIR))
+            found = 1;
+        f_mount(NULL, "0:", 0);
+    }
+    fat_unlock();
+    return found;
+}
+
 fat_error_t fat_init(uint8_t drive) {
     spinlock_init(&fat_fs_lock);
     fat_drive = drive;
+    disk_map_volume(0, drive);
     char volpath[4];
     snprintf(volpath, sizeof(volpath), "%d:", 0);
     fat_lock();
@@ -131,6 +154,7 @@ fat_error_t fat_mount_vol(int slot) {
 fat_error_t fat_format(uint8_t drive) {
     spinlock_init(&fat_fs_lock);
     fat_drive = drive;
+    disk_map_volume(0, drive);
     log("Formatting drive %d ...", 1, 0, drive);
     uint8_t *work = (uint8_t *)kmalloc(FF_MAX_SS);
     if (!work) return FAT_ERR_IO;

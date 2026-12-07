@@ -314,7 +314,7 @@ void mouse_init(void)
     spinlock_release_irqrestore(&mouse_lock, rflags);
 
     mouse_drain_output();
-    log(mouse.packet_len == 4 ? "Mouse Initialized (scroll wheel)." : "Mouse Initialized.", 4, 0);
+    log("Mouse Initialized.", 4, 0);
 }
 
 uint32_t mouse_x(void)

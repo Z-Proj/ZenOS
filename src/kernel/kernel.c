@@ -103,13 +103,29 @@ void _start(void)
     init_keyboard();
     ata_init();
     uint8_t boot_drive = 0;
+    int boot_found = 0;
     for (int i = 0; i < 4; i++)
     {
-        if (ata_drive_exists(i) == ATA_SUCCESS)
+        if (ata_drive_exists(i) != ATA_SUCCESS)
+            continue;
+        if (fat_probe_file(i, "/bin/init"))
         {
-            boot_drive = i; // For now first master drive found is taken 
+            boot_drive = i;
+            boot_found = 1;
             log("Drive selected for use: %i", 1, 0, i);
             break;
+        }
+    }
+    if (!boot_found)
+    {
+        for (int i = 0; i < 4; i++)
+        {
+            if (ata_drive_exists(i) == ATA_SUCCESS)
+            {
+                boot_drive = i;
+                log("Smart drive selection failed, falling back to drive %i", 2, 0, i);
+                break;
+            }
         }
     }
     if (fat_init(boot_drive) != FAT_OK)

@@ -41,6 +41,7 @@ int vfs_init(void)
         if (ata_drive_exists((uint8_t)d) != ATA_SUCCESS) continue;
 
         if (mounted > 0) {
+            fat_map_volume(mounted, (uint8_t)d);
             if (fat_mount_vol(mounted) != FAT_OK) {
                 log("VFS: ATA drive %d: no FAT filesystem, skipping", 3, 0, d);
                 continue;

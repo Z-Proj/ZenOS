@@ -3,6 +3,7 @@ APP = nqm
 
 NQM_DIR ?= $(abspath ./NqM)
 TARGET = x86_64-unknown-linux-gnu
+FEATURES = zenos-threads
 
 SYSROOT = $(abspath ../../sysroot)
 LIBDIR = $(SYSROOT)/usr/lib
@@ -58,7 +59,7 @@ RUSTFLAGS = --cfg=zenos --check-cfg=cfg(zenos) \
             -C link-arg=relro
 
 all:
-	cd $(NQM_DIR) && RUSTFLAGS="$(RUSTFLAGS)" cargo build --release --target $(TARGET) --bin nqm-run
+	cd $(NQM_DIR) && RUSTFLAGS="$(RUSTFLAGS)" cargo build --release --target $(TARGET) --features $(FEATURES) --bin nqm-run
 	cp $(TARGET_DIR)/nqm-run $(APP).elf
 
 install: all
@@ -68,7 +69,7 @@ install: all
 all: nqm-build model
 
 nqm-build:
-	cd $(NQM_DIR) && RUSTFLAGS="$(RUSTFLAGS)" cargo build --release --target $(TARGET) --bin nqm-run
+	cd $(NQM_DIR) && RUSTFLAGS="$(RUSTFLAGS)" cargo build --release --target $(TARGET) --features $(FEATURES) --bin nqm-run
 	cp $(TARGET_DIR)/nqm-run $(APP).elf
 
 install: all model
