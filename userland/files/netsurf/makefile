@@ -9,15 +9,15 @@ VHD     ?= $(ROOT)/ZenOS.vhd
 NS_SRC  := $(NS_WORK)/netsurf
 STAGE   := $(NS_WORK)/stage
 CABUNDLE := $(NS_WORK)/ca-bundle.pem
-CURL_STAMP := $(NS_PREFIX)/lib/libcurl.a
+DEPS_STAMP := $(NS_WORK)/.deps-stamp
 ZLIB_STAMP := $(NS_PREFIX)/lib/libz.a
-DEPS_STAMP := $(NS_PREFIX)/lib/libnsfb.a
+CURL_STAMP := $(NS_PREFIX)/lib/libcurl.a
 FT_STAMP := $(NS_PREFIX)/lib/pkgconfig/freetype2.pc
 NSGB_STAMP := $(NS_WORK)/hosttools/bin/nsgenbind
 NS_JS ?= YES
 NS_SVG ?= YES
-SVG_STAMP := $(NS_PREFIX)/lib/libsvgtiny.a
 export NS_SVG
+export NS_DEPS_STAMP := $(DEPS_STAMP)
 export PATH := $(NS_WORK)/hosttools/bin:$(PATH)
 FONT_SANS := $(ROOT)/userland/files/harp/assets/fonts/default.ttf
 FONT_MONO := $(ROOT)/userland/files/console/monospace.ttf
@@ -46,33 +46,30 @@ NS_OPTS := TARGET=framebuffer HOST=linux PREFIX=/netsurf DESTDIR=$(STAGE) \
 
 all: $(APP)
 
-$(DEPS_STAMP):
-	$(HERE)/build-deps.sh
-
-$(SVG_STAMP): $(DEPS_STAMP)
-	[ -f $@ ] || $(HERE)/build-deps.sh
-
 $(ZLIB_STAMP):
-	[ -f $@ ] || $(HERE)/build-zlib.sh
-
-$(CURL_STAMP): $(DEPS_STAMP) $(ZLIB_STAMP) $(HERE)/build-curl.sh $(HERE)/curl_config.h
-	[ -f $@ ] || $(HERE)/build-curl.sh
+	$(HERE)/build-zlib.sh
 
 $(FT_STAMP):
-	[ -f $@ ] || $(HERE)/build-freetype.sh
+	$(HERE)/build-freetype.sh
 
-$(NSGB_STAMP): $(DEPS_STAMP) $(if $(filter YES,$(NS_SVG)),$(SVG_STAMP))
-	[ -f $@ ] || $(HERE)/build-nsgenbind.sh
+$(DEPS_STAMP): $(ZLIB_STAMP) $(FT_STAMP)
+	$(HERE)/build-deps.sh
+
+$(CURL_STAMP): $(DEPS_STAMP)
+	$(HERE)/build-curl.sh
+
+$(NSGB_STAMP): $(CURL_STAMP)
+	$(HERE)/build-nsgenbind.sh
 
 $(NS_SRC)/Makefile:
 	mkdir -p $(NS_WORK)
-	[ -d $(NS_SRC)/.git ] || git clone -q --depth 1 https://github.com/netsurf-browser/netsurf $(NS_SRC)
+	[ -d $(NS_SRC)/.git ] || git -c advice.detachedHead=false clone -q --depth 1 https://github.com/netsurf-browser/netsurf $(NS_SRC)
 
 $(CABUNDLE):
 	mkdir -p $(NS_WORK)
 	[ -f $@ ] || curl -fsSL -o $@ https://curl.se/ca/cacert.pem
 
-$(APP): $(CURL_STAMP) $(if $(filter YES,$(NS_SVG)),$(SVG_STAMP)) $(FT_STAMP) $(if $(filter YES,$(NS_JS)),$(NSGB_STAMP)) $(NS_SRC)/Makefile $(CABUNDLE)
+$(APP): $(CURL_STAMP) $(if $(filter YES,$(NS_JS)),$(NSGB_STAMP)) $(NS_SRC)/Makefile $(CABUNDLE)
 	$(HERE)/apply-ns.sh $(NS_SRC)
 	rm -rf $(STAGE)
 	$(MAKE) -C $(NS_SRC) $(NS_OPTS) -j$$(nproc)
@@ -87,6 +84,8 @@ install: $(APP)
 	cd $(STAGE)/netsurf && find share -type f | while read f; do \
 		$(FATMAN) $(VHD) delete "/netsurf/$$f" || true; \
 		$(FATMAN) $(VHD) import "$$f" "/netsurf/$$f"; done
+	$(FATMAN) $(VHD) delete /netsurf/share/netsurf/welcome.html || true
+	$(FATMAN) $(VHD) import ZenOS_welcome.html /netsurf/share/netsurf/welcome.html || true
 	$(FATMAN) $(VHD) mkdir /netsurf/data || true
 	$(FATMAN) $(VHD) mkdir /netsurf/cache || true
 	$(FATMAN) $(VHD) mkdir /netsurf/share/fonts || true
@@ -102,6 +101,6 @@ install: $(APP)
 	$(FATMAN) $(VHD) import $(CABUNDLE) /certs/ca-bundle.pem
 
 clean:
-	rm -rf $(STAGE) $(NS_SRC)/build
+	rm -rf $(STAGE) $(NS_SRC)/build $(DEPS_STAMP) $(NSGB_STAMP)
 
 .PHONY: all install clean $(APP)

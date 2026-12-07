@@ -1,0 +1,191 @@
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN"
+ "http://www.w3.org/TR/html4/strict.dtd">
+<html lang="en">
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Start</title>
+<style type="text/css">
+    body {
+        margin: 0;
+        padding: 0;
+        background: #0b0b0d;
+        color: #e5e5e8;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+    }
+
+    a {
+        color: #c4b2e8;
+        text-decoration: none;
+    }
+
+    a:hover {
+        color: #ffffff;
+        text-decoration: underline;
+    }
+
+    #top {
+        height: 30px;
+        padding: 0 14px;
+        border-bottom: 1px solid #29292d;
+        color: #929299;
+        font-size: 11px;
+        line-height: 30px;
+    }
+
+    #date { float: left; }
+    #clock { float: right; color: #d8d8dc; }
+
+    #main {
+        width: 92%;
+        max-width: 570px;
+        margin: 0 auto;
+        padding-top: 38px;
+        text-align: center;
+    }
+
+    h1 {
+        margin: 0;
+        color: #f0eff2;
+        font-size: 43px;
+        font-weight: normal;
+        letter-spacing: -2px;
+    }
+
+    .tagline {
+        margin: 7px 0 22px 0;
+        color: #8d8d95;
+        font-size: 12px;
+    }
+
+    .search-title {
+        margin: 0 0 6px 1px;
+        color: #a5a2aa;
+        font-size: 10px;
+        text-align: left;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+    }
+
+    .search-form {
+        width: 100%;
+        margin: 0 auto 13px auto;
+        padding: 5px;
+        border: 1px solid #35353b;
+        background: #141417;
+        text-align: left;
+    }
+
+    /* Table layout keeps the button vertically centred in NetSurf */
+    .search-table {
+        width: 100%;
+        border-collapse: collapse;
+    }
+
+    .search-table td {
+        padding: 0;
+        vertical-align: middle;
+    }
+
+    .search-input {
+        width: 100%;
+        height: 29px;
+        padding: 0 7px;
+        border: 1px solid #393940;
+        background: #0d0d10;
+        color: #eeeeef;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 13px;
+    }
+
+    .search-button {
+        height: 31px;
+        margin-left: 4px;
+        padding: 0 10px;
+        border: 1px solid #51485e;
+        background: #29252f;
+        color: #f0edf5;
+        font-family: Arial, Helvetica, sans-serif;
+        font-size: 12px;
+        cursor: pointer;
+    }
+
+    #footer {
+        margin-top: 28px;
+        padding: 10px 12px;
+        border-top: 1px solid #242428;
+        color: #66666e;
+        font-size: 10px;
+        text-align: center;
+    }
+
+    @media screen and (max-width: 420px) {
+        #main { padding-top: 24px; }
+        h1 { font-size: 37px; }
+    }
+</style>
+
+<script type="text/javascript">
+function zenClock() {
+    var d = new Date();
+    var h = d.getHours();
+    var m = d.getMinutes();
+    var s = d.getSeconds();
+    var days = ["Sunday", "Monday", "Tuesday", "Wednesday",
+                "Thursday", "Friday", "Saturday"];
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                  "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+    if (h < 10) h = "0" + h;
+    if (m < 10) m = "0" + m;
+    if (s < 10) s = "0" + s;
+
+    var c = document.getElementById("clock");
+    var dt = document.getElementById("date");
+    if (c) c.innerHTML = h + ":" + m + ":" + s;
+    if (dt) dt.innerHTML = days[d.getDay()] + ", " +
+        d.getDate() + " " + months[d.getMonth()] + " " + d.getFullYear();
+}
+
+function zenInit() {
+    zenClock();
+    if (window.setInterval) window.setInterval(zenClock, 1000);
+}
+</script>
+</head>
+
+<body onload="zenInit();">
+<div id="top">
+    <span id="date">Local date</span>
+    <span id="clock">Local time</span>
+</div>
+
+<div id="main">
+    <h1>ZenOS</h1>
+    <div class="tagline">NetSurf 3.11</div>
+
+    <div class="search-title">Web search</div>
+    <form class="search-form" action="https://lite.duckduckgo.com/lite/" method="get">
+        <table class="search-table">
+            <tr>
+                <td><input class="search-input" type="text" name="q" value="" size="30" maxlength="200"></td>
+                <td style="width:1%; white-space:nowrap;"><input class="search-button" type="submit" value="Search"></td>
+            </tr>
+        </table>
+    </form>
+
+    <div class="search-title">Image search</div>
+    <form class="search-form" action="https://bn.opnxng.com/search.php" method="get">
+        <table class="search-table">
+            <tr>
+                <td><input class="search-input" type="text" name="q" value="" size="30" maxlength="200"></td>
+                <td style="width:1%; white-space:nowrap;"><input class="search-button" type="submit" value="Find images"></td>
+            </tr>
+        </table>
+    </form>
+</div>
+
+<div id="footer"><a href="https://github.com/Z-Proj/ZenOS">ZenOS GitHub</a> &nbsp; | &nbsp; ZenOS, NetSurf</div>
+</body>
+</html>

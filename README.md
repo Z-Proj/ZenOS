@@ -80,7 +80,7 @@ Run `make help` first to see available build commands.
 - Missing dependencies will be reported. Install them and continue.
 - Once `make all` succeeds, you will be ready to run it via `make qemu`, or set up VirtualBox (you need to do it on your own, tips below).
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)
-- **VirtualBox:** Choose Other -> Other (64bit) for the system, allocate max video memory, enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop`, Audio controller as `SoundBlaster 16` or `AC'97`, Storage controller: IDE (ZenOS.iso as CD, and ZenOS.vhd as Hard disk, both Primary), and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer.
+- **VirtualBox:** Choose Other -> Other (64bit) for the system, allocate max video memory, 512MB - 1GB memory (Depends on your browser / LLM running needs), enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop`, Audio controller as `SoundBlaster 16` or `AC'97`, Storage controller: IDE (ZenOS.iso as CD, and ZenOS.vhd as Hard disk, both Primary), and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer. Disable serial output, or use TCP.
 
 ---
 
