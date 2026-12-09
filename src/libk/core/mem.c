@@ -22,6 +22,14 @@
 
 static spinlock_t heap_lock;
 static spinlock_t pmm_lock;
+static spinlock_t mmio_lock;
+
+#define MMIO_WINDOW_BASE 0xffffe00000000000ULL
+#define MMIO_WINDOW_END  0xffffe08000000000ULL
+#define PAGE_PWT (1ULL << 3)
+#define PAGE_PCD (1ULL << 4)
+
+static uint64_t mmio_next = MMIO_WINDOW_BASE;
 
 static uint8_t *pmm_bitmap = NULL;
 static uint64_t total_pages = 0;
@@ -910,6 +918,19 @@ void init_vmm(void)
             new_kernel_pml4->entries[i] = limine_pml4->entries[i];
     }
     
+    uint64_t mmio_idx = (MMIO_WINDOW_BASE >> 39) & 0x1FF;
+    if (!(new_kernel_pml4->entries[mmio_idx] & PAGE_PRESENT))
+    {
+        uint64_t mmio_pdpt = alloc_page();
+        if (mmio_pdpt)
+        {
+            memset((void *)(mmio_pdpt + KERNEL_VIRT_OFFSET), 0, PAGE_SIZE);
+            new_kernel_pml4->entries[mmio_idx] = mmio_pdpt | PAGE_PRESENT | PAGE_WRITABLE;
+            limine_pml4->entries[mmio_idx] = new_kernel_pml4->entries[mmio_idx];
+        }
+    }
+    spinlock_init(&mmio_lock);
+
     kernel_pml4 = new_kernel_pml4;
     
     uint64_t new_cr3 = (uint64_t)new_kernel_pml4 - KERNEL_VIRT_OFFSET;
@@ -921,4 +942,30 @@ void init_vmm(void)
 page_table_t *get_kernel_pml4(void)
 {
     return kernel_pml4;
+}
+
+void *map_mmio(uint64_t phys, uint64_t size)
+{
+    if (!kernel_pml4 || !size)
+        return NULL;
+
+    uint64_t off = phys & (PAGE_SIZE - 1);
+    uint64_t base = phys & ~(uint64_t)(PAGE_SIZE - 1);
+    uint64_t pages = (off + size + PAGE_SIZE - 1) / PAGE_SIZE;
+
+    spinlock_acquire(&mmio_lock);
+    if (mmio_next + pages * PAGE_SIZE > MMIO_WINDOW_END)
+    {
+        spinlock_release(&mmio_lock);
+        return NULL;
+    }
+    uint64_t virt = mmio_next;
+    mmio_next += pages * PAGE_SIZE;
+    spinlock_release(&mmio_lock);
+
+    for (uint64_t i = 0; i < pages; i++)
+        map_page(kernel_pml4, virt + i * PAGE_SIZE, base + i * PAGE_SIZE,
+                 PAGE_PRESENT | PAGE_WRITABLE | PAGE_PWT | PAGE_PCD);
+
+    return (void *)(virt + off);
 }

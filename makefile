@@ -256,7 +256,7 @@ qemu:
 	-device usb-mouse,bus=xhci.0
 
 qemu-uefi:
-	@test -n "$(OVMF)" || { echo "OVMF firmware not found, set OVMF=/path/to/OVMF.fd"; exit 1; }
+	@test -n "$(OVMF)" || { echo "OVMF firmware not found, set OVMF=pathtoOVMF.fd"; exit 1; }
 	$(MAKE) qemu QEMU_FW="-bios $(OVMF)"
 
 qemuExtended:

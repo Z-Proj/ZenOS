@@ -18,6 +18,7 @@
 #include "net.h"
 #include "pci.h"
 #include "../local_apic.h"
+#include "../../libk/core/mem.h"
 
 static e1000_device dev;
 static pci_device_t *pci_dev = NULL;
@@ -218,7 +219,13 @@ void e1000_init(void)
     dev.irq = pci_dev->interrupt_line;
 
     uint64_t bar_phys = (uint64_t)(dev.bar0 & ~0xFULL);
-    dev.mem_base = bar_phys + KERNEL_VIRT_OFFSET;
+    void *e1000_mmio = map_mmio(bar_phys, 0x20000);
+    if (!e1000_mmio)
+    {
+        log("E1000 MMIO map failed", 3, 1);
+        return;
+    }
+    dev.mem_base = (uint64_t)e1000_mmio;
 
     pci_enable_bus_mastering(pci_dev);
     pci_enable_memory_space(pci_dev);

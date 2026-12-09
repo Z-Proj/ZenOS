@@ -1097,7 +1097,9 @@ int xhci_init_controller(pci_device_t *pci)
     if (!phys)
         return -1;
 
-    hc->mmio = (volatile uint8_t *)(phys + KERNEL_VIRT_OFFSET);
+    hc->mmio = (volatile uint8_t *)map_mmio(phys, 0x40000);
+    if (!hc->mmio)
+        return -1;
     hc->cap_len = rd32(hc->mmio, 0) & 0xff;
     hc->op = hc->mmio + hc->cap_len;
 

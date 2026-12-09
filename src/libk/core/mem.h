@@ -61,6 +61,7 @@ uint64_t virt_to_phys(page_table_t* pml4, uint64_t virt);
 void unmap_page(page_table_t* pml4, uint64_t virt);
 page_table_t* clone_page_directory(page_table_t* src);
 page_table_t* get_kernel_pml4(void);
+void* map_mmio(uint64_t phys, uint64_t size);
 
 void free_page_directory(page_table_t* pml4);
 void free_user_pages(page_table_t* pml4);
