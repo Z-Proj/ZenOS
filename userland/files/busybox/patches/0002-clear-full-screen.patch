@@ -1,0 +1,11 @@
+diff --git a/console-tools/clear.c b/console-tools/clear.c
+index e1bf2c3..1a14ebd 100644
+--- a/console-tools/clear.c
++++ b/console-tools/clear.c
+@@ -29,5 +29,5 @@ int clear_main(int argc, char **argv) MAIN_EXTERNALLY_VISIBLE;
+ int clear_main(int argc UNUSED_PARAM, char **argv UNUSED_PARAM)
+ {
+ 	/* home; clear to the end of screen */
+-	return full_write1_str(ESC"[H" ESC"[J") != 6;
++	return full_write1_str(ESC"[H" ESC"[2J") != 6;
+ }

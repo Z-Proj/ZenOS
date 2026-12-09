@@ -18,3 +18,4 @@ userland/nswork/
 *.raw
 limine/limine-bios-hdd.bin
 
+userland/bbwork/

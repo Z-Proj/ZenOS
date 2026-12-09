@@ -1,6 +1,13 @@
 APP = busybox.elf
 BIN = busybox
-SRC_DIR = busybox
+HERE := $(abspath .)
+ROOT := $(abspath ../../..)
+BB_URL ?= https://github.com/mirror/busybox
+BB_COMMIT ?= 371fe9f71d445d18be28c82a2a6d82115c8af19d
+BB_WORK ?= $(ROOT)/userland/bbwork
+SRC_DIR := $(BB_WORK)/busybox
+PATCH_STAMP := $(BB_WORK)/.patched
+PATCHES := $(sort $(wildcard $(HERE)/patches/*.patch))
 CONFIG_SRC = zenos.config
 CC_WRAPPER = zenos-clang
 CONFIG_MERGER = merge-config.sh
@@ -12,7 +19,20 @@ VHD ?= ../../../ZenOS.vhd
 
 all: $(APP)
 
-$(SRC_DIR)/.config: $(CONFIG_SRC) $(CONFIG_MERGER)
+$(SRC_DIR)/Makefile:
+	mkdir -p $(SRC_DIR)
+	git -C $(SRC_DIR) init -q
+	git -C $(SRC_DIR) remote add origin $(BB_URL)
+	git -C $(SRC_DIR) -c advice.detachedHead=false fetch -q --depth 1 origin $(BB_COMMIT)
+	git -C $(SRC_DIR) -c advice.detachedHead=false checkout -q FETCH_HEAD
+
+$(PATCH_STAMP): $(SRC_DIR)/Makefile $(PATCHES)
+	git -C $(SRC_DIR) checkout -q -- .
+	for p in $(PATCHES); do git -C $(SRC_DIR) apply $$p || exit 1; done
+	rm -f $(SRC_DIR)/.config
+	touch $@
+
+$(SRC_DIR)/.config: $(PATCH_STAMP) $(CONFIG_SRC) $(CONFIG_MERGER)
 	yes "" | $(MAKE) -C $(SRC_DIR) allnoconfig >/dev/null
 	./$(CONFIG_MERGER) $(SRC_DIR)/.config $(CONFIG_SRC)
 	$(MAKE) -C $(SRC_DIR) silentoldconfig
@@ -35,5 +55,7 @@ install: $(APP)
 	$(FATMAN) $(VHD) import $(APP) /bin/ash
 
 clean:
-	$(MAKE) -C $(SRC_DIR) clean
+	[ ! -f $(SRC_DIR)/Makefile ] || $(MAKE) -C $(SRC_DIR) clean
 	rm -f $(APP)
+
+.PHONY: all config install clean

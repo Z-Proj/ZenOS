@@ -77,7 +77,7 @@ A separate `Storage.vhd` is present for storage.
 
 Run `make help` first to see available build commands.
 
-- **Build everything:** `make all` from the repo root
+- **Build everything:** `make all` from the repo root. Some steps require additional cloning, so have network present.
 - Missing dependencies will be reported. Install them and continue.
 - Once `make all` succeeds, you will be ready to run it via `make qemu`, or set up VirtualBox (you need to do it on your own, tips below).
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)

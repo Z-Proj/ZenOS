@@ -91,6 +91,9 @@ $(ISO_IMAGE): $(KERNEL) $(LIMINE_BINARIES) $(LIMINE_EFI)
 $(LIMINE_DIR)/limine-bios-hdd.bin: $(LIMINE_DIR)/limine tools/limine_hdd.py
 	python3 tools/limine_hdd.py $< $@
 
+apps:
+	@bash $(USER_DIR)/gen_apps.sh
+
 user:
 	$(USER_DIR)/build_elf.sh
 	@echo "Syncing files to VHD..."
@@ -317,7 +320,7 @@ mlibc:
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 
-.PHONY: all clean run qemu qemu-uefi out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init sync_vhd
+.PHONY: apps all clean run qemu qemu-uefi out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init sync_vhd
 
 src/libk/string.o: CFLAGS += -fno-builtin-memcpy -fno-builtin-memmove -fno-builtin-memset -fno-builtin-memcmp -fno-builtin-memchr
 
