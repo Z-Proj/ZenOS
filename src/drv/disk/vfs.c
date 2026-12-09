@@ -25,6 +25,76 @@
 #include "../../libk/core/mem.h"
 #include "../../kernel/sched.h"
 
+static int  drive_vol[4] = {-1, -1, -1, -1};
+static char drive_path[4][32];
+static uint8_t vol_used[FF_VOLUMES];
+
+int vfs_drive_vol(int d)
+{
+    return (d >= 0 && d < 4) ? drive_vol[d] : -1;
+}
+
+void vfs_drive_path(int d, char *out, size_t sz)
+{
+    if (sz == 0) return;
+    out[0] = '\0';
+    if (d < 0 || d >= 4 || drive_vol[d] < 0) return;
+    strncpy(out, drive_path[d], sz - 1);
+    out[sz - 1] = '\0';
+}
+
+int vfs_attach_drive(int d)
+{
+    if (d < 0 || d >= 4 || drive_vol[d] >= 0 || ata_drive_exists(d) != ATA_SUCCESS)
+        return -1;
+
+    int vol = -1;
+    for (int i = 0; i < FF_VOLUMES; i++) {
+        if (!vol_used[i]) { vol = i; break; }
+    }
+    if (vol < 0) return -1;
+
+    fat_map_volume(vol, (uint8_t)d);
+    if (vol > 0 && fat_mount_vol(vol) != FAT_OK) {
+        log("VFS: ATA drive %d: no FAT filesystem, skipping", 3, 0, d);
+        return -1;
+    }
+
+    fatfs_data_t *fdata = fatfs_make_data(vol);
+    if (!fdata) return -1;
+
+    char mpath[32];
+    if (vol == 0)
+        strcpy(mpath, "/");
+    else
+        snprintf(mpath, sizeof(mpath), "/mnt/drv%d", vol);
+    if (vfs_mount(mpath, fatfs_get_ops(), fdata) != 0) {
+        kfree(fdata);
+        if (vol > 0) fat_unmount_vol(vol);
+        return -1;
+    }
+
+    vol_used[vol] = 1;
+    drive_vol[d] = vol;
+    strcpy(drive_path[d], mpath);
+    log("VFS: %s -> ATA drive %d", 4, 0, mpath, d);
+    return vol;
+}
+
+int vfs_detach_drive(int d)
+{
+    if (d < 0 || d >= 4) return -1;
+    int vol = drive_vol[d];
+    if (vol < 0) return 0;
+    if (vol == 0) return -1;
+    if (vfs_umount(drive_path[d]) != 0) return -1;
+    fat_unmount_vol(vol);
+    vol_used[vol] = 0;
+    drive_vol[d] = -1;
+    drive_path[d][0] = '\0';
+    return 0;
+}
+
 int vfs_init(void)
 {
     vfs_mount_init();
@@ -37,31 +107,9 @@ int vfs_init(void)
     log("VFS: mounted devfs at /dev", 4, 0);
 
     int mounted = 0;
-    for (int d = 0; d < 8; d++) {
-        if (ata_drive_exists((uint8_t)d) != ATA_SUCCESS) continue;
-
-        if (mounted > 0) {
-            fat_map_volume(mounted, (uint8_t)d);
-            if (fat_mount_vol(mounted) != FAT_OK) {
-                log("VFS: ATA drive %d: no FAT filesystem, skipping", 3, 0, d);
-                continue;
-            }
-        }
-
-        fatfs_data_t *fdata = fatfs_make_data(mounted);
-        if (!fdata) continue;
-
-        char mpath[32];
-        if (mounted == 0)
-            strcpy(mpath, "/");
-        else
-            snprintf(mpath, sizeof(mpath), "/mnt/drv%d", mounted);
-        if (vfs_mount(mpath, fatfs_get_ops(), fdata) != 0) {
-            kfree(fdata);
-            continue;
-        }
-        log("VFS: %s -> ATA drive %d", 4, 0, mpath, d);
-        mounted++;
+    for (int d = 0; d < 4; d++) {
+        if (vfs_attach_drive(d) >= 0)
+            mounted++;
     }
 
     log("VFS: %d FAT volume(s) mounted.", 4, 0, mounted);

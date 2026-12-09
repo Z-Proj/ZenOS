@@ -23,6 +23,10 @@
 #include "../../libk/core/fd.h"
 
 int      vfs_init(void);
+int      vfs_attach_drive(int d);
+int      vfs_detach_drive(int d);
+int      vfs_drive_vol(int d);
+void     vfs_drive_path(int d, char *out, size_t sz);
 
 int      vfs_open_entry   (const char *path, int write, fd_entry_t *out);
 int      vfs_read_entry   (fd_entry_t *e, void *buf, uint32_t size, uint32_t *bytes_read);

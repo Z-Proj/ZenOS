@@ -14,6 +14,7 @@
  */
 
 #include "fat.h"
+#include "ata.h"
 #include "../../kernel/sched.h"
 #include "fatfs/ff.h"
 #include "fatfs/diskio.h"
@@ -148,6 +149,17 @@ fat_error_t fat_mount_vol(int slot) {
     }
     vol_mounted[slot] = 1;
     log("Mounted volume %d.", 4, 0, slot);
+    return FAT_OK;
+}
+
+fat_error_t fat_unmount_vol(int slot) {
+    if (slot <= 0 || slot >= FAT_MAX_VOLS) return FAT_ERR_INVALID_PARAM;
+    char volpath[4];
+    snprintf(volpath, sizeof(volpath), "%d:", slot);
+    fat_lock();
+    f_mount(NULL, volpath, 0);
+    fat_unlock();
+    vol_mounted[slot] = 0;
     return FAT_OK;
 }
 

@@ -16,3 +16,5 @@ pkgfetch.cfg
 userland/nsprefix/
 userland/nswork/
 *.raw
+limine/limine-bios-hdd.bin
+

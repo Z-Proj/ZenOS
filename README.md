@@ -21,6 +21,7 @@
 - Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
+- Supports both **EFI** and **BIOS**, and can be installed to disk.
 - **DOOM**, **Lua**, **BusyBox**, sound playback and much more
 (Scroll down for screenshots for more attention grab!)
 
@@ -64,7 +65,7 @@
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping
-- **Misc** - hello, init, busybox
+- **Misc** - hello, init, busybox, install_zen
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**
@@ -80,7 +81,7 @@ Run `make help` first to see available build commands.
 - Missing dependencies will be reported. Install them and continue.
 - Once `make all` succeeds, you will be ready to run it via `make qemu`, or set up VirtualBox (you need to do it on your own, tips below).
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)
-- **VirtualBox:** Choose Other -> Other (64bit) for the system, allocate max video memory, 512MB - 1GB memory (Depends on your browser / LLM running needs), enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop`, Audio controller as `SoundBlaster 16` or `AC'97`, Storage controller: IDE (ZenOS.iso as CD, and ZenOS.vhd as Hard disk, both Primary), and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer. Disable serial output, or use TCP.
+- **VirtualBox:** Choose Other -> Other (64bit) for the system, either enable EFI or leave it disabled, allocate max video memory, 512MB - 1GB memory (Depends on your browser / LLM running needs), enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop`, Audio controller as `SoundBlaster 16` or `AC'97`, Storage controller: IDE (ZenOS.iso as CD, and ZenOS.vhd as Hard disk, both Primary), and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer. Disable serial output, or use TCP.
 
 ---
 

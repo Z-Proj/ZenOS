@@ -609,3 +609,137 @@ ata_error_t ata_drive_exists(int pdrv)
         return ATA_SUCCESS;
     return ATA_ERR_DRIVE_FAULT;
 }
+
+int ata_is_atapi(int pdrv)
+{
+    if (pdrv < 0 || pdrv >= 4)
+        return 0;
+    return drives[pdrv].type == ATA_DEVICE_PATAPI || drives[pdrv].type == ATA_DEVICE_SATAPI;
+}
+
+uint32_t ata_sector_count(uint8_t drive)
+{
+    uint16_t id[256];
+    if (ata_identify_drive(drive, id) != ATA_SUCCESS)
+        return 0;
+    uint32_t n = ((uint32_t)id[61] << 16) | id[60];
+    if (n > 0x0FFFFFFF)
+        n = 0x0FFFFFFF;
+    return n;
+}
+
+void ata_drive_model(uint8_t drive, char *out)
+{
+    char tmp[41];
+    ata_get_drive_name(drive, tmp);
+    int i = 0;
+    while (tmp[i] && i < 47)
+    {
+        out[i] = tmp[i];
+        i++;
+    }
+    out[i] = '\0';
+}
+
+static ata_error_t atapi_wait(uint16_t io, int need_drq)
+{
+    for (uint32_t t = 0; t < 4000000; t++)
+    {
+        uint8_t s = inportb(io + ATA_REG_STATUS);
+        if (s & ATA_SR_BSY)
+            continue;
+        if (s & ATA_SR_ERR)
+            return ATA_ERR_GENERAL;
+        if (s & ATA_SR_DF)
+            return ATA_ERR_DRIVE_FAULT;
+        if (!need_drq || (s & ATA_SR_DRQ))
+            return ATA_SUCCESS;
+    }
+    return ATA_ERR_TIMEOUT;
+}
+
+static ata_error_t atapi_cmd(uint8_t drive, const uint8_t *pkt, void *buf, uint32_t buflen)
+{
+    if (drive >= 4 || !ata_is_atapi(drive))
+        return ATA_ERR_INVALID_PARAM;
+    uint8_t chan = (drive < 2) ? 0 : 1;
+    uint16_t io = drives[drive].base_io;
+    spinlock_acquire_raw(&ata_lock[chan]);
+    outportb(drives[drive].ctrl_io, 0x02);
+    ata_select_drive(io, drives[drive].drive_select);
+    ata_error_t err = atapi_wait(io, 0);
+    if (err == ATA_SUCCESS)
+    {
+        outportb(io + ATA_REG_FEATURES, 0);
+        outportb(io + ATA_REG_SECCOUNT0, 0);
+        outportb(io + ATA_REG_LBA0, 0);
+        outportb(io + ATA_REG_LBA1, 0x00);
+        outportb(io + ATA_REG_LBA2, 0x08);
+        outportb(io + ATA_REG_COMMAND, 0xA0);
+        ata_delay(io);
+        err = atapi_wait(io, 1);
+    }
+    if (err == ATA_SUCCESS)
+    {
+        for (int i = 0; i < 6; i++)
+            outportw(io, (uint16_t)(pkt[i * 2] | (pkt[i * 2 + 1] << 8)));
+        ata_delay(io);
+        uint8_t *p = (uint8_t *)buf;
+        uint32_t left = buflen;
+        for (;;)
+        {
+            err = atapi_wait(io, 0);
+            if (err != ATA_SUCCESS)
+                break;
+            if (!(inportb(io + ATA_REG_STATUS) & ATA_SR_DRQ))
+                break;
+            uint32_t n = inportb(io + ATA_REG_LBA1) | ((uint32_t)inportb(io + ATA_REG_LBA2) << 8);
+            while (n)
+            {
+                uint16_t w = inportw(io);
+                if (p && left >= 2)
+                {
+                    p[0] = (uint8_t)w;
+                    p[1] = (uint8_t)(w >> 8);
+                    p += 2;
+                    left -= 2;
+                }
+                n = (n >= 2) ? n - 2 : 0;
+            }
+            ata_delay(io);
+        }
+    }
+    outportb(drives[drive].ctrl_io, 0);
+    spinlock_release_raw(&ata_lock[chan]);
+    return err;
+}
+
+ata_error_t atapi_capacity(uint8_t drive, uint32_t *sectors)
+{
+    uint8_t tur[12] = {0};
+    uint8_t cap_pkt[12] = {0x25};
+    uint8_t d[8];
+    ata_error_t err = ATA_ERR_GENERAL;
+    for (int i = 0; i < 6; i++)
+    {
+        atapi_cmd(drive, tur, 0, 0);
+        err = atapi_cmd(drive, cap_pkt, d, 8);
+        if (err == ATA_SUCCESS)
+            break;
+    }
+    if (err != ATA_SUCCESS)
+        return err;
+    *sectors = (((uint32_t)d[0] << 24) | ((uint32_t)d[1] << 16) | ((uint32_t)d[2] << 8) | d[3]) + 1;
+    return ATA_SUCCESS;
+}
+
+ata_error_t atapi_read_sectors(uint8_t drive, uint32_t lba, uint8_t count, void *buffer)
+{
+    if (!buffer || count == 0)
+        return ATA_ERR_INVALID_PARAM;
+    uint8_t pkt[12] = {0x28, 0, (uint8_t)(lba >> 24), (uint8_t)(lba >> 16), (uint8_t)(lba >> 8), (uint8_t)lba, 0, 0, count, 0, 0, 0};
+    ata_error_t err = ATA_ERR_GENERAL;
+    for (int i = 0; i < 3 && err != ATA_SUCCESS; i++)
+        err = atapi_cmd(drive, pkt, buffer, (uint32_t)count * 2048);
+    return err;
+}

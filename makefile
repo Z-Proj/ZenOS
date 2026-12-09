@@ -47,7 +47,10 @@ NBD = /dev/nbd0
 SUDO = sudo
 
 LIMINE_DIR = limine
-LIMINE_BINARIES = $(LIMINE_DIR)/limine-bios.sys $(LIMINE_DIR)/limine-bios-cd.bin
+LIMINE_BINARIES = $(LIMINE_DIR)/limine-bios.sys $(LIMINE_DIR)/limine-bios-cd.bin $(LIMINE_DIR)/limine-bios-hdd.bin $(LIMINE_DIR)/limine-uefi-cd.bin
+LIMINE_EFI = $(LIMINE_DIR)/BOOTX64.EFI
+OVMF ?= $(firstword $(wildcard /usr/share/OVMF/OVMF.fd /usr/share/ovmf/OVMF.fd /usr/share/qemu/OVMF.fd /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd /usr/share/edk2/ovmf/OVMF_CODE.fd /usr/share/edk2/x64/OVMF_CODE.4m.fd))
+QEMU_FW ?=
 
 C_SOURCES = $(shell find $(SRC_DIR) -name "*.c")
 ASM_SOURCES = $(shell find $(SRC_DIR) -name "*.asm")
@@ -71,16 +74,22 @@ $(KERNEL): $(OBJ)
 	@mkdir -p $(BUILD_DIR)
 	$(CC) $(LDFLAGS) $(OBJ) -o $@
 
-$(ISO_IMAGE): $(KERNEL) $(LIMINE_BINARIES)
-	@mkdir -p $(ISO_DIR)/boot
+$(ISO_IMAGE): $(KERNEL) $(LIMINE_BINARIES) $(LIMINE_EFI)
+	@mkdir -p $(ISO_DIR)/boot $(ISO_DIR)/EFI/BOOT
+	cp $(LIMINE_EFI) $(ISO_DIR)/EFI/BOOT/
 	cp $(KERNEL) $(ISO_DIR)/boot/
 	cp $(SRC_DIR)/boot/limine.conf $(ISO_DIR)/boot/
 	cp $(LIMINE_BINARIES) $(ISO_DIR)/boot/
 	xorriso -as mkisofs \
 		-b boot/limine-bios-cd.bin \
 		-no-emul-boot -boot-load-size 4 -boot-info-table \
+		--efi-boot boot/limine-uefi-cd.bin -efi-boot-part --efi-boot-image \
+		--protective-msdos-label \
 		-o $(ISO_IMAGE) $(ISO_DIR)
 	$(LIMINE_DIR)/limine bios-install $(ISO_IMAGE)
+
+$(LIMINE_DIR)/limine-bios-hdd.bin: $(LIMINE_DIR)/limine tools/limine_hdd.py
+	python3 tools/limine_hdd.py $< $@
 
 user:
 	$(USER_DIR)/build_elf.sh
@@ -104,7 +113,8 @@ help:
 	@echo "  make $(ISO_IMAGE) : Build just the kernel."
 	@echo "  make user      : Build userspace and import to disk."
 	@echo "  make sync_vhd  : Sync the local sysroot to ZenOS.vhd."
-	@echo "  make qemu      : Run the OS in QEMU."
+	@echo "  make qemu      : Run the OS in QEMU (BIOS)."
+	@echo "  make qemu-uefi : Run the OS in QEMU with OVMF (UEFI)."
 	@echo "  make run       : Run in VBox (Requires you to set up a VM called ZenOS in VBox)."
 	@echo "  make clean     : Clean all build files (Doesn't affect $(ISO_IMAGE) / ZenOS.vhd)."
 	@echo "  make funcs     : Generate a text file with all the functions defined in ZenOS"
@@ -219,6 +229,7 @@ deps:
 
 qemu:
 	qemu-system-x86_64 \
+	$(QEMU_FW) \
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
@@ -237,6 +248,10 @@ qemu:
 	-device sb16,audiodev=snd0 \
 	-device usb-kbd,bus=xhci.0 \
 	-device usb-mouse,bus=xhci.0
+
+qemu-uefi:
+	@test -n "$(OVMF)" || { echo "OVMF firmware not found, set OVMF=/path/to/OVMF.fd"; exit 1; }
+	$(MAKE) qemu QEMU_FW="-bios $(OVMF)"
 
 qemuExtended:
 	qemu-system-x86_64 \
@@ -302,7 +317,7 @@ mlibc:
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 
-.PHONY: all clean run qemu out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init sync_vhd
+.PHONY: all clean run qemu qemu-uefi out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init sync_vhd
 
 src/libk/string.o: CFLAGS += -fno-builtin-memcpy -fno-builtin-memmove -fno-builtin-memset -fno-builtin-memcmp -fno-builtin-memchr
 

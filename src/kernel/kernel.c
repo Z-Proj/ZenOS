@@ -70,6 +70,7 @@
 #include "../drv/disk/ata.h"
 #include "../drv/disk/fat.h"
 #include "../drv/disk/vfs.h"
+#include "../drv/disk/blkdev.h"
 #include "../drv/usb/usb.h"
 
 void _start(void)
@@ -166,6 +167,7 @@ void _start(void)
 #endif
     vfs_init();
     input_register_devfs();
+    blkdev_register_devfs();
     audio_init();
     if (!(framebuffer_bpp == 32))
         log("\nZenOS only supports 32bpp displays right now.\n", -1, 1);

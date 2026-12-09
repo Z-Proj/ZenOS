@@ -80,6 +80,7 @@ int         fat_closedir_entry(fd_entry_t *e);
 #endif
 
 fat_error_t fat_mount_vol        (int slot);
+fat_error_t fat_unmount_vol      (int slot);
 void        fat_map_volume       (int vol, uint8_t pdrv);
 int         fat_probe_file       (uint8_t drive, const char *path);
 void        make_fatpath_vol     (const char *path, int vol, char *out, size_t outsz);

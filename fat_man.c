@@ -333,8 +333,44 @@ static const char *fr_str(FRESULT fr)
         }                                                \
     } while (0)
 
-static void cmd_format(void)
+static int looks_partitioned(void)
 {
+    uint8_t s[1024];
+    for (int i = 0; i < 2; i++)
+    {
+        off_t o = lba_to_off(i, 0);
+        if (o < 0)
+        {
+            memset(s + i * 512, 0, 512);
+            continue;
+        }
+        lseek(img_fd, o, SEEK_SET);
+        if (read(img_fd, s + i * 512, 512) != 512)
+            return 0;
+    }
+    if (!memcmp(s + 512, "EFI PART", 8))
+        return 1;
+    if (s[510] != 0x55 || s[511] != 0xAA)
+        return 0;
+    int any = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        uint8_t *e = s + 446 + i * 16;
+        if (e[0] != 0 && e[0] != 0x80)
+            return 0;
+        if (e[4])
+            any = 1;
+    }
+    return any;
+}
+
+static void cmd_format(int force)
+{
+    if (!force && looks_partitioned())
+    {
+        fprintf(stderr, "Image has a partition table (MBR/GPT). Formatting would destroy it.\nUse 'format force' to wipe it and format the whole image.\n");
+        return;
+    }
     printf("Formatting as FAT32...\n");
     uint8_t work[FF_MAX_SS];
     MKFS_PARM opt = {.fmt = FM_FAT32 | FM_SFD, .n_fat = 2, .align = 0, .n_root = 0, .au_size = 4096};
@@ -492,10 +528,10 @@ static void cmd_delete(const char *path)
 static void show_help(void)
 {
     printf("fat_man - ZenOS FAT32 disk image manager\n");
-    printf("Supports raw images and fixed/dynamic VHD files.\n\n");
+    printf("Supports raw images and fixed/dynamic VHD files.\nMBR/GPT partitioned images are mounted automatically (first FAT partition).\n\n");
     printf("Usage: fat_man <image> <command> [args]\n\n");
     printf("Commands:\n");
-    printf("  format                     Format as FAT32\n");
+    printf("  format [force]             Format as FAT32 (refuses partitioned images without force)\n");
     printf("  info                       Show filesystem stats\n");
     printf("  list [path]                List directory (default: /)\n");
     printf("  mkdir <path>               Create directory\n");
@@ -530,7 +566,7 @@ int main(int argc, char **argv)
 
     if (!strcmp(cmd, "format"))
     {
-        cmd_format();
+        cmd_format(argc >= 4 && !strcmp(argv[3], "force"));
     }
     else
     {

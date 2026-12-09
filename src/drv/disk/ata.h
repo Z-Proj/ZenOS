@@ -87,5 +87,10 @@ ata_error_t ata_write_sectors(uint8_t drive, uint32_t lba, uint8_t count, const 
 ata_device_type_t ata_detect_drive(uint8_t drive);
 ata_error_t ata_identify_drive(uint8_t drive, uint16_t* buffer);
 ata_error_t ata_drive_exists(int pdrv);
+int ata_is_atapi(int pdrv);
+uint32_t ata_sector_count(uint8_t drive);
+void ata_drive_model(uint8_t drive, char *out);
+ata_error_t atapi_read_sectors(uint8_t drive, uint32_t lba, uint8_t count, void *buffer);
+ata_error_t atapi_capacity(uint8_t drive, uint32_t *sectors);
 
 #endif

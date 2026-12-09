@@ -39,6 +39,7 @@ DSTATUS disk_status(BYTE pdrv) {
 
 DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count) {
     pdrv = resolve_pdrv(pdrv);
+    if (sector + count > 0x10000000ULL) return RES_PARERR;
     while (count > 0) {
         UINT n = count > 254 ? 254 : count;
         if (ata_read_sectors(pdrv, sector, (uint8_t)n, buff) != ATA_SUCCESS)
@@ -52,6 +53,7 @@ DRESULT disk_read(BYTE pdrv, BYTE *buff, LBA_t sector, UINT count) {
 
 DRESULT disk_write(BYTE pdrv, const BYTE *buff, LBA_t sector, UINT count) {
     pdrv = resolve_pdrv(pdrv);
+    if (sector + count > 0x10000000ULL) return RES_PARERR;
     while (count > 0) {
         UINT n = count > 254 ? 254 : count;
         if (ata_write_sectors(pdrv, sector, (uint8_t)n, buff) != ATA_SUCCESS)
