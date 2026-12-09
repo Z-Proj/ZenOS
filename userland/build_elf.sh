@@ -15,7 +15,7 @@ $FATMAN "$VHD_PATH" mkdir /bin || true
 FAILED_APPS=()
 SKIPPED_APPS=()
 
-bash userland/gen_apps.sh
+[ -f "$APPS_CONF" ] || bash userland/gen_apps.sh
 
 for app_dir in "$FILES_DIR"/*/; do
     app=$(basename "$app_dir")

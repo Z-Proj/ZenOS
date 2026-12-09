@@ -3,8 +3,8 @@ set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 S="${SYSROOT:-$ROOT/userland/sysroot}"
-PREFIX="${NS_PREFIX:-$ROOT/userland/nsprefix}"
-WORK="${NS_WORK:-$ROOT/userland/nswork}"
+PREFIX="${NS_PREFIX:-$ROOT/userland/temp/nsprefix}"
+WORK="${NS_WORK:-$ROOT/userland/temp/nswork}"
 BEAR="$ROOT/userland/files/04-bearssl"
 CURL_TAG="${CURL_TAG:-curl-8_11_1}"
 export CC=clang

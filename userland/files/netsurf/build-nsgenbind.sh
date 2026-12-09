@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-WORK="${NS_WORK:-$ROOT/userland/nswork}"
+WORK="${NS_WORK:-$ROOT/userland/temp/nswork}"
 HOST="$WORK/hosttools"
 for t in flex bison cc make; do
     command -v "$t" >/dev/null || { echo "failed: host tool '$t' missing (needed for nsgenbind)"; exit 1; }

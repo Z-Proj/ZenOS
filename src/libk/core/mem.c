@@ -26,6 +26,7 @@ static spinlock_t pmm_lock;
 static uint8_t *pmm_bitmap = NULL;
 static uint64_t total_pages = 0;
 static uint64_t used_pages = 0;
+static uint64_t managed_pages = 0;
 static uint64_t bitmap_size = 0;
 
 static uint64_t memory_base = 0;
@@ -265,7 +266,8 @@ void init_pmm(void)
     {
         pmm_bitmap[i] = 0xFF;
     }
-    used_pages = total_pages;
+    used_pages = 0;
+    managed_pages = 0;
     for (size_t i = 0; i < memmap->entry_count; i++)
     {
         struct limine_memmap_entry *entry = memmap->entries[i];
@@ -279,7 +281,7 @@ void init_pmm(void)
                 if (start_page + j < total_pages)
                 {
                     clear_bit(start_page + j);
-                    used_pages--;
+                    managed_pages++;
                 }
             }
         }
@@ -371,12 +373,12 @@ void free_pages(uint64_t addr, size_t count)
 
 uint64_t get_total_memory(void)
 {
-    return total_pages * PAGE_SIZE;
+    return managed_pages * PAGE_SIZE;
 }
 
 uint64_t get_free_memory(void)
 {
-    return (total_pages - used_pages) * PAGE_SIZE;
+    return (managed_pages - used_pages) * PAGE_SIZE;
 }
 
 void init_kernel_heap(void)

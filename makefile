@@ -62,7 +62,7 @@ KERNEL = $(BUILD_DIR)/kernel.bin
 
 ISO_IMAGE = ZenOS.iso
 
-all: deps fat disks $(ISO_IMAGE) mlibc init user
+all: deps userland/apps.conf fat disks $(ISO_IMAGE) mlibc init user
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -90,6 +90,9 @@ $(ISO_IMAGE): $(KERNEL) $(LIMINE_BINARIES) $(LIMINE_EFI)
 
 $(LIMINE_DIR)/limine-bios-hdd.bin: $(LIMINE_DIR)/limine tools/limine_hdd.py
 	python3 tools/limine_hdd.py $< $@
+
+userland/apps.conf:
+	@bash $(USER_DIR)/gen_apps.sh
 
 apps:
 	@bash $(USER_DIR)/gen_apps.sh
@@ -236,7 +239,7 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 128M \
+	-m 512M \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \

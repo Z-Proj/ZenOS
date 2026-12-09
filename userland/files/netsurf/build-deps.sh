@@ -3,8 +3,8 @@ set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 S="${SYSROOT:-$ROOT/userland/sysroot}"
-PREFIX="${NS_PREFIX:-$ROOT/userland/nsprefix}"
-WORK="${NS_WORK:-$ROOT/userland/nswork}"
+PREFIX="${NS_PREFIX:-$ROOT/userland/temp/nsprefix}"
+WORK="${NS_WORK:-$ROOT/userland/temp/nswork}"
 export CC=clang AR=llvm-ar
 export CFLAGS="--sysroot=$S -isystem $S/usr/include -m64 -ffreestanding -mno-red-zone -fPIE -O2 -fno-stack-protector -D_GNU_SOURCE -DWITHOUT_ICONV_FILTER"
 export PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"

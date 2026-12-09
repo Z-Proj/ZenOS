@@ -3,7 +3,7 @@ set -Eeuo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 S="${SYSROOT:-$ROOT/userland/sysroot}"
-PREFIX="${NS_PREFIX:-$ROOT/userland/nsprefix}"
+PREFIX="${NS_PREFIX:-$ROOT/userland/temp/nsprefix}"
 make -C "$ROOT/userland/files/01-freetype" SYSROOT="$S" install
 mkdir -p "$PREFIX/lib/pkgconfig"
 cat > "$PREFIX/lib/pkgconfig/freetype2.pc" <<PC
