@@ -443,6 +443,8 @@ static int limine_install(int fd, int gpt, const uint8_t *img, size_t isz)
 {
     size_t s2 = isz - 512;
     size_t sects = (s2 + 511) / 512;
+    if (sects > 254)
+        return -1;
     uint16_t sa = (sects / 2) * 512 + (sects % 2 ? 512 : 0);
     uint16_t sb = (sects / 2) * 512;
     uint64_t la = gpt ? BIOS_LBA * 512 : 512;
