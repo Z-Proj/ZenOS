@@ -5,6 +5,7 @@
 #include <math.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 
 #define WIN_W     640
 #define WIN_H     520
@@ -104,8 +105,8 @@ int main(int argc, char **argv)
                 if (nk_button_color(&nh->ctx, c))
                     cur_color = palette[i];
             }
-            nk_layout_row_push(&nh->ctx, 80);
-            if (nk_button_label(&nh->ctx, "Clear")) {
+            nk_layout_row_push(&nh->ctx, 36);
+            if (zicon_nk_button_tip(&nh->ctx, "trash", ZICON_NK_SMALL, "Clear canvas")) {
                 for (int y = 0; y < CANVAS_H; y++)
                     for (int x = 0; x < CANVAS_W; x++)
                         canvas[y][x] = bg_col;

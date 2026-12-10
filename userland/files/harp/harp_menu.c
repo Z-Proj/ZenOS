@@ -417,8 +417,12 @@ static void draw_app_grid(const layout_t *L)
             bb_shadow(ix + 2, iy + 3, MN_ICON - 4, MN_ICON - 4, r, 6, 3, 100);
             bb_rrect_a(ix, iy, MN_ICON, MN_ICON, r, 0xFF000000u | (app->color & 0xFFFFFF), ROUND_ALL);
             bb_rrect_a(ix, iy, MN_ICON, MN_ICON / 2, r, 0x1CFFFFFFu, ROUND_TOP);
-            int lw = text_w_sz(app->label, 16);
-            bb_text_at(ix + (MN_ICON - lw) / 2, text_baseline(iy, MN_ICON, 16), 16, 0xFFFFFF, app->label);
+            if (app->symbol[0]) {
+                draw_zicon(app->symbol, ix + (MN_ICON - 32) / 2, iy + (MN_ICON - 32) / 2, 32, 0xFFFFFF, 255);
+            } else {
+                int lw = text_w_sz(app->label, 16);
+                bb_text_at(ix + (MN_ICON - lw) / 2, text_baseline(iy, MN_ICON, 16), 16, 0xFFFFFF, app->label);
+            }
         }
         char nm[40];
         fit_text(nm, sizeof(nm), app->name[0] ? app->name : app->label, cw - 10, 13);

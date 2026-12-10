@@ -12,11 +12,12 @@
 #include <sys/types.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 #include "shelf_dialog.h"
 
 #define WIN_W 820
 #define WIN_H 560
-#define SIDE_W 132
+#define SIDE_W 52
 #define HISTORY 32
 #define MAX_RESULTS 1000
 #define SCAN_MS 4
@@ -977,9 +978,41 @@ static void click_row(int i)
     }
 }
 
-static int menu_item(const char *label)
+static int menu_item(const char *icon, const char *label)
 {
-    return nk_contextual_item_label(&nh->ctx, label, NK_TEXT_LEFT);
+    return zicon_nk_contextual_item(&nh->ctx, icon, ZICON_NK_SMALL, label, NK_TEXT_LEFT);
+}
+
+static const char *file_icon(const char *name, int is_dir)
+{
+    static const struct
+    {
+        const char *ext;
+        const char *icon;
+    } map[] = {
+        {"txt", "file-text"}, {"md", "file-text"}, {"log", "file-text"}, {"cfg", "file-text"},
+        {"conf", "file-text"}, {"ini", "file-text"}, {"run", "file-text"}, {"json", "file-text"},
+        {"c", "code"}, {"h", "code"}, {"asm", "code"}, {"lua", "code"}, {"py", "code"},
+        {"sh", "code"}, {"js", "code"}, {"css", "code"}, {"html", "code"},
+        {"png", "image"}, {"jpg", "image"}, {"jpeg", "image"}, {"bmp", "image"},
+        {"tga", "image"}, {"gif", "image"}, {"svg", "image"},
+        {"wav", "file-music"}, {"mp3", "file-music"}, {"ogg", "file-music"},
+        {"flac", "file-music"}, {"mid", "file-music"},
+        {"mp4", "film"}, {"mkv", "film"}, {"avi", "film"},
+        {"zip", "archive"}, {"tar", "archive"}, {"gz", "archive"}, {"xz", "archive"}, {"7z", "archive"},
+        {"elf", "cube"}, {"bin", "cube"}, {"so", "cube"}, {"exe", "cube"},
+        {"ttf", "type"}, {"otf", "type"}, {"vhd", "database"}, {"iso", "database"},
+        {"img", "database"}, {"pdf", "book"},
+    };
+    if (is_dir)
+        return "folder";
+    const char *dot = strrchr(base_name(name), '.');
+    if (!dot || !dot[1])
+        return "file";
+    for (size_t i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+        if (!strcasecmp(dot + 1, map[i].ext))
+            return map[i].icon;
+    return "file";
 }
 
 static void draw_list(float height)
@@ -998,23 +1031,23 @@ static void draw_list(float height)
     if (mode == MODE_BROWSE && nk_contextual_begin(c, 0, nk_vec2(160, 300), area))
     {
         nk_layout_row_dynamic(c, 24, 1);
-        if (menu_item("Open"))
+        if (menu_item("folder-open", "Open"))
             activate(cursor);
-        if (menu_item("Copy"))
+        if (menu_item("copy", "Copy"))
             clip_set(0);
-        if (menu_item("Cut"))
+        if (menu_item("scissors", "Cut"))
             clip_set(1);
-        if (menu_item("Paste"))
+        if (menu_item("clipboard", "Paste"))
             paste();
-        if (menu_item("Rename"))
+        if (menu_item("pencil", "Rename"))
             begin(DLG_RENAME);
-        if (menu_item("Delete"))
+        if (menu_item("trash", "Delete"))
             begin(DLG_DELETE);
-        if (menu_item("New folder"))
+        if (menu_item("folder-plus", "New folder"))
             begin(DLG_MKDIR);
-        if (menu_item("New file"))
+        if (menu_item("file-plus", "New file"))
             begin(DLG_MKFILE);
-        if (menu_item("Properties"))
+        if (menu_item("info", "Properties"))
             begin(DLG_INFO);
         nk_contextual_end(c);
     }
@@ -1054,7 +1087,7 @@ static void draw_list(float height)
         nk_layout_row_begin(c, NK_DYNAMIC, ROW_H, 2);
         nk_layout_row_push(c, 0.80f);
         nk_bool sel = items[i].selected;
-        if (nk_selectable_label(c, label, NK_TEXT_LEFT, &sel))
+        if (zicon_nk_selectable(c, file_icon(items[i].name, items[i].is_dir), ZICON_NK_SMALL, label, NK_TEXT_LEFT, &sel))
             clicked = i;
         nk_layout_row_push(c, 0.18f);
         nk_label(c, size, NK_TEXT_RIGHT);
@@ -1075,9 +1108,9 @@ static void draw_buttons(const char *yes, const char *no)
     struct nk_context *c = &nh->ctx;
     nk_layout_row_dynamic(c, 28, 4);
     nk_spacing(c, no ? 2 : 3);
-    if (no && nk_button_label(c, no))
+    if (no && zicon_nk_button_label(c, "x", ZICON_NK_SMALL, no, NK_TEXT_CENTERED))
         dialog ? (void)(dialog = DLG_NONE) : (void)(done = 1);
-    if (nk_button_label(c, yes))
+    if (zicon_nk_button_label(c, !strcmp(yes, "Delete") ? "trash" : "check", ZICON_NK_SMALL, yes, NK_TEXT_CENTERED))
     {
         if (dialog)
             commit_dialog();
@@ -1092,8 +1125,8 @@ static void draw_dialog(void)
 {
     struct nk_context *c = &nh->ctx;
     const char *titles[] = {"", "Rename", "New folder", "New file", "Delete permanently?", "Replace existing file?", "Properties"};
-    nk_layout_row_dynamic(c, 24, 1);
-    nk_label(c, titles[dialog], NK_TEXT_LEFT);
+    const char *title_icons[] = {"", "pencil", "folder-plus", "file-plus", "trash", "alert-triangle", "info"};
+    zicon_nk_label(c, title_icons[dialog], ZICON_NK_SMALL, titles[dialog], NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     if (dialog <= DLG_MKFILE)
     {
         nk_layout_row_dynamic(c, 28, 1);
@@ -1152,9 +1185,9 @@ static void draw_simple(void)
                  mode == MODE_MESSAGE ? NULL : mode == MODE_CONFIRM ? "No" : "Cancel");
 }
 
-static int side_button(const char *label)
+static int side_button(const char *icon, const char *label)
 {
-    return nk_button_label(&nh->ctx, label);
+    return zicon_nk_button_tip(&nh->ctx, icon, ZICON_NK_SMALL, label);
 }
 
 static void draw_sidebar(void)
@@ -1165,41 +1198,41 @@ static void draw_sidebar(void)
     nk_layout_row_dynamic(c, 26, 1);
     if (mode == MODE_BROWSE)
     {
-        if (side_button("Open"))
+        if (side_button("folder-open", "Open"))
             activate(cursor);
-        if (side_button("Copy"))
+        if (side_button("copy", "Copy"))
             clip_set(0);
-        if (side_button("Cut"))
+        if (side_button("scissors", "Cut"))
             clip_set(1);
-        if (side_button("Paste"))
+        if (side_button("clipboard", "Paste"))
             paste();
-        if (side_button("Duplicate"))
+        if (side_button("plus-square", "Duplicate"))
             duplicate();
-        if (side_button("Rename"))
+        if (side_button("pencil", "Rename"))
             begin(DLG_RENAME);
-        if (side_button("Delete"))
+        if (side_button("trash", "Delete"))
             begin(DLG_DELETE);
-        if (side_button("Select all"))
+        if (side_button("checkbox", "Select all"))
             for (int i = 0; i < count; i++)
                 items[i].selected = 1;
-        if (side_button("Properties"))
+        if (side_button("info", "Properties"))
             begin(DLG_INFO);
-        if (side_button("New file"))
+        if (side_button("file-plus", "New file"))
             begin(DLG_MKFILE);
     }
-    if (side_button("New folder"))
+    if (side_button("folder-plus", "New folder"))
         begin(DLG_MKDIR);
-    if (side_button(show_hidden ? "Hide dotfiles" : "Show hidden"))
+    if (side_button(show_hidden ? "eye-off" : "eye", show_hidden ? "Hide dotfiles" : "Show hidden"))
     {
         show_hidden = !show_hidden;
         reload();
     }
-    if (side_button(sort_names[sort_by]))
+    if (side_button("filter", sort_names[sort_by]))
     {
         sort_by = (sort_by + 1) % 3;
         reload();
     }
-    if (side_button("Refresh"))
+    if (side_button("refresh", "Refresh"))
         reload();
     nk_group_end(c);
 }
@@ -1209,18 +1242,18 @@ static void draw_browser(int h)
     struct nk_context *c = &nh->ctx;
     nk_layout_row_begin(c, NK_STATIC, 26, 7);
     nk_layout_row_push(c, 30);
-    if (nk_button_label(c, "<"))
+    if (zicon_nk_button_tip(c, "arrow-left", ZICON_NK_SMALL, "Back"))
         travel(-1);
     nk_layout_row_push(c, 30);
-    if (nk_button_label(c, ">"))
+    if (zicon_nk_button_tip(c, "arrow-right", ZICON_NK_SMALL, "Forward"))
         travel(1);
-    nk_layout_row_push(c, 40);
-    if (nk_button_label(c, "Up"))
+    nk_layout_row_push(c, 30);
+    if (zicon_nk_button_tip(c, "arrow-up", ZICON_NK_SMALL, "Up one folder"))
         go_up();
-    nk_layout_row_push(c, WIN_W - 30 - 30 - 40 - 40 - 50 - 160 - 60);
+    nk_layout_row_push(c, WIN_W - 30 - 30 - 30 - 30 - 24 - 160 - 60);
     int go = text_field(location);
-    nk_layout_row_push(c, 40);
-    if (nk_button_label(c, "Go") || go)
+    nk_layout_row_push(c, 30);
+    if (zicon_nk_button_tip(c, "arrow-right-circle", ZICON_NK_SMALL, "Go") || go)
     {
         char wanted[P];
         snprintf(wanted, sizeof(wanted), "%s", location);
@@ -1229,8 +1262,8 @@ static void draw_browser(int h)
         else
             say("Use an absolute path");
     }
-    nk_layout_row_push(c, 50);
-    nk_label(c, "Search", NK_TEXT_RIGHT);
+    nk_layout_row_push(c, 24);
+    zicon_nk_icon(c, "search", ZICON_NK_SMALL, nk_rgb(140, 145, 153));
     nk_layout_row_push(c, 160);
     char before[P];
     snprintf(before, sizeof(before), "%s", query);
@@ -1265,13 +1298,14 @@ static void draw_browser(int h)
             accept_save();
     }
     nk_layout_row_begin(c, NK_STATIC, 28, 3);
-    nk_layout_row_push(c, WIN_W - 80 - 80 - 34);
+    nk_layout_row_push(c, WIN_W - 100 - 100 - 34);
     nk_label(c, status, NK_TEXT_LEFT);
-    nk_layout_row_push(c, 80);
-    if (nk_button_label(c, "Cancel"))
+    nk_layout_row_push(c, 100);
+    if (zicon_nk_button_label(c, "x", ZICON_NK_SMALL, "Cancel", NK_TEXT_CENTERED))
         done = 1;
-    nk_layout_row_push(c, 80);
-    if (nk_button_label(c, mode == MODE_SAVE ? "Save" : mode == MODE_FOLDER ? "Choose" : "Open"))
+    nk_layout_row_push(c, 100);
+    if (zicon_nk_button_label(c, mode == MODE_SAVE ? "floppy-disk" : mode == MODE_FOLDER ? "check" : "folder-open", ZICON_NK_SMALL,
+                              mode == MODE_SAVE ? "Save" : mode == MODE_FOLDER ? "Choose" : "Open", NK_TEXT_CENTERED))
         accept_picker();
     nk_layout_row_end(c);
 }

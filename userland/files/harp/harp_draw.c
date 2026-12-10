@@ -30,6 +30,7 @@
  * 
  */
 #include <string.h>
+#include "zicon.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <math.h>
@@ -604,6 +605,15 @@ void img_blit_mask(const img_t *im, int x, int y, int size, uint32_t rgb, uint32
     }
 }
 
+void draw_zicon(const char *name, int x, int y, int size, uint32_t rgb, uint32_t alpha)
+{
+    const zicon_t *ic = zicon_get(name, size, ZICON_DEFAULT);
+    if (!ic)
+        return;
+    img_t view = { ic->w, ic->h, ic->px };
+    img_blit_mask(&view, x, y, size, rgb, alpha);
+}
+
 #define ISH_MAX 128
 static uint8_t ish_a[ISH_MAX * ISH_MAX];
 static uint8_t ish_b[ISH_MAX * ISH_MAX];
@@ -741,13 +751,18 @@ static int running_for_app(int app)
     return 0;
 }
 
-static void draw_text_tile(int x, int y, int size, uint32_t color, const char *label)
+static void draw_text_tile(int x, int y, int size, uint32_t color, const char *label, const char *symbol)
 {
     int r = size * 9 / 40 + 2;
     bb_shadow(x + 1, y + 2, size - 2, size - 2, r, 4, 2, 80);
     bb_rrect_a(x, y, size, size, r, 0xFF000000u | (color & 0xFFFFFF), ROUND_ALL);
     bb_rrect_a(x, y, size, size / 2, r, 0x1CFFFFFFu, ROUND_TOP);
     bb_rrect_ring(x, y, size, size, r, 0x30FFFFFFu);
+    if (symbol && symbol[0]) {
+        int isz = size >= 50 ? 32 : 24;
+        draw_zicon(symbol, x + (size - isz) / 2, y + (size - isz) / 2, isz, 0xFFFFFF, 255);
+        return;
+    }
     char lbl[4];
     strncpy(lbl, label, 3);
     lbl[3] = 0;
@@ -762,9 +777,8 @@ static void draw_plus_glyph(int x, int y, int sz)
     int r = sz * 9 / 40 + 2;
     bb_rrect_a(x, y, sz, sz, r, 0xE0202328u, ROUND_ALL);
     bb_rrect_ring(x, y, sz, sz, r, 0x30FFFFFFu);
-    float cx = x + sz * 0.5f, cy = y + sz * 0.5f, arm = sz * 0.22f;
-    bb_line_a(cx - arm, cy, cx + arm, cy, 2.6f, 0xFFFFFFFFu);
-    bb_line_a(cx, cy - arm, cx, cy + arm, 2.6f, 0xFFFFFFFFu);
+    int isz = sz >= 50 ? 32 : 24;
+    draw_zicon("camera", x + (sz - isz) / 2, y + (sz - isz) / 2, isz, 0xFFFFFF, 255);
 }
 
 static void draw_start_glyph(int x, int y, int sz, float hover)
@@ -817,7 +831,7 @@ void draw_dash(void)
                 img_blit((const img_t *)app->icon_dock, ox, oy, sz, 255);
             } else {
                 int sz = LAUNCH_ICON;
-                draw_text_tile(ix, iy - (int)(hv * 4.0f), sz, app->color, app->label);
+                draw_text_tile(ix, iy - (int)(hv * 4.0f), sz, app->color, app->label, app->symbol);
             }
             if (running_for_app(ai))
                 bb_circle_a(ix + LAUNCH_ICON / 2.0f, (float)(y + DASH_H - 4), 1.8f, 0xE6FFFFFFu);

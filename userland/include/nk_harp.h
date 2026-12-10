@@ -11,6 +11,7 @@
 
 #include "harp_api.h"
 #include "libfont.h"
+#include "zicon.h"
 
 #define NK_FONT_SIZE 14
 #define NK_BASELINE(top) ((top) + NK_FONT_SIZE)
@@ -493,6 +494,17 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
                 nk_harp_stroke_line(nh, t->a.x, t->a.y, t->b.x, t->b.y, th, col);
                 nk_harp_stroke_line(nh, t->b.x, t->b.y, t->c.x, t->c.y, th, col);
                 nk_harp_stroke_line(nh, t->c.x, t->c.y, t->a.x, t->a.y, th, col);
+            }
+            break;
+
+            case NK_COMMAND_IMAGE:
+            {
+                const struct nk_command_image *im = (const struct nk_command_image *)cmd;
+                const zicon_t *ic = (const zicon_t *)im->img.handle.ptr;
+                if (ic && ic->px)
+                    zicon_blit(nh->backbuf, nh->win->w, nh->win->h, nh->win->w,
+                               im->x, im->y, im->w, im->h, ic, nk_color_to_u32(im->col),
+                               nh->scx, nh->scy, nh->scw, nh->sch);
             }
             break;
 

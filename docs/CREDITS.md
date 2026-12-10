@@ -19,10 +19,11 @@
 - [STB](https://github.com/nothings/stb) — Single-file libraries.
 - [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
 
-### Fonts:
+### Fonts, UI:
 
 - [Inter](https://rsms.me/inter) — Modern typeface family.
-- [JetBrains Mono NF](https://www.jetbrains.com/lp/mono/) — Clean monospace font.
+- [JetBrains Mono NF](https://www.jetbrains.com/lp/mono/) — Clean monospace font
+- [GentleFace Icons](https://gentleface.com/toolbar-icons) — B/W icons in multiple variants.
 
 ### Applications:
 

@@ -48,6 +48,7 @@ typedef struct {
     char args[96];
     char name[32];
     char icon[32];
+    char symbol[24];
     int dock;
     void *icon_dock;
     void *icon_menu;

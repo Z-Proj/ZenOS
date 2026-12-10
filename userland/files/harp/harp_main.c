@@ -52,6 +52,7 @@
 #include "harp_anim.h"
 #include "harp_menu.h"
 #include "stb_image.h"
+#include "zicon.h"
 #include "stb_image_write.h"
 
 #define FONT_SIZE 14
@@ -949,9 +950,32 @@ static int icon_name_is_none(const char *n)
     return !n[0] || !strcmp(n, "-") || !strcmp(n, "none") || !strcmp(n, "text") || !strcmp(n, "NONE");
 }
 
+static void resolve_app_symbol(launcher_app_t *app)
+{
+    app->symbol[0] = 0;
+    if (app->icon_dock || !strcmp(app->icon, "text") || !strcmp(app->icon, "none") || !strcmp(app->icon, "NONE"))
+        return;
+    const char *cand[3] = {
+        !strncmp(app->icon, "ui:", 3) ? app->icon + 3 : "",
+        app->name,
+        path_basename(app->path),
+    };
+    for (int i = 0; i < 3; i++)
+    {
+        if (!cand[i][0])
+            continue;
+        const char *r = zicon_resolve(cand[i]);
+        if (r)
+        {
+            snprintf(app->symbol, sizeof(app->symbol), "%s", r);
+            return;
+        }
+    }
+}
+
 static void load_app_icons(launcher_app_t *app)
 {
-    if (icon_name_is_none(app->icon))
+    if (icon_name_is_none(app->icon) || !strncmp(app->icon, "ui:", 3))
         return;
     char file[40];
     size_t j = 0;
@@ -971,6 +995,20 @@ static void load_app_icons(launcher_app_t *app)
     }
 }
 
+static img_t theme_views[3];
+
+static img_t *theme_view(int slot, const char *name, img_t *fallback)
+{
+    const zicon_t *ic = zicon_get(name, 48, ZICON_DEFAULT);
+    if (!ic)
+        return fallback;
+    img_free(fallback);
+    theme_views[slot].w = ic->w;
+    theme_views[slot].h = ic->h;
+    theme_views[slot].px = ic->px;
+    return &theme_views[slot];
+}
+
 static void load_system_icons(void)
 {
     char path[128];
@@ -982,6 +1020,9 @@ static void load_system_icons(void)
     img_t *network = img_load_png(path, 64, 64);
     snprintf(path, sizeof(path), "%s/lib/harp/icons/Start_Menu.png", drive_root);
     img_t *start = img_load_png(path, 48, 48);
+    power = theme_view(0, "power", power);
+    restart = theme_view(1, "sync", restart);
+    network = theme_view(2, "network", network);
     draw_set_other_icons(power, restart, network, start);
 }
 
@@ -1039,6 +1080,7 @@ static void load_launcher_cfg(void)
         strncpy(app->name, *name ? name : path_basename(app->path), sizeof(app->name) - 1);
         app->dock = (*dock != '0');
         load_app_icons(app);
+        resolve_app_symbol(app);
         app->active = 1;
         if (app->dock)
             dock_idx[dock_count++] = launcher_app_count;

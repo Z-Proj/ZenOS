@@ -1,5 +1,5 @@
 APP = shelf
-LDLIBS = -l:libnuklear.so ../../sysroot/usr/lib/libfont.a ../../sysroot/usr/lib/libfreetype.a
+LDLIBS = -l:libnuklear.so ../../sysroot/usr/lib/libzicon.a ../../sysroot/usr/lib/libfont.a ../../sysroot/usr/lib/libfreetype.a
 CPPFLAGS = -I ../../include
 
 INSTALL_HOOK = \

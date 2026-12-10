@@ -4,9 +4,22 @@
 #include <stdint.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 
-#define WIN_W 250
-#define WIN_H 180
+#define WIN_W 270
+#define WIN_H 200
+
+static void info_row(struct nk_context *ctx, const char *icon, const char *key, const char *val)
+{
+    nk_layout_row_template_begin(ctx, 24);
+    nk_layout_row_template_push_static(ctx, 30);
+    nk_layout_row_template_push_static(ctx, 100);
+    nk_layout_row_template_push_dynamic(ctx);
+    nk_layout_row_template_end(ctx);
+    zicon_nk_icon(ctx, icon, ZICON_NK_SMALL, nk_rgb(140, 145, 153));
+    nk_label(ctx, key, NK_TEXT_LEFT);
+    nk_label(ctx, val, NK_TEXT_LEFT);
+}
 
 int main(int argc, char **argv)
 {
@@ -24,7 +37,7 @@ int main(int argc, char **argv)
     zen_fbinfo(&fb);
 
     char line_res[64];
-    snprintf(line_res, sizeof(line_res), "%llu x %llu, %u bpp",
+    snprintf(line_res, sizeof(line_res), "%llux%llux%u",
              (unsigned long long)fb.width, (unsigned long long)fb.height, fb.bpp);
 
     nk_harp_t *nh = nk_harp_init("System Info", 140, 90, WIN_W, WIN_H,
@@ -38,29 +51,17 @@ int main(int argc, char **argv)
             nk_rect(0, 0, WIN_W, WIN_H),
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 
-            nk_layout_row_static(&nh->ctx, 22, 110, 2);
-            nk_label(&nh->ctx, "System", NK_TEXT_LEFT);
-            nk_label(&nh->ctx, u.sysname, NK_TEXT_LEFT);
+            info_row(&nh->ctx, "gears", "System", u.sysname);
 
-            nk_layout_row_static(&nh->ctx, 22, 110, 2);
-            nk_label(&nh->ctx, "Host name", NK_TEXT_LEFT);
-            nk_label(&nh->ctx, u.nodename, NK_TEXT_LEFT);
+            info_row(&nh->ctx, "id-card", "Host name", u.nodename);
 
-            nk_layout_row_static(&nh->ctx, 22, 110, 2);
-            nk_label(&nh->ctx, "Release", NK_TEXT_LEFT);
-            nk_label(&nh->ctx, u.release, NK_TEXT_LEFT);
+            info_row(&nh->ctx, "tag", "Release", u.release);
 
-            nk_layout_row_static(&nh->ctx, 22, 110, 2);
-            nk_label(&nh->ctx, "Version", NK_TEXT_LEFT);
-            nk_label(&nh->ctx, u.version, NK_TEXT_LEFT);
+            info_row(&nh->ctx, "tags", "Version", u.version);
 
-            nk_layout_row_static(&nh->ctx, 22, 110, 2);
-            nk_label(&nh->ctx, "Machine", NK_TEXT_LEFT);
-            nk_label(&nh->ctx, u.machine, NK_TEXT_LEFT);
+            info_row(&nh->ctx, "devices", "Machine", u.machine);
 
-            nk_layout_row_static(&nh->ctx, 22, 110, 2);
-            nk_label(&nh->ctx, "Display", NK_TEXT_LEFT);
-            nk_label(&nh->ctx, line_res, NK_TEXT_LEFT);
+            info_row(&nh->ctx, "monitor", "Display", line_res);
         }
         nk_end(&nh->ctx);
 

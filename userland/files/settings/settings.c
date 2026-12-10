@@ -44,12 +44,13 @@
 
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 #include "stb_image.h"
 #include "stb_image_resize2.h"
 
 #define WIN_W 800
 #define WIN_H 600
-#define NAV_W 150
+#define NAV_W 52
 
 #define DRIVE_ROOT ""
 #define BOOT_PATH DRIVE_ROOT "/sys/init.run"
@@ -159,13 +160,19 @@ enum
     PAGE_WALLPAPER,
     PAGE_DOCK,
     PAGE_SOUND,
+    PAGE_APPEARANCE,
     PAGE_POWER,
     PAGE_ABOUT,
     PAGE_COUNT
 };
 
 static const char *page_names[PAGE_COUNT] = {
-    "Boot Apps", "Wallpaper", "Dock", "Sound", "Power", "About PC"};
+    "Boot Apps", "Wallpaper", "Dock", "Sound", "Appearance", "Power", "About PC"};
+
+static const char *page_icons[PAGE_COUNT] = {
+    "play", "image", "toolbar", "volume", "brush", "power", "info"};
+
+static char appearance_status[96];
 
 static int page = PAGE_BOOT;
 static int about_redraw_tick = 0;
@@ -261,8 +268,7 @@ static void render_boot(nk_harp_t *nh)
 {
     struct nk_context *ctx = &nh->ctx;
 
-    nk_layout_row_dynamic(ctx, 20, 1);
-    nk_label(ctx, "Startup Applications (/sys/init.run)", NK_TEXT_LEFT);
+    zicon_nk_label(ctx, "play", ZICON_NK_SMALL, "Startup Applications (/sys/init.run)", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 16, 1);
     nk_label_colored(ctx, "Order matters. Unchecked entries are saved disabled.",
                      NK_TEXT_LEFT, nk_rgb(150, 150, 165));
@@ -286,9 +292,9 @@ static void render_boot(nk_harp_t *nh)
             nk_layout_row_template_push_static(ctx, 22);
             nk_layout_row_template_end(ctx);
 
-            if (nk_button_symbol(ctx, NK_SYMBOL_TRIANGLE_UP) && i > 0)
+            if (zicon_nk_button(ctx, "chevron-up", ZICON_NK_SMALL) && i > 0)
                 act_up = i;
-            if (nk_button_symbol(ctx, NK_SYMBOL_TRIANGLE_DOWN) && i < boot_count - 1)
+            if (zicon_nk_button(ctx, "chevron-down", ZICON_NK_SMALL) && i < boot_count - 1)
                 act_down = i;
             if (e->is_comment)
                 nk_label(ctx, "#", NK_TEXT_CENTERED);
@@ -296,7 +302,7 @@ static void render_boot(nk_harp_t *nh)
                 nk_checkbox_label(ctx, "", &e->enabled);
             nk_edit_string(ctx, NK_EDIT_FIELD, e->text, &e->len,
                            (int)sizeof(e->text) - 1, nk_filter_default);
-            if (nk_button_symbol(ctx, NK_SYMBOL_X))
+            if (zicon_nk_button(ctx, "x", ZICON_NK_SMALL))
                 act_remove = i;
         }
         nk_group_end(ctx);
@@ -325,12 +331,12 @@ static void render_boot(nk_harp_t *nh)
     nk_spacing(ctx, 1);
 
     nk_layout_row_template_begin(ctx, 26);
-    nk_layout_row_template_push_static(ctx, 140);
-    nk_layout_row_template_push_static(ctx, 100);
+    nk_layout_row_template_push_static(ctx, 36);
+    nk_layout_row_template_push_static(ctx, 36);
     nk_layout_row_template_push_dynamic(ctx);
     nk_layout_row_template_end(ctx);
 
-    if (nk_button_label(ctx, "+ Add Entry") && boot_count < MAX_BOOT)
+    if (zicon_nk_button_tip(ctx, "plus", ZICON_NK_SMALL, "Add entry") && boot_count < MAX_BOOT)
     {
         boot_entry_t *e = &boot_entries[boot_count];
         memset(e, 0, sizeof(*e));
@@ -339,7 +345,7 @@ static void render_boot(nk_harp_t *nh)
         e->enabled = 1;
         boot_count++;
     }
-    if (nk_button_label(ctx, "Save"))
+    if (zicon_nk_button_tip(ctx, "floppy-disk", ZICON_NK_SMALL, "Save"))
         save_boot();
     nk_label(ctx, boot_status, NK_TEXT_LEFT);
 }
@@ -432,8 +438,7 @@ static void render_wallpaper(nk_harp_t *nh)
 {
     struct nk_context *ctx = &nh->ctx;
 
-    nk_layout_row_dynamic(ctx, 20, 1);
-    nk_label(ctx, "Desktop Wallpaper", NK_TEXT_LEFT);
+    zicon_nk_label(ctx, "image", ZICON_NK_SMALL, "Desktop Wallpaper", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 4, 1);
     nk_spacing(ctx, 1);
 
@@ -448,8 +453,11 @@ static void render_wallpaper(nk_harp_t *nh)
     nk_layout_row_dynamic(ctx, 6, 1);
     nk_spacing(ctx, 1);
 
-    nk_layout_row_static(ctx, 26, 130, 2);
-    if (nk_button_label(ctx, "Preview"))
+    nk_layout_row_template_begin(ctx, 26);
+    nk_layout_row_template_push_static(ctx, 36);
+    nk_layout_row_template_push_static(ctx, 170);
+    nk_layout_row_template_end(ctx);
+    if (zicon_nk_button_tip(ctx, "eye", ZICON_NK_SMALL, "Preview"))
     {
         wall_path[wall_path_len] = 0;
         generate_thumbnail(wall_path);
@@ -458,7 +466,7 @@ static void render_wallpaper(nk_harp_t *nh)
         else
             snprintf(wall_status, sizeof(wall_status), "Preview updated.");
     }
-    if (nk_button_label(ctx, "Apply & Reload"))
+    if (zicon_nk_button_label(ctx, "check", ZICON_NK_SMALL, "Apply & Reload", NK_TEXT_CENTERED))
         apply_wallpaper(nh);
 
     nk_layout_row_dynamic(ctx, 4, 1);
@@ -577,7 +585,7 @@ static void save_dock(nk_harp_t *nh)
     }
     fprintf(fp, "#harp-cfg 2\n");
     fprintf(fp, "# path;color;label;args;icon;dock;name\n");
-    fprintf(fp, "# icon : file name in /lib/harp/icons without .png (spaces become _), or - for a text tile\n");
+    fprintf(fp, "# icon : file name in /lib/harp/icons without .png (spaces become _), ui:name for a symbol from the icon theme, or - for auto\n");
     fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
     for (int i = 0; i < dock_count; i++)
     {
@@ -614,10 +622,9 @@ static void render_dock(nk_harp_t *nh)
 {
     struct nk_context *ctx = &nh->ctx;
 
-    nk_layout_row_dynamic(ctx, 20, 1);
-    nk_label(ctx, "Harp Dock", NK_TEXT_LEFT);
+    zicon_nk_label(ctx, "toolbar", ZICON_NK_SMALL, "Harp Dock", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 16, 1);
-    nk_label_colored(ctx, "Up to 24 apps. Icon = name in /lib/harp/icons, or - for a text tile. Dock pins it.",
+    nk_label_colored(ctx, "Up to 24 apps. Icon = name in /lib/harp/icons, ui:name for a symbol, - for auto. Dock pins it.",
                      NK_TEXT_LEFT, nk_rgb(150, 150, 165));
 
     nk_layout_row_dynamic(ctx, 4, 1);
@@ -646,9 +653,9 @@ static void render_dock(nk_harp_t *nh)
             nk_layout_row_template_push_static(ctx, 20);
             nk_layout_row_template_end(ctx);
 
-            if (nk_button_symbol(ctx, NK_SYMBOL_TRIANGLE_UP) && i > 0)
+            if (zicon_nk_button(ctx, "chevron-up", ZICON_NK_SMALL) && i > 0)
                 act_up = i;
-            if (nk_button_symbol(ctx, NK_SYMBOL_TRIANGLE_DOWN) && i < dock_count - 1)
+            if (zicon_nk_button(ctx, "chevron-down", ZICON_NK_SMALL) && i < dock_count - 1)
                 act_down = i;
 
             clamp_text_len(e->color, &e->color_len, sizeof(e->color));
@@ -667,7 +674,7 @@ static void render_dock(nk_harp_t *nh)
             nk_edit_string(ctx, NK_EDIT_FIELD, e->label, &e->label_len,
                            4, nk_filter_default);
 
-            if (nk_button_symbol(ctx, NK_SYMBOL_X))
+            if (zicon_nk_button(ctx, "x", ZICON_NK_SMALL))
                 act_remove = i;
 
             nk_layout_row_template_begin(ctx, 24);
@@ -721,12 +728,12 @@ static void render_dock(nk_harp_t *nh)
     nk_spacing(ctx, 1);
 
     nk_layout_row_template_begin(ctx, 26);
-    nk_layout_row_template_push_static(ctx, 140);
-    nk_layout_row_template_push_static(ctx, 160);
+    nk_layout_row_template_push_static(ctx, 36);
+    nk_layout_row_template_push_static(ctx, 200);
     nk_layout_row_template_push_dynamic(ctx);
     nk_layout_row_template_end(ctx);
 
-    if (nk_button_label(ctx, "+ Add App") && dock_count < MAX_DOCK)
+    if (zicon_nk_button_tip(ctx, "plus", ZICON_NK_SMALL, "Add app") && dock_count < MAX_DOCK)
     {
         dock_entry_t *e = &dock_entries[dock_count];
         memset(e, 0, sizeof(*e));
@@ -743,7 +750,7 @@ static void render_dock(nk_harp_t *nh)
         e->label_len = (int)strlen(e->label);
         dock_count++;
     }
-    if (nk_button_label(ctx, "Save & Reload Dock"))
+    if (zicon_nk_button_label(ctx, "floppy-disk", ZICON_NK_SMALL, "Save & Reload Dock", NK_TEXT_CENTERED))
         save_dock(nh);
     nk_label(ctx, dock_status, NK_TEXT_LEFT);
 }
@@ -815,8 +822,7 @@ static void render_sound(nk_harp_t *nh)
     {
     }
 
-    nk_layout_row_dynamic(ctx, 20, 1);
-    nk_label(ctx, "Sound", NK_TEXT_LEFT);
+    zicon_nk_label(ctx, "volume", ZICON_NK_SMALL, "Sound", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 16, 1);
     nk_spacing(ctx, 1);
 
@@ -850,7 +856,7 @@ static void render_sound(nk_harp_t *nh)
     nk_layout_row_dynamic(ctx, 10, 1);
     nk_spacing(ctx, 1);
     nk_layout_row_static(ctx, 34, 160, 1);
-    if (nk_button_label(ctx, "Play test sound"))
+    if (zicon_nk_button_label(ctx, "play", ZICON_NK_SMALL, "Play test sound", NK_TEXT_CENTERED))
         play_test_sound();
 
     if (snd_status[0])
@@ -865,17 +871,16 @@ static void render_power(nk_harp_t *nh)
     (void)nh;
     struct nk_context *ctx = &nh->ctx;
 
-    nk_layout_row_dynamic(ctx, 20, 1);
-    nk_label(ctx, "Power", NK_TEXT_LEFT);
+    zicon_nk_label(ctx, "power", ZICON_NK_SMALL, "Power", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 16, 1);
     nk_spacing(ctx, 1);
 
     if (power_confirm == 0)
     {
         nk_layout_row_static(ctx, 34, 160, 2);
-        if (nk_button_label(ctx, "Shut Down"))
+        if (zicon_nk_button_label(ctx, "power", ZICON_NK_SMALL, "Shut Down", NK_TEXT_CENTERED))
             power_confirm = 1;
-        if (nk_button_label(ctx, "Reboot"))
+        if (zicon_nk_button_label(ctx, "sync", ZICON_NK_SMALL, "Reboot", NK_TEXT_CENTERED))
             power_confirm = 2;
     }
     else
@@ -885,14 +890,14 @@ static void render_power(nk_harp_t *nh)
         nk_layout_row_dynamic(ctx, 6, 1);
         nk_spacing(ctx, 1);
         nk_layout_row_static(ctx, 30, 120, 2);
-        if (nk_button_label(ctx, "Confirm"))
+        if (zicon_nk_button_label(ctx, "check", ZICON_NK_SMALL, "Confirm", NK_TEXT_CENTERED))
         {
             if (power_confirm == 1)
                 zen_shutdown();
             else
                 zen_reboot();
         }
-        if (nk_button_label(ctx, "Cancel"))
+        if (zicon_nk_button_label(ctx, "x", ZICON_NK_SMALL, "Cancel", NK_TEXT_CENTERED))
             power_confirm = 0;
     }
 }
@@ -953,8 +958,7 @@ static void render_about(nk_harp_t *nh)
                  (unsigned long)(si.loads[2] >> 16), l[2]);
     }
 
-    nk_layout_row_dynamic(ctx, 20, 1);
-    nk_label(ctx, "About This PC", NK_TEXT_LEFT);
+    zicon_nk_label(ctx, "info", ZICON_NK_SMALL, "About This PC", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 6, 1);
     nk_spacing(ctx, 1);
 
@@ -996,13 +1000,50 @@ static void render_about(nk_harp_t *nh)
 static void render_nav(nk_harp_t *nh)
 {
     struct nk_context *ctx = &nh->ctx;
-    nk_layout_row_dynamic(ctx, 30, 1);
+    nk_layout_row_dynamic(ctx, 36, 1);
     for (int i = 0; i < PAGE_COUNT; i++)
     {
-        char buf[24];
-        snprintf(buf, sizeof(buf), "%s %s", page == i ? "- " : "", page_names[i]);
-        if (nk_button_label(ctx, buf))
+        nk_bool sel = page == i;
+        if (zicon_nk_selectable_tip(ctx, page_icons[i], ZICON_NK_MEDIUM, page_names[i], &sel))
             page = i;
+    }
+}
+
+static void render_appearance(nk_harp_t *nh)
+{
+    struct nk_context *ctx = &nh->ctx;
+    static const char *sample[] = {"folder", "file-text", "image", "settings", "terminal", "globe",
+                                   "gamepad", "calculator", "clock", "volume", "wifi", "power"};
+
+    zicon_nk_label(ctx, "brush", ZICON_NK_SMALL, "Icon Style", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
+    nk_layout_row_dynamic(ctx, 16, 1);
+    nk_label_colored(ctx, "Used by every app that draws ZenOS icons. Running apps pick it up on next launch.",
+                     NK_TEXT_LEFT, nk_rgb(150, 150, 165));
+    nk_layout_row_dynamic(ctx, 8, 1);
+    nk_spacing(ctx, 1);
+
+    zicon_style_t cur = zicon_get_style();
+    for (int st = 0; st < 2; st++)
+    {
+        zicon_style_t style = st ? ZICON_SOLID : ZICON_LINE;
+        nk_layout_row_dynamic(ctx, 26, 1);
+        if (nk_option_label(ctx, st ? "Solid" : "Line", cur == style) && cur != style)
+        {
+            zicon_set_style(style);
+            snprintf(appearance_status, sizeof(appearance_status),
+                     zicon_save_style(style) == 0 ? "Saved to /sys/icons.conf." : "Applied, but /sys/icons.conf could not be written.");
+        }
+        nk_layout_row_static(ctx, 32, 32, 12);
+        for (int i = 0; i < 12; i++)
+            nk_image(ctx, zicon_nk_image_styled(sample[i], 32, style));
+        nk_layout_row_dynamic(ctx, 8, 1);
+        nk_spacing(ctx, 1);
+    }
+
+    if (appearance_status[0])
+    {
+        nk_layout_row_dynamic(ctx, 18, 1);
+        nk_label_colored(ctx, appearance_status, NK_TEXT_LEFT, nk_rgb(150, 200, 150));
     }
 }
 
@@ -1093,6 +1134,9 @@ int main(int argc, char **argv)
                     break;
                 case PAGE_SOUND:
                     render_sound(nh);
+                    break;
+                case PAGE_APPEARANCE:
+                    render_appearance(nh);
                     break;
                 case PAGE_POWER:
                     render_power(nh);

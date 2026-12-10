@@ -15,7 +15,7 @@ OBJS = $(SRCS:.c=.o)
 COMMON_CPPFLAGS := \
 	--sysroot=$(MLIBC_SYSROOT) \
 	-isystem $(MLIBC_USR)/include \
-	-I ../.. -I .
+	-I ../.. -I . -I ../../include
 
 COMMON_CFLAGS := \
 	-m64 -O3 -fPIE -fomit-frame-pointer -flto -ffast-math \
@@ -41,6 +41,7 @@ $(APP): $(OBJS)
 	$(LD) $(COMMON_LDFLAGS) \
 		$(MLIBC_USR)/lib/crti.o $(MLIBC_USR)/lib/crt0.o \
 		$(OBJS) -l:libc.so -l:libm.so \
+		$(MLIBC_USR)/lib/libzicon.a \
 		$(MLIBC_USR)/lib/libfont.a \
 		$(MLIBC_USR)/lib/libfreetype.a \
 		$(MLIBC_USR)/lib/crtn.o -o $(APP).elf

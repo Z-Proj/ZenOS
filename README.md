@@ -75,7 +75,7 @@ A separate `Storage.vhd` is present for storage.
 
 ## Building
 
-Run `make help` first to see available build commands.
+Run `make help` first to see available build commands. The full walkthrough (dependencies, running, disk images) is in [docs/BUILDING.md](docs/BUILDING.md). If you want to get a program running on ZenOS, read [docs/PORTING.md](docs/PORTING.md).
 
 - **Build everything:** `make all` from the repo root. Some steps require additional cloning, so have network present.
 - Missing dependencies will be reported. Install them and continue.

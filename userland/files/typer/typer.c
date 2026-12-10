@@ -5,6 +5,7 @@
 #include <unistd.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 
 #define WIN_W 600
 #define WIN_H 520
@@ -82,19 +83,19 @@ int main(int argc, char **argv)
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 
             nk_layout_row_begin(&nh->ctx, NK_STATIC, 26, 4);
-            nk_layout_row_push(&nh->ctx, 60);
-            if (nk_button_label(&nh->ctx, "New")) {
+            nk_layout_row_push(&nh->ctx, 36);
+            if (zicon_nk_button_tip(&nh->ctx, "file-plus", ZICON_NK_SMALL, "New")) {
                 text_len = 0; text[0] = '\0';
                 truncated = 0;
                 snprintf(status, sizeof(status), "New file opened.");
             }
-            nk_layout_row_push(&nh->ctx, WIN_W - 60 - 70 - 70 - 40);
+            nk_layout_row_push(&nh->ctx, WIN_W - 36 - 36 - 36 - 40);
             nk_edit_string(&nh->ctx, NK_EDIT_FIELD, path, &path_len,
                            PATH_CAP - 1, nk_filter_default);
-            nk_layout_row_push(&nh->ctx, 70);
-            if (nk_button_label(&nh->ctx, "Save")) do_save();
-            nk_layout_row_push(&nh->ctx, 70);
-            if (nk_button_label(&nh->ctx, "Load")) do_load();
+            nk_layout_row_push(&nh->ctx, 36);
+            if (zicon_nk_button_tip(&nh->ctx, "floppy-disk", ZICON_NK_SMALL, "Save")) do_save();
+            nk_layout_row_push(&nh->ctx, 36);
+            if (zicon_nk_button_tip(&nh->ctx, "folder-open", ZICON_NK_SMALL, "Load")) do_load();
             nk_layout_row_end(&nh->ctx);
 
             nk_layout_row_dynamic(&nh->ctx, 16, 1);
