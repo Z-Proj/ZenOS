@@ -37,5 +37,7 @@
 - [DOOM](https://github.com/id-Software/DOOM), and the [generic platform layer](https://github.com/ozkl/doomgeneric) — 3D FPS action game.
 - [ClassiCube](https://classicube.net) — A clean-room remake of 2009 Minecraft Alpha.
 - [NqM](https://github.com/Rishies2010/NqM) — CPU Inference engine for LLMs
-- [mini-rv32ima](https://github.com/cnlohr/mini-rv32ima) — RISC-V Emulator in C (rv32ima/Zifencei+Zicsr) with CLINT and MMIO.- [minimp3](https://github.com/lieff/minimp3) — Minimalistic MP3 decoder (CC0), used by audioctl.
-- [dr_flac](https://github.com/mackron/dr_libs) — Single-file FLAC decoder (public domain / MIT-0), used by audioctl.
+- [mini-rv32ima](https://github.com/cnlohr/mini-rv32ima) — RISC-V Emulator in C (rv32ima/Zifencei+Zicsr) with CLINT and MMIO.
+- [minimp3](https://github.com/lieff/minimp3) — Minimalistic MP3 decoder
+- [dr_flac](https://github.com/mackron/dr_libs) — Single-file FLAC decoder
+- [Peanut GB](https://github.com/deltabeard/peanut-gb) — Single file header Game Boy emulator library

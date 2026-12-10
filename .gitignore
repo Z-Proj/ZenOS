@@ -16,3 +16,4 @@ pkgfetch.cfg
 *.raw
 limine/limine-bios-hdd.bin
 userland/temp/
+userland/apps.conf
