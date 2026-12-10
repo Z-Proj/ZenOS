@@ -63,7 +63,7 @@
 - **Audio** - audioctl, volume, sfx
 - **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator, [GB](https://github.com/deltabeard/peanut-gb).
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
-- **Scripting** - [Lua 5.5.0](https://www.lua.org/)
+- **Scripting** - [Lua 5.5.0](https://www.lua.org/), [GNU Make](https://www.gnu.org/software/make/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping
 - **Misc** - hello, init, busybox, install_zen
 
