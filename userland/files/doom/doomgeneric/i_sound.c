@@ -71,8 +71,11 @@ static int snd_mport = 0;
 
 // Compiled-in sound modules:
 
+extern sound_module_t zen_sound_module;
+
 static sound_module_t *sound_modules[] = 
 {
+    &zen_sound_module,
     #ifdef FEATURE_SOUND
     &DG_sound_module,
     #endif

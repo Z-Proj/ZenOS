@@ -22,7 +22,7 @@
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
 - Supports both **EFI** and **BIOS**, and can be installed to disk.
-- **DOOM**, **Lua**, **BusyBox**, sound playback and much more
+- **DOOM**, **Lua**, **BusyBox**, **GNUMake**, **MicroPython**, **QuickJS**, **SqLite3**, sound playback and much more
 (Scroll down for screenshots for more attention grab!)
 
 #### Kernel
@@ -61,7 +61,7 @@
 - **System Info** - uname, time, sysinfo (System About)
 - **Math** - calc, primes, fibonacci, counter
 - **Audio** - audioctl, volume, sfx
-- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator, [GB](https://github.com/deltabeard/peanut-gb).
+- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator, [GB](https://github.com/deltabeard/peanut-gb), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/).
 - **Compilers** - [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Scripting** - [Lua 5.5.0](https://www.lua.org/), [GNU Make](https://www.gnu.org/software/make/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), wget, zen package manager, ping

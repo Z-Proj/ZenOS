@@ -91,6 +91,8 @@ DOOM_CORE_SRCS := \
 	$(DOOM_DIR)/w_wad.c \
 	$(DOOM_DIR)/wi_stuff.c \
 	$(DOOM_DIR)/z_zone.c \
+	$(DOOM_DIR)/i_zensound.c \
+	$(DOOM_DIR)/zendsp.c \
 	$(DOOM_DIR)/doomgeneric_zenos.c
 
 OBJS := $(DOOM_CORE_SRCS:.c=.o)

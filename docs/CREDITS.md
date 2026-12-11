@@ -42,3 +42,6 @@
 - [dr_flac](https://github.com/mackron/dr_libs) — Single-file FLAC decoder
 - [Peanut GB](https://github.com/deltabeard/peanut-gb) — Single file header Game Boy emulator library
 - [GNU Make](https://www.gnu.org/software/make/) — GNU build automation tool
+- [MicroPython](https://micropython.org/) — A lean and efficient Python 3 implementation.
+- [QuickJS](https://bellard.org/quickjs/) — A small and embeddable JS engine.
+- [SQLite](https://sqlite.org/) — A self-contained, serverless, transactional SQL engine.
