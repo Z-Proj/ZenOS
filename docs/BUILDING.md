@@ -66,6 +66,16 @@ Full Userspace recompilation: `make user`.
 
 To skip programs, set them to `n` in `userland/apps.conf`. `make apps` adds new directories to the file and keeps your existing choices.
 
+### BusyBox and the applet launchers
+
+The usual Unix commands (`ls`, `cat`, `cp`, `mv`, `rm`, `sh` and so on) come from BusyBox. The disk image holds one copy of the BusyBox binary, `/bin/busybox`. Every command in `/bin` is a launcher of under 10 KB that runs `execve("/bin/busybox", argv, envp)` with `argv[0]` untouched, and BusyBox picks the applet from that name. FAT has no links, so a stub per command is the cheapest way to make `/bin/ls` exist. Inside `ash` the applets run without any exec at all.
+
+`make -C userland/files/busybox install` builds the launcher from `applet_stub.c`, reads the applet names from the `applet_tables.h` that the BusyBox build generates, and imports one launcher per name. Enable or disable applets in `userland/files/busybox/zenos.config`, and the next install follows.
+
+These are skipped because ZenOS has its own version or the applet needs `/proc`: `ps`, `wget`, `killall`, and `busybox` itself. Change the list with `make -C userland/files/busybox install STUB_EXCLUDE="ps wget"`. Names that FAT cannot hold, like `[`, are skipped too.
+
+BusyBox `time` reports real time only, because `wait4` does not return resource usage yet.
+
 ### Things that will bite you
 
 `make mlibc` deletes `userland/sysroot` and installs it again. The libraries other programs link against (libfont, libnuklear, libzicon and so on) live in that sysroot, so run `make user` after it.

@@ -15,6 +15,10 @@ USERLAND_DIR := $(abspath ../..)
 MLIBC_SYSROOT := $(USERLAND_DIR)/sysroot
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
 FATMAN ?= ../../../fat_man
+CLANG ?= clang
+STUB = applet_stub.elf
+APPLET_TABLE := $(SRC_DIR)/include/applet_tables.h
+STUB_EXCLUDE ?= busybox ps wget killall
 VHD ?= ../../../ZenOS.vhd
 
 all: $(APP)
@@ -45,17 +49,21 @@ $(APP): $(SRC_DIR)/.config $(CC_WRAPPER)
 	strip -R .comment -R .note -R .debug_info -R .debug_abbrev \
 	      -R .debug_line -R .debug_str -R .debug_ranges $(APP) 2>/dev/null || true
 
-install: $(APP)
+$(STUB): applet_stub.c
+	$(CLANG) -m64 -Os -ffreestanding -mno-red-zone -fno-stack-protector -fno-pic -fno-pie \
+	        -fno-asynchronous-unwind-tables -fno-unwind-tables -nostdlib -static \
+	        -fuse-ld=lld -Wl,-e,_start -Wl,-z,max-page-size=0x1000 -Wl,--build-id=none \
+	        -Wl,--gc-sections $< -o $@
+	strip -s $@ 2>/dev/null || true
+
+install: $(APP) $(STUB)
 	$(FATMAN) $(VHD) mkdir /bin || true
 	$(FATMAN) $(VHD) delete /bin/busybox || true
-	$(FATMAN) $(VHD) delete /bin/sh || true
-	$(FATMAN) $(VHD) delete /bin/ash || true
 	$(FATMAN) $(VHD) import $(APP) /bin/busybox
-	$(FATMAN) $(VHD) import $(APP) /bin/sh
-	$(FATMAN) $(VHD) import $(APP) /bin/ash
+	./install-applets.sh $(FATMAN) $(VHD) $(STUB) $(APPLET_TABLE) "$(STUB_EXCLUDE)"
 
 clean:
 	[ ! -f $(SRC_DIR)/Makefile ] || $(MAKE) -C $(SRC_DIR) clean
-	rm -f $(APP)
+	rm -f $(APP) $(STUB)
 
 .PHONY: all config install clean

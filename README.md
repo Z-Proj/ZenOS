@@ -56,9 +56,9 @@
 
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
-- **Shell & Core Utils** - shell, echo, yes, sleep, cat, ls, touch, rm, stat, wc, mkdir, rmdir, pwd, mv, cp, rename, settings (Settings)
-- **Process Utils** - ps, kill
-- **System Info** - uname, time, sysinfo (System About)
+- **Shell** - shell, rename, settings (Settings)
+- **Core Utils** - [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
+- **System Info** - ps, sysinfo (System About)
 - **Math** - calc, primes, fibonacci, counter
 - **Audio** - audioctl, volume, sfx
 - **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, imgview (Image Viewer), notepad, paint, [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator, [GB](https://github.com/deltabeard/peanut-gb), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/).
