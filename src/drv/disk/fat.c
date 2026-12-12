@@ -317,12 +317,37 @@ int fat_rename_vol(const char *old_path, const char *new_path, int vol) {
     make_fatpath_vol(old_path, vol, old_fpath, sizeof(old_fpath));
     make_fatpath_vol(new_path, vol, new_fpath, sizeof(new_fpath));
     fat_lock();
-    FRESULT fr = f_rename(old_fpath, new_fpath);
+    FILINFO src, dst;
+    FRESULT fr = f_stat(old_fpath, &src);
+    if (fr == FR_OK)
+        fr = f_rename(old_fpath, new_fpath);
+    if (fr == FR_EXIST && f_stat(new_fpath, &dst) == FR_OK &&
+        (src.fattrib & AM_DIR) == (dst.fattrib & AM_DIR)) {
+        fr = f_unlink(new_fpath);
+        if (fr == FR_OK)
+            fr = f_rename(old_fpath, new_fpath);
+    }
     fat_unlock();
     return (fr == FR_OK) ? 0 : -1;
 }
 
 int fat_rename(const char *old_path, const char *new_path) { return fat_rename_vol(old_path, new_path, 0); }
+
+int fat_utime_vol(const char *path, uint64_t mtime, int vol) {
+    if (!initialized) return -1;
+    char fpath[FAT_MAX_PATH];
+    make_fatpath_vol(path, vol, fpath, sizeof(fpath));
+    uint32_t y, mo, d, h, mi, sc;
+    rtc_civil_from_unix(mtime, &y, &mo, &d, &h, &mi, &sc);
+    if (y < 1980 || y > 2107) return -1;
+    FILINFO info;
+    info.fdate = (WORD)(((y - 1980) << 9) | (mo << 5) | d);
+    info.ftime = (WORD)((h << 11) | (mi << 5) | (sc / 2));
+    fat_lock();
+    FRESULT fr = f_utime(fpath, &info);
+    fat_unlock();
+    return (fr == FR_OK) ? 0 : -1;
+}
 
 int fat_mkdir_vol(const char *path, int vol) {
     if (!initialized) return -1;
@@ -511,11 +536,24 @@ int fat_open_entry_vol(const char *path, int write, fd_entry_t *out, int vol) {
 
 int fat_open_entry(const char *path, int write, fd_entry_t *out) { return fat_open_entry_vol(path, write, out, 0); }
 
+static FRESULT fat_zero_fill(FIL *fil, uint32_t target) {
+    static const uint8_t zeros[512];
+    FRESULT fr = f_lseek(fil, f_size(fil));
+    while (fr == FR_OK && (uint32_t)f_size(fil) < target) {
+        uint32_t chunk = target - (uint32_t)f_size(fil);
+        if (chunk > sizeof(zeros)) chunk = sizeof(zeros);
+        UINT bw = 0;
+        fr = f_write(fil, zeros, chunk, &bw);
+        if (fr == FR_OK && bw != chunk) fr = FR_DENIED;
+    }
+    return fr;
+}
+
 int fat_read_entry(fd_entry_t *e, void *buf, uint32_t size, uint32_t *bytes_read) {
     if (!e || !e->used || e->type != FD_FILE || !e->file) return -1;
     UINT br = 0;
     fat_lock();
-    FRESULT fr = f_read(&e->file->fil, buf, size, &br);
+    FRESULT fr = e->file->seek_gap ? FR_OK : f_read(&e->file->fil, buf, size, &br);
     fat_unlock();
     if (bytes_read) *bytes_read = br;
     return fr == FR_OK ? 0 : -1;
@@ -526,7 +564,14 @@ int fat_write_entry(fd_entry_t *e, const void *buf, uint32_t size) {
     if (!e->file->writable) return -1;
     UINT bw = 0;
     fat_lock();
-    FRESULT fr = f_write(&e->file->fil, buf, size, &bw);
+    FRESULT fr = FR_OK;
+    if (e->file->flags & 02000)
+        fr = f_lseek(&e->file->fil, f_size(&e->file->fil));
+    else if (e->file->seek_gap)
+        fr = fat_zero_fill(&e->file->fil, e->file->seek_gap);
+    e->file->seek_gap = 0;
+    if (fr == FR_OK)
+        fr = f_write(&e->file->fil, buf, size, &bw);
     fat_unlock();
     e->file->total_written += bw;
     return (fr == FR_OK && bw == size) ? 0 : -1;
@@ -548,14 +593,26 @@ int fat_close_entry(fd_entry_t *e) {
 
 int fat_lseek_entry(fd_entry_t *e, int32_t offset, int whence) {
     if (!e || !e->used || e->type != FD_FILE || !e->file) return -1;
-    uint32_t newpos;
+    if (whence < 0 || whence > 2) return -22;
     fat_lock();
-    if (whence == 0)      newpos = (uint32_t)offset;
-    else if (whence == 1) newpos = (uint32_t)((int32_t)f_tell(&e->file->fil) + offset);
-    else                  newpos = (uint32_t)((int32_t)f_size(&e->file->fil) + offset);
-    FRESULT fr = f_lseek(&e->file->fil, newpos);
+    int64_t size = (int64_t)f_size(&e->file->fil);
+    int64_t pos = offset;
+    if (whence == 1)
+        pos += e->file->seek_gap ? (int64_t)e->file->seek_gap : (int64_t)f_tell(&e->file->fil);
+    else if (whence == 2)
+        pos += size;
+    if (pos < 0 || pos > 0x7FFFFFFF) {
+        fat_unlock();
+        return -22;
+    }
+    FRESULT fr = FR_OK;
+    e->file->seek_gap = 0;
+    if (pos > size)
+        e->file->seek_gap = (uint32_t)pos;
+    else
+        fr = f_lseek(&e->file->fil, (FSIZE_t)pos);
     fat_unlock();
-    return (fr == FR_OK) ? (int)newpos : -1;
+    return (fr == FR_OK) ? (int)pos : -5;
 }
 
 uint32_t fat_size_entry(fd_entry_t *e) {
@@ -587,15 +644,23 @@ int fat_truncate_entry(fd_entry_t *e, uint32_t size) {
     if (!e || !e->used || e->type != FD_FILE || !e->file) return -1;
     if (!e->file->writable) return -1;
     fat_lock();
-    uint32_t oldpos = (uint32_t)f_tell(&e->file->fil);
-    FRESULT fr = f_lseek(&e->file->fil, size);
+    FIL *fil = &e->file->fil;
+    uint32_t oldpos = e->file->seek_gap ? e->file->seek_gap : (uint32_t)f_tell(fil);
+    FRESULT fr;
+    if (size > (uint32_t)f_size(fil)) {
+        fr = fat_zero_fill(fil, size);
+    } else {
+        fr = f_lseek(fil, size);
+        if (fr == FR_OK)
+            fr = f_truncate(fil);
+    }
     if (fr == FR_OK)
-        fr = f_truncate(&e->file->fil);
-    if (fr == FR_OK)
-        fr = f_sync(&e->file->fil);
-    uint32_t restore = oldpos < size ? oldpos : size;
-    if (fr == FR_OK)
-        fr = f_lseek(&e->file->fil, restore);
+        fr = f_sync(fil);
+    e->file->seek_gap = 0;
+    if (oldpos > size)
+        e->file->seek_gap = oldpos;
+    else if (fr == FR_OK)
+        fr = f_lseek(fil, oldpos);
     fat_unlock();
     return (fr == FR_OK) ? 0 : -1;
 }

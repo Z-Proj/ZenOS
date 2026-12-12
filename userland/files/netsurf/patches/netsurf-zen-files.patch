@@ -1,0 +1,76 @@
+diff --git a/frontends/framebuffer/Makefile b/frontends/framebuffer/Makefile
+index 588deb3..3c075b6 100644
+--- a/frontends/framebuffer/Makefile
++++ b/frontends/framebuffer/Makefile
+@@ -173,7 +173,7 @@ $(eval $(foreach V,$(filter FB_FONT_$(NETSURF_FB_FONTLIB)_%,$(.VARIABLES)),$(cal
+ 
+ # S_FRONTEND are sources purely for the framebuffer build
+ S_FRONTEND := gui.c framebuffer.c schedule.c bitmap.c fetch.c	\
+-	findfile.c corewindow.c local_history.c clipboard.c
++	findfile.c corewindow.c local_history.c clipboard.c zfiles.c
+ 
+ # toolkit sources
+ S_FRAMEBUFFER_FBTK := fbtk.c event.c fill.c bitmap.c user.c window.c 	\
+diff --git a/frontends/framebuffer/gui.c b/frontends/framebuffer/gui.c
+index 5bfc822..ae1dd37 100644
+--- a/frontends/framebuffer/gui.c
++++ b/frontends/framebuffer/gui.c
+@@ -56,6 +56,7 @@
+ #include "framebuffer/bitmap.h"
+ #include "framebuffer/local_history.h"
+ #include "framebuffer/corewindow.h"
++#include "framebuffer/zfiles.h"
+ 
+ 
+ #define NSFB_TOOLBAR_DEFAULT_LAYOUT "blfsrutc"
+@@ -1851,6 +1852,8 @@ gui_window_create(struct browser_window *bw,
+ static void
+ gui_window_destroy(struct gui_window *gw)
+ {
++	zfiles_cancel_upload(gw->bw);
++
+ 	gui_window_remove_from_window_list(gw);
+ 
+ 	fbtk_destroy_widget(gw->window);
+@@ -2126,6 +2129,9 @@ gui_window_remove_caret(struct gui_window *g)
+ static nserror
+ gui_window_event(struct gui_window *gw, enum gui_window_event event)
+ {
++	if (event == GW_EVENT_NEW_CONTENT)
++		zfiles_cancel_upload(gw->bw);
++
+ 	switch (event) {
+ 	case GW_EVENT_UPDATE_EXTENT:
+ 		gui_window_update_extent(gw);
+@@ -2149,6 +2155,14 @@ gui_window_event(struct gui_window *gw, enum gui_window_event event)
+ 	return NSERROR_OK;
+ }
+ 
++static void
++gui_window_file_gadget_open(struct gui_window *gw,
++			    struct hlcache_handle *hl,
++			    struct form_control *gadget)
++{
++	zfiles_upload(gw->bw, gadget);
++}
++
+ static struct gui_window_table framebuffer_window_table = {
+ 	.create = gui_window_create,
+ 	.destroy = gui_window_destroy,
+@@ -2162,6 +2176,7 @@ static struct gui_window_table framebuffer_window_table = {
+ 	.set_status = gui_window_set_status,
+ 	.set_pointer = gui_window_set_pointer,
+ 	.place_caret = gui_window_place_caret,
++	.file_gadget_open = gui_window_file_gadget_open,
+ };
+ 
+ 
+@@ -2198,6 +2213,8 @@ main(int argc, char** argv)
+ 		.layout = framebuffer_layout_table,
+ 	};
+ 
++	framebuffer_table.download = zfiles_download_table;
++
+         ret = netsurf_register(&framebuffer_table);
+         if (ret != NSERROR_OK) {
+ 		die("NetSurf operation table failed registration");

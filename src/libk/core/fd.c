@@ -80,18 +80,14 @@ static void fd_close_entry(fd_entry_t *e)
             }
         }
     } else if (e->type == FD_PIPE_READ) {
-        e->pipe->readers--;
-        if (e->pipe->readers <= 0) e->pipe->read_closed = 1;
+        if (__atomic_sub_fetch(&e->pipe->readers, 1, __ATOMIC_SEQ_CST) <= 0) e->pipe->read_closed = 1;
         sched_wake_io();
-        e->pipe->refcount--;
-        if (e->pipe->refcount <= 0)
+        if (__atomic_sub_fetch(&e->pipe->refcount, 1, __ATOMIC_SEQ_CST) <= 0)
             kfree(e->pipe);
     } else if (e->type == FD_PIPE_WRITE) {
-        e->pipe->writers--;
-        if (e->pipe->writers <= 0) e->pipe->write_closed = 1;
+        if (__atomic_sub_fetch(&e->pipe->writers, 1, __ATOMIC_SEQ_CST) <= 0) e->pipe->write_closed = 1;
         sched_wake_io();
-        e->pipe->refcount--;
-        if (e->pipe->refcount <= 0)
+        if (__atomic_sub_fetch(&e->pipe->refcount, 1, __ATOMIC_SEQ_CST) <= 0)
             kfree(e->pipe);
     } else if (e->type == FD_PTY_MASTER) {
         e->pty->master_refs--;
@@ -140,9 +136,9 @@ int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
         dst->dir->refcount++;
     } else if (src->type == FD_PIPE_READ || src->type == FD_PIPE_WRITE) {
         dst->pipe = src->pipe;
-        dst->pipe->refcount++;
-        if (src->type == FD_PIPE_READ) dst->pipe->readers++;
-        if (src->type == FD_PIPE_WRITE) dst->pipe->writers++;
+        __atomic_add_fetch(&dst->pipe->refcount, 1, __ATOMIC_SEQ_CST);
+        if (src->type == FD_PIPE_READ) __atomic_add_fetch(&dst->pipe->readers, 1, __ATOMIC_SEQ_CST);
+        if (src->type == FD_PIPE_WRITE) __atomic_add_fetch(&dst->pipe->writers, 1, __ATOMIC_SEQ_CST);
     } else if (src->type == FD_PTY_MASTER) {
         dst->pty = src->pty;
         dst->pty->refcount++;

@@ -45,6 +45,7 @@ typedef struct fs_ops {
     int      (*stat)    (void *fs_data, const char *path);
     int      (*statfs)  (void *fs_data, const char *path, vfs_statfs_t *out);
     int      (*create)  (void *fs_data, const char *path);
+    int      (*utime)   (void *fs_data, const char *path, uint64_t mtime);
 } fs_ops_t;
 
 #endif

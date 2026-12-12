@@ -18,6 +18,10 @@
 - [FreeType](https://freetype.org/) — Font rendering library.
 - [STB](https://github.com/nothings/stb) — Single-file libraries.
 - [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
+- [libcurl](https://curl.se/libcurl/) — URL transfer library used by NetSurf.
+- [zlib](https://zlib.net/) — Compression library.
+- [Expat](https://libexpat.github.io/) — XML parser.
+- [Mozilla CA bundle](https://curl.se/docs/caextract.html) — Root certificates, as extracted by the curl project.
 - [libc++, libc++abi, libunwind](https://github.com/llvm/llvm-project) — LLVM C++ runtime libraries.
 
 ### Fonts, UI:
@@ -30,6 +34,7 @@
 
 - [Kilo](https://github.com/antirez/kilo) — A terminal text editor.
 - [Clang and LLD](https://github.com/llvm/llvm-project) — C/C++ compiler and linker.
+- [LLVM binary utilities](https://github.com/llvm/llvm-project) — llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump and llvm-readobj.
 - [NASM](https://github.com/netwide-assembler/nasm) — x86 assembler.
 - [Lua](https://www.lua.org/) — lightweight scripting language
 - [TinyCC](https://github.com/TinyCC/tinycc) — Tiny C Compiler

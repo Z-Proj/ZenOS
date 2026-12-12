@@ -84,6 +84,8 @@ typedef struct
 {
     FIL fil;
     int writable;
+    int flags;
+    uint32_t seek_gap;
     uint32_t total_written;
     uint16_t fdate;
     uint16_t ftime;

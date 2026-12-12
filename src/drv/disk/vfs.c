@@ -594,6 +594,15 @@ int vfs_rename(const char *old_path, const char *new_path)
     return old_m->ops->rename(old_m->fs_data, old_rel, new_rel);
 }
 
+int vfs_utime(const char *path, uint64_t mtime)
+{
+    char rpath[512]; resolve_path(path, rpath, sizeof(rpath));
+    const char *rel = NULL;
+    vfs_mount_t *m = vfs_mount_find(rpath, &rel);
+    if (!m || !m->ops->utime) return 0;
+    return m->ops->utime(m->fs_data, rel, mtime);
+}
+
 int vfs_mkdir(const char *path)
 {
     char rpath[512]; resolve_path(path, rpath, sizeof(rpath));

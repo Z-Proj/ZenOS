@@ -105,7 +105,9 @@ struct ZenosSysdepTags :
 	Writev,
 	Yield,
 	Sigaltstack,
-	GetRlimit
+	GetRlimit,
+	Utimensat,
+	Readlink
 {};
 
 template<typename Tag>

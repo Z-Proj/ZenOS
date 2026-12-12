@@ -61,6 +61,12 @@ static int fatfs_rename(void *fs_data, const char *old_path, const char *new_pat
     return fat_rename_vol(old_path, new_path, d->vol);
 }
 
+static int fatfs_utime(void *fs_data, const char *path, uint64_t mtime)
+{
+    fatfs_data_t *d = (fatfs_data_t *)fs_data;
+    return fat_utime_vol(path, mtime, d->vol);
+}
+
 static int fatfs_stat(void *fs_data, const char *path)
 {
     fatfs_data_t *d = (fatfs_data_t *)fs_data;
@@ -118,6 +124,7 @@ static fs_ops_t fatfs_ops = {
     .stat    = fatfs_stat,
     .statfs  = fatfs_statfs,
     .create  = fatfs_create,
+    .utime   = fatfs_utime,
 };
 
 fs_ops_t *fatfs_get_ops(void) { return &fatfs_ops; }

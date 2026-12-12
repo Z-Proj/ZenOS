@@ -1626,6 +1626,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             }
             return -2;
         }
+        if (e->type == FD_FILE && e->file)
+            e->file->flags = flags & ~(0x40 | 0x80 | 0x200 | 02000000);
         return fd;
     }
 
@@ -1827,6 +1829,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     if (e->pipe->read_closed)
                     {
                         spinlock_release_irqrestore(&e->pipe->lock, rflags);
+                        if (!total)
+                            sched_signal(cur->pid, 13);
                         return total ? (int64_t)total : -32;
                     }
                     uint32_t space = 4096 - e->pipe->count;
@@ -2223,7 +2227,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             vfs_close_entry(&tmp);
 
         memset(st, 0, sizeof(*st));
-        st->st_mode = is_dev ? 0020666 : (is_dir ? 0040755 : 0100644);
+        st->st_mode = is_dev ? 0020666 : (is_dir ? 0040755 : 0100755);
         st->st_ino = st_ino_v;
         st->st_dev = st_dev_v;
         st->st_nlink = 1;
@@ -2298,7 +2302,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return -9;
         uint32_t sz = vfs_size_entry(e);
         int64_t mt = vfs_mtime_entry(e);
-        st->st_mode = 0100644;
+        st->st_mode = 0100755;
         if (e->file)
         {
             st->st_ino = e->file->ino;
@@ -2828,6 +2832,22 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         return 0;
     }
 
+    case SYSCALL_UTIME:
+    {
+        const char *path = (const char *)arg1;
+        if (!path)
+            return -22;
+        if (vfs_stat(path) < 0)
+            return -2;
+        uint64_t mtime = arg2;
+        if (arg2 == (uint64_t)-1)
+        {
+            uint32_t ns;
+            rtc_wall_now(&mtime, &ns);
+        }
+        return vfs_utime(path, mtime) < 0 ? -5 : 0;
+    }
+
     case SYSCALL_FDFLAGS:
     {
         int fd = (int)arg1;
@@ -2837,6 +2857,21 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (fd < 0 || fd >= TASK_MAX_FDS)
             return -9;
         fd_entry_t *fe = &cur->fd_table->entries[fd];
+        if (arg2 == 2 || arg2 == 3)
+        {
+            if (!fe->used)
+                return fd < 3 ? (arg2 == 2 ? 2 : 0) : -9;
+            if (fe->type == FD_FILE && fe->file)
+            {
+                if (arg2 == 2)
+                    return fe->file->flags;
+                fe->file->flags = (fe->file->flags & ~(02000 | 04000)) | ((int)arg3 & (02000 | 04000));
+                return 0;
+            }
+            if (arg2 == 3)
+                return 0;
+            return fe->type == FD_PIPE_READ ? 0 : (fe->type == FD_PIPE_WRITE ? 1 : 2);
+        }
         if (arg2 == 0)
         {
             if (fe->used)

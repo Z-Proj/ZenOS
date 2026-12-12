@@ -637,9 +637,18 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 			*result = 0;
 			return 0;
 		}
-		case F_GETFL:
-			*result = (is_inet_socket(fd) && inet_nonblock[fd]) ? O_NONBLOCK : 0;
+		case F_GETFL: {
+			if(is_inet_socket(fd)) {
+				*result = O_RDWR | (inet_nonblock[fd] ? O_NONBLOCK : 0);
+				return 0;
+			}
+			long r = zenos_do_syscall3(ZENOS_SYSCALL_FDFLAGS, fd, 2, 0);
+			int er = sc_error(r);
+			if(er)
+				return er;
+			*result = r;
 			return 0;
+		}
 		case F_SETFL: {
 			int fl = va_arg(args, int);
 			if(is_inet_socket(fd)) {
@@ -649,6 +658,10 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 				if(er)
 					return er;
 				inet_nonblock[fd] = on;
+			} else {
+				int er = sc_error(zenos_do_syscall3(ZENOS_SYSCALL_FDFLAGS, fd, 3, fl));
+				if(er)
+					return er;
 			}
 			*result = 0;
 			return 0;
@@ -1111,6 +1124,38 @@ int Sysdeps<Mkdirat>::operator()(int dirfd, const char *path, mode_t mode) {
 	if(re)
 		return re;
 	return sysdep<Mkdir>(rp, mode);
+}
+
+int Sysdeps<Utimensat>::operator()(int dirfd, const char *pathname, const struct timespec times[2], int flags) {
+	(void)flags;
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	if(!pathname) {
+		if(!fd_path_valid(dirfd))
+			return EBADF;
+		rp = fd_paths[dirfd];
+	} else {
+		int re = resolve_at(dirfd, pathname, rbuf, sizeof(rbuf), &rp);
+		if(re)
+			return re;
+	}
+	long mtime = -1;
+	if(times) {
+		if(times[1].tv_nsec == UTIME_OMIT)
+			return 0;
+		if(times[1].tv_nsec != UTIME_NOW)
+			mtime = times[1].tv_sec;
+	}
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_UTIME, reinterpret_cast<long>(rp), mtime));
+}
+
+int Sysdeps<Readlink>::operator()(const char *path, void *buffer, size_t max_size, ssize_t *length) {
+	(void)buffer;
+	(void)max_size;
+	(void)length;
+	struct stat st{};
+	int e = sysdep<Stat>(fsfd_target::path, -1, path, 0, &st);
+	return e ? e : EINVAL;
 }
 
 int Sysdeps<Ftruncate>::operator()(int fd, size_t size) {

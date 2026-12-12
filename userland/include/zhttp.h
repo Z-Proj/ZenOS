@@ -13,6 +13,7 @@
 #include <netinet/in.h>
 #include <bearssl/bearssl.h>
 #include "TrustAnchors.h"
+#include "zcerts.h"
 
 #ifndef ZH_HOST_TEST
 #include "../userlib.h"
@@ -291,11 +292,25 @@ static const br_x509_pkey *zh_ins_pkey(const br_x509_class *const *ctx, unsigned
     return zh_base_vt->get_pkey(ctx, usages);
 }
 
+static br_x509_trust_anchor *zh_tas;
+static size_t zh_tas_num;
+
+static void zh_load_anchors(void)
+{
+    if (zh_tas_num) return;
+    const char *path = getenv("CURL_CA_BUNDLE");
+    if (!path || !*path) path = getenv("SSL_CERT_FILE");
+    if (!path || !*path) path = ZC_DEFAULT_BUNDLE;
+    zh_tas_num = zc_load_bundle(path, &zh_tas);
+}
+
 static int zh_tls_open(const char *host, int insecure)
 {
     unsigned char seed[32];
     struct timeval tv;
-    br_ssl_client_init_full(&zh_c.sc, &zh_c.xc, TAs, TAs_NUM);
+    zh_load_anchors();
+    br_ssl_client_init_full(&zh_c.sc, &zh_c.xc,
+        zh_tas_num ? zh_tas : TAs, zh_tas_num ? zh_tas_num : TAs_NUM);
     gettimeofday(&tv, NULL);
     uint64_t t = (uint64_t)tv.tv_sec;
     if (t < ZH_MIN_SANE_TIME) t = ZH_MIN_SANE_TIME;

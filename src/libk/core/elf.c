@@ -25,9 +25,9 @@
 #include "../spinlock.h"
 #include "../../drv/hpet.h"
 
-#define EXEC_MAX_ARGS    128
-#define EXEC_MAX_ENVP    128
-#define EXEC_MAX_STRLEN  4096
+#define EXEC_MAX_ARGS    4096
+#define EXEC_MAX_ENVP    1024
+#define EXEC_MAX_STRLEN  32768
 #define USER_PIE_BASE    0x0000000000400000ULL
 #define USER_INTERP_BASE 0x0000100000000000ULL
 extern void exec_enter_user(uint64_t entry, uint64_t user_rsp) __attribute__((noreturn));
@@ -507,6 +507,101 @@ static int load_elf_into_pml4(page_table_t *pml4, uint8_t *elf_data, uint32_t fi
     return 0;
 }
 
+static int resolve_exec(const char *path, char ***argv, int *argc, char **out_path)
+{
+    char *cur = (char *)kmalloc(strlen(path) + 1);
+    if (!cur) return -12;
+    memcpy(cur, path, strlen(path) + 1);
+
+    for (int depth = 0; depth < 4; depth++) {
+        fd_entry_t file;
+        memset(&file, 0, sizeof(file));
+        if (vfs_stat(cur) < 0 || vfs_open_entry(cur, 0, &file) < 0) {
+            kfree(cur);
+            return -2;
+        }
+        char head[256];
+        uint32_t got = 0;
+        int rc = vfs_read_entry(&file, head, sizeof(head) - 1, &got);
+        vfs_close_entry(&file);
+        if (rc < 0 || got < 2) {
+            kfree(cur);
+            return -8;
+        }
+        head[got] = '\0';
+        if (got >= 4 && memcmp(head, "\x7f" "ELF", 4) == 0) {
+            *out_path = cur;
+            return 0;
+        }
+        if (head[0] != '#' || head[1] != '!') {
+            kfree(cur);
+            return -8;
+        }
+
+        char *p = head + 2;
+        while (*p == ' ' || *p == '\t') p++;
+        char *interp = p;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n' && *p != '\r') p++;
+        char sep = *p;
+        if (*p) *p++ = '\0';
+        char *opt = NULL;
+        if (sep == ' ' || sep == '\t') {
+            while (*p == ' ' || *p == '\t') p++;
+            char *end = p;
+            while (*end && *end != '\n' && *end != '\r') end++;
+            while (end > p && (end[-1] == ' ' || end[-1] == '\t')) end--;
+            *end = '\0';
+            if (*p) opt = p;
+        }
+        if (strncmp(interp, "/usr/bin/", 9) == 0 && vfs_stat(interp) < 0)
+            interp += 4;
+        if (!*interp) {
+            kfree(cur);
+            return -8;
+        }
+
+        int old = *argc;
+        int keep = old > 0 ? old - 1 : 0;
+        int extra = opt ? 3 : 2;
+        int total = extra + keep;
+        if (total > EXEC_MAX_ARGS) {
+            kfree(cur);
+            return -7;
+        }
+        char **next = (char **)kmalloc(sizeof(char *) * (size_t)(total + 1));
+        char *first = (char *)kmalloc(strlen(interp) + 1);
+        char *second = opt ? (char *)kmalloc(strlen(opt) + 1) : NULL;
+        char *target = (char *)kmalloc(strlen(interp) + 1);
+        if (!next || !first || !target || (opt && !second)) {
+            if (next) kfree(next);
+            if (first) kfree(first);
+            if (second) kfree(second);
+            if (target) kfree(target);
+            kfree(cur);
+            return -12;
+        }
+        memcpy(first, interp, strlen(interp) + 1);
+        memcpy(target, interp, strlen(interp) + 1);
+        next[0] = first;
+        if (opt) {
+            memcpy(second, opt, strlen(opt) + 1);
+            next[1] = second;
+        }
+        next[extra - 1] = cur;
+        for (int i = 0; i < keep; i++)
+            next[extra + i] = (*argv)[i + 1];
+        next[total] = NULL;
+        if (old > 0) kfree((*argv)[0]);
+        kfree(*argv);
+        *argv = next;
+        *argc = total;
+        cur = target;
+    }
+
+    kfree(cur);
+    return -40;
+}
+
 static int load_elf_path_into_pml4(page_table_t *pml4, const char *filename, uint64_t base_hint, elf_load_result_t *out)
 {
     uint8_t *elf_data = NULL;
@@ -607,6 +702,17 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         exec_lock_release();
         return -1;
     }
+
+    char *resolved = NULL;
+    int resolve_rc = resolve_exec(kfilename, &kargv, &argc, &resolved);
+    if (resolve_rc < 0) {
+        free_string_vector(kargv, argc);
+        kfree(kfilename);
+        exec_lock_release();
+        return resolve_rc;
+    }
+    kfree(kfilename);
+    kfilename = resolved;
 
     page_table_t *pml4 = clone_page_directory(get_kernel_pml4());
     if (!pml4) {
@@ -718,6 +824,20 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         exec_lock_release();
         return -1;
     }
+
+    char *resolved = NULL;
+    int resolve_rc = resolve_exec(filename, &kargv, &argc, &resolved);
+    if (resolve_rc < 0) {
+        free_string_vector(kargv, argc);
+        free_string_vector(kenvp, envc);
+        exec_lock_release();
+        return resolve_rc;
+    }
+    char script_path[512];
+    strncpy(script_path, resolved, sizeof(script_path) - 1);
+    script_path[sizeof(script_path) - 1] = '\0';
+    kfree(resolved);
+    filename = script_path;
 
     page_table_t *new_pml4 = clone_page_directory(get_kernel_pml4());
     if (!new_pml4) {

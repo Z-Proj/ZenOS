@@ -23,4 +23,10 @@ if ! grep -q NSFB_KEY_DELETE "$FB/fbtk/text.c"; then
     (cd "$SRC" && git apply "$HERE/patches/netsurf-fbtk-text.patch")
 fi
 grep -q NSFB_KEY_DELETE "$FB/fbtk/text.c"
+cp "$HERE/zen/zfiles.c" "$HERE/zen/zfiles.h" "$HERE/../../userlib.h" "$FB/"
+sed 's|"../userlib.h"|"userlib.h"|' "$HERE/../../include/shelf_dialog.h" > "$FB/shelf_dialog.h"
+if ! grep -q zfiles "$FB/gui.c"; then
+    (cd "$SRC" && git apply "$HERE/patches/netsurf-zen-files.patch")
+fi
+grep -q zfiles.c "$FB/Makefile"
 grep -q stbimg.c "$IMG/Makefile" && grep -q nsstb_init "$IMG/image.c"

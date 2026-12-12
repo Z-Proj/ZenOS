@@ -595,6 +595,10 @@ task_t *task_create(void (*entry)(void), const char *name)
 
 static task_t *volatile reap_pending = NULL;
 
+#define ZOMBIE_FDS_MAX 64
+static fd_table_t *zombie_fds[ZOMBIE_FDS_MAX];
+static volatile int zombie_fds_count = 0;
+
 static void reap_push_pending_locked(task_t *t)
 {
     t->next = reap_pending;
@@ -716,8 +720,16 @@ static void reap_free_task(task_t *iter)
 
 void sched_reap_drain(void)
 {
-    if (!reap_pending)
+    if (!reap_pending && !zombie_fds_count)
         return;
+    while (zombie_fds_count)
+    {
+        uint64_t zflags = spinlock_acquire_irqsave(&sched_lock);
+        fd_table_t *table = zombie_fds_count ? zombie_fds[--zombie_fds_count] : NULL;
+        spinlock_release_irqrestore(&sched_lock, zflags);
+        if (table)
+            fd_table_free(table);
+    }
     uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
     task_t *list = reap_pending;
     reap_pending = NULL;
@@ -757,6 +769,11 @@ static void reap_dead_tasks(void)
             }
             if (iter->is_thread && iter->group_leader)
                 iter->group_leader->group_threads--;
+            if (!iter->is_thread && iter->fd_table && zombie_fds_count < ZOMBIE_FDS_MAX)
+            {
+                zombie_fds[zombie_fds_count++] = iter->fd_table;
+                iter->fd_table = NULL;
+            }
             task_t *parent = NULL;
             if (iter->parent_pid != TASK_NO_PARENT)
                 parent = find_task_by_pid_locked(iter->parent_pid);

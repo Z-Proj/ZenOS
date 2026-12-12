@@ -3,7 +3,9 @@ include ../../toolchain/llvm-source.mk
 BUILD := $(USERLAND_DIR)/temp/llvm-build
 VER := 20
 TOOLS := llvm-ar llvm-nm llvm-objcopy llvm-objdump llvm-readobj
-STUBS := clang++=clang llvm-ranlib=llvm-ar llvm-strip=llvm-objcopy llvm-readelf=llvm-readobj
+STUBS := clang++=clang llvm-ranlib=llvm-ar llvm-strip=llvm-objcopy llvm-readelf=llvm-readobj \
+	cc=clang c++=clang ar=llvm-ar ranlib=llvm-ar nm=llvm-nm strip=llvm-objcopy \
+	objcopy=llvm-objcopy objdump=llvm-objdump ld=ld.lld
 STUB_ELFS := $(foreach s,$(STUBS),$(firstword $(subst =, ,$(s))).elf)
 
 all: $(BUILD)/build.ninja $(STUB_ELFS)
@@ -34,7 +36,7 @@ $(BUILD)/build.ninja: $(LLVM_PATCH_STAMP) $(TOOLCHAIN_DIR)/zenos.cmake makefile
 		-DCLANG_CONFIG_FILE_SYSTEM_DIR=/etc/clang
 
 $(STUB_ELFS): %.elf: launcher.c $(TOOLCHAIN_DIR)/zenos-cc makefile
-	$(TOOLCHAIN_DIR)/zenos-cc -Os -DTARGET='"/bin/$(patsubst $*=%,%,$(filter $*=%,$(STUBS)))"' $< -o $@
+	$(TOOLCHAIN_DIR)/zenos-cc -Os -DTARGET='"/bin/$(patsubst $*=%,%,$(filter $*=%,$(STUBS)))"' $(if $(filter cc,$*),-DARGV0='"clang"') $(if $(filter c++,$*),-DARGV0='"clang++"') $< -o $@
 
 install: all
 	for t in clang lld $(TOOLS); do llvm-strip -o $(BUILD)/$$t.stripped $(BUILD)/bin/$$t || exit 1; done
