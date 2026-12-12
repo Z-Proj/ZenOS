@@ -165,9 +165,7 @@ static int unix_sock_copy_user_path(task_t *task, const sa_un_t *addr, char *out
 
 static uint64_t user_page_flags_from_prot(int prot)
 {
-    uint64_t flags = PAGE_PRESENT;
-    if (prot != 0)
-        flags |= PAGE_USER;
+    uint64_t flags = PAGE_PRESENT | PAGE_USER;
     if (prot & 0x2)
         flags |= PAGE_WRITABLE;
     return flags;
@@ -2391,6 +2389,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     user_unmap_range(current, start, (size_t)((rollback_end - start) / PAGE_SIZE));
                     return -1;
                 }
+                memset((void *)(phys + KERNEL_VIRT_OFFSET), 0, PAGE_SIZE);
                 if (map_user_page_checked(current->pml4, virt, phys, PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) < 0)
                 {
                     free_page(phys);
@@ -2439,6 +2438,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     user_unmap_range(current, start, (size_t)((rollback_end - start) / PAGE_SIZE));
                     return -1;
                 }
+                memset((void *)(phys + KERNEL_VIRT_OFFSET), 0, PAGE_SIZE);
                 if (map_user_page_checked(current->pml4, virt, phys, PAGE_PRESENT | PAGE_WRITABLE | PAGE_USER) < 0)
                 {
                     free_page(phys);
@@ -2530,6 +2530,9 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
         uint64_t virt_start = (uint64_t)addr;
         size_t pages = (length + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (virt_start < USER_MMAP_START || virt_start >= USER_MMAP_END ||
+            (uint64_t)pages > (USER_MMAP_END - virt_start) / PAGE_SIZE)
+            return -22;
         user_unmap_range(current, virt_start, pages);
         return 0;
     }

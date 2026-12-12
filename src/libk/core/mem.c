@@ -672,7 +672,7 @@ uint64_t virt_to_phys(page_table_t *pml4, uint64_t virt) {
 
     if (!(pdpt->entries[pdpt_idx] & PAGE_PRESENT)) return 0;
     if (pdpt->entries[pdpt_idx] & (1ULL << 7))
-        return (pdpt->entries[pdpt_idx] & 0xFFFFFFC000000000) + (virt & 0x3FFFFFFF);
+        return (pdpt->entries[pdpt_idx] & 0x000FFFFFC0000000) + (virt & 0x3FFFFFFF);
 
     page_table_t *pd = (page_table_t *)((pdpt->entries[pdpt_idx] & 0xFFFFFFFFFFFFF000) + KERNEL_VIRT_OFFSET);
 
@@ -696,13 +696,13 @@ void unmap_page(page_table_t *pml4, uint64_t virt)
         return;
     page_table_t *pdpt = (page_table_t *)((pml4->entries[pml4_idx] & 0xFFFFFFFFFFFFF000) + KERNEL_VIRT_OFFSET);
 
-    if (!(pdpt->entries[pdpt_idx] & PAGE_PRESENT))
+    if (!(pdpt->entries[pdpt_idx] & PAGE_PRESENT) || (pdpt->entries[pdpt_idx] & (1ULL << 7)))
         return;
     page_table_t *pd = (page_table_t *)((pdpt->entries[pdpt_idx] & 0xFFFFFFFFFFFFF000) + KERNEL_VIRT_OFFSET);
 
-    if (!(pd->entries[pd_idx] & PAGE_PRESENT))
+    if (!(pd->entries[pd_idx] & PAGE_PRESENT) || (pd->entries[pd_idx] & (1ULL << 7)))
         return;
-    page_table_t *pt = (page_table_t *)((pd->entries[pd_idx] & 0xFFFFFFFFFFFFF000) + KERNEL_VIRT_OFFSET);
+    page_table_t *pt = (page_table_t *)((pd->entries[pd_idx] & 0x000FFFFFFFFFF000) + KERNEL_VIRT_OFFSET);
 
     pt->entries[pt_idx] = 0;
     __asm__ volatile("invlpg (%0)" : : "r"(virt) : "memory");
