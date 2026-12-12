@@ -63,7 +63,6 @@ install: $(APP)
 	$(FATMAN) $(VHD) import assets/bg/bg5.jpg /lib/harp/bg5.jpg
 	$(FATMAN) $(VHD) import assets/bg/bg6.jpg /lib/harp/bg6.jpg
 	$(FATMAN) $(VHD) import assets/bg/bg7.jpg /lib/harp/bg7.jpg
-	$(FATMAN) $(VHD) import assets/other/splash.tga /sys/splash.tga
 	$(FATMAN) $(VHD) mkdir sys/crash
 	$(FATMAN) $(VHD) import assets/crash/AC.tga sys/crash/AC.tga
 	$(FATMAN) $(VHD) import assets/crash/DF.tga sys/crash/DF.tga

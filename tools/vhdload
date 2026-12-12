@@ -1,0 +1,40 @@
+
+#!/bin/bash
+set -euo pipefail
+
+NBD_DEV=/dev/nbd0
+NBD_NAME=$(basename "$NBD_DEV")
+MOUNT_POINT="/run/media/$(whoami)/ZenOS"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+VHD_FILE="$SCRIPT_DIR/ZenOS.vhd"
+PARTITION="${NBD_DEV}p1"
+
+sudo mkdir -p "$MOUNT_POINT"
+
+if [ -e "/sys/block/$NBD_NAME/pid" ]; then
+    if mountpoint -q "$MOUNT_POINT"; then
+        sudo umount "$MOUNT_POINT" || sudo umount -l "$MOUNT_POINT"
+    fi
+
+    sudo qemu-nbd --disconnect "$NBD_DEV"
+    echo "Unmounted."
+else
+    sudo modprobe nbd max_part=8
+    sudo qemu-nbd --connect="$NBD_DEV" "$VHD_FILE"
+
+    for i in {1..20}; do
+        [ -b "$PARTITION" ] && break
+        sleep 0.3
+    done
+
+    if [ ! -b "$PARTITION" ]; then
+        echo "Error: Partition $PARTITION did not appear." >&2
+        sudo qemu-nbd --disconnect "$NBD_DEV"
+        exit 1
+    fi
+
+    sudo mount -t vfat "$PARTITION" "$MOUNT_POINT" \
+        -o "uid=$(id -u),gid=$(id -g),utf8"
+
+    echo "Mounted."
+fi
