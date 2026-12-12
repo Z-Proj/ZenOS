@@ -515,6 +515,7 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
                 continue;
             }
             task->exit_code = sig;
+            task->term_sig = sig;
             task->state = TASK_DEAD;
             sched_yield();
             return;
@@ -528,6 +529,7 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         if (user_rsp >= USER_SPACE_END || !user_range_mapped(task, S, SIGFRAME_SIZE))
         {
             task->exit_code = SIGSEGV;
+            task->term_sig = SIGSEGV;
             task->state = TASK_DEAD;
             sched_yield();
             return;
@@ -570,6 +572,7 @@ extern void sig_return_iret(registers_t *regs) __attribute__((noreturn));
 static void signal_kill_current(task_t *task, int code)
 {
     task->exit_code = code;
+    task->term_sig = code;
     task->state = TASK_DEAD;
     sched_yield();
 }
@@ -2109,9 +2112,9 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (pid < 0)
             return -3;
         memset(mask, 0, cpusetsize);
-        uint32_t cpu_count = smp_cpu_count();
-        if (cpu_count == 0)
-            cpu_count = 1;
+        uint32_t cpu_count = sched_cpu_count();
+        if (cpu_count > cpusetsize * 8)
+            return -22;
         size_t max_bits = cpusetsize * 8;
         for (uint32_t i = 0; i < cpu_count && i < max_bits; i++)
             mask[i / 8] |= (uint8_t)(1U << (i % 8));
@@ -2129,9 +2132,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (pid != 0 && (uint64_t)pid != cur->pid)
             return -38;
 
-        uint32_t cpu_count = smp_cpu_count();
-        if (cpu_count == 0)
-            cpu_count = 1;
+        uint32_t cpu_count = sched_cpu_count();
         int32_t selected = -1;
         for (uint32_t i = 0; i < cpu_count && i < cpusetsize * 8; i++)
         {
@@ -2850,21 +2851,19 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (sig < 0 || sig >= NSIG)
             return (uint64_t)(int64_t)-22;
         task_t *kc = sched_current_task();
+        int kr;
         if (spid > 0)
+            kr = sched_signal((uint64_t)spid, sig);
+        else if (spid == -1)
+            kr = sched_signal_all(sig) > 0 ? 0 : -1;
+        else
         {
-            if (sig == 0)
-            {
-                uint64_t kpg, ksid;
-                return sched_getpgid((uint64_t)spid, &kpg, &ksid) == 0 ? 0 : (uint64_t)(int64_t)-3;
-            }
-            return sched_signal((uint64_t)spid, sig) == 0 ? 0 : (uint64_t)(int64_t)-3;
+            uint64_t kpgrp = spid == 0 ? (kc ? kc->pgid : 0) : (uint64_t)(-spid);
+            kr = sched_signal_pgrp(kpgrp, sig) > 0 ? 0 : -1;
         }
-        if (spid == -1)
-            return (uint64_t)(int64_t)-1;
-        uint64_t kpgrp = spid == 0 ? (kc ? kc->pgid : 0) : (uint64_t)(-spid);
-        if (sig == 0)
+        if (kr == 0)
             return 0;
-        return sched_signal_pgrp(kpgrp, sig) > 0 ? 0 : (uint64_t)(int64_t)-3;
+        return (uint64_t)(int64_t)(kr == -2 ? -1 : -3);
     }
 
     case SYSCALL_SETPGID:
@@ -3116,6 +3115,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (!user_range_mapped(cur, S, SIGFRAME_SIZE))
         {
             cur->exit_code = SIGSEGV;
+            cur->term_sig = SIGSEGV;
             cur->state = TASK_DEAD;
             sched_yield();
             return 0;
@@ -3126,6 +3126,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             if (!user_range_mapped(cur, S, ASYNC_SIGFRAME_SIZE))
             {
                 cur->exit_code = SIGSEGV;
+                cur->term_sig = SIGSEGV;
                 cur->state = TASK_DEAD;
                 sched_yield();
                 return 0;
@@ -3136,6 +3137,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 saved.userrsp < USER_SPACE_START || saved.userrsp >= USER_SPACE_END)
             {
                 cur->exit_code = SIGSEGV;
+                cur->term_sig = SIGSEGV;
                 cur->state = TASK_DEAD;
                 sched_yield();
                 return 0;
@@ -3155,6 +3157,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             sf[5] < USER_SPACE_START || sf[5] >= USER_SPACE_END)
         {
             cur->exit_code = SIGSEGV;
+            cur->term_sig = SIGSEGV;
             cur->state = TASK_DEAD;
             sched_yield();
             return 0;

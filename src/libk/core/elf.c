@@ -790,6 +790,8 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     task->envp = NULL;
     task->user_stack = USER_STACK_BASE;
 
+    task->term_sig = 0;
+    task->chld_notified = 0;
     task->wait_status = 0;
     task->waiting_on_pid = 0;
     task->wait_pid_target = -1;

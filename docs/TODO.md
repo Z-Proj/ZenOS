@@ -1,3 +1,3 @@
 ## What I have planned next for Zen:
 
-> Self-hosting, perhaps implies GCC porting (Far time later)
+> Self-hosting, perhaps implies LLVM porting (Far time later)

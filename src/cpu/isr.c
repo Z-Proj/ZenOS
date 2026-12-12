@@ -33,6 +33,29 @@ void register_interrupt_handler(uint8_t interrupt, isr_handler_t handler, const 
     interrupt_handlers[interrupt] = handler;
 }
 
+static int exception_signal(int int_no)
+{
+    switch (int_no)
+    {
+    case 0:
+    case 16:
+    case 19:
+        return SIGFPE;
+    case 1:
+    case 3:
+        return SIGTRAP;
+    case 6:
+    case 7:
+        return SIGILL;
+    case 11:
+    case 12:
+    case 17:
+        return SIGBUS;
+    default:
+        return SIGSEGV;
+    }
+}
+
 static const char *exception_title(uint64_t int_no)
 {
     switch (int_no)
@@ -130,7 +153,7 @@ static void kernel_exception_screen(registers_t *regs)
         if (ut && !ut->is_kernel_task)
         {
             serial_write_string("ZenOS: kernel #PF on user address, killing task\n");
-            sched_abort_current(139);
+            sched_abort_signal(SIGSEGV);
         }
     }
     task_t *task = sched_current_task();
@@ -285,7 +308,7 @@ static void userspace_exception_report(registers_t *regs)
         pty_fault_write(err->pty, msg);
     }
 
-    sched_abort_current(128 + (int)regs->int_no);
+    sched_abort_signal(exception_signal((int)regs->int_no));
 }
 
 static int try_grow_user_stack(registers_t *regs)

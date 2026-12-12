@@ -17,6 +17,7 @@
 #include "vfs_mount.h"
 #include "fatfs_ops.h"
 #include "devfs.h"
+#include "procfs.h"
 #include "ata.h"
 #include "../../libk/string.h"
 #include "../../libk/debug/log.h"
@@ -105,6 +106,11 @@ int vfs_init(void)
         return -1;
     }
     log("VFS: mounted devfs at /dev", 4, 0);
+
+    if (vfs_mount("/proc", procfs_get_ops(), NULL) != 0)
+        log("VFS: failed to mount procfs", 3, 0);
+    else
+        log("VFS: mounted procfs at /proc", 4, 0);
 
     int mounted = 0;
     for (int d = 0; d < 4; d++) {
@@ -343,6 +349,12 @@ int vfs_close_entry(fd_entry_t *e)
 {
     if (!e || !e->used) return -1;
     if (e->type == FD_DEV) { e->used = 0; return 0; }
+    if (e->type == FD_PIPE_READ && e->pipe) {
+        if (--e->pipe->refcount <= 0) kfree(e->pipe);
+        e->used = 0;
+        e->pipe = NULL;
+        return 0;
+    }
     return fat_close_entry(e);
 }
 

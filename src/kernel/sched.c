@@ -280,6 +280,8 @@ static task_t *create_kernel_task_locked(void (*entry)(void), const char *name, 
     task->owns_user_pages = 0;
     task->pml4 = get_kernel_pml4();
     task->parent_pid = TASK_NO_PARENT;
+    task->term_sig = 0;
+    task->chld_notified = 0;
     task->wait_status = 0;
     task->wait_pid_target = -1;
     task->wait_result_pid = -1;
@@ -493,6 +495,8 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
         task->pgid = parent->pgid;
         task->sid = parent->sid;
     }
+    task->term_sig = 0;
+    task->chld_notified = 0;
     task->wait_status = 0;
     task->wait_pid_target = -1;
     task->wait_result_pid = -1;
@@ -602,11 +606,42 @@ uint64_t task_tgid(task_t *t)
     return t ? t->pid : 0;
 }
 
+static int task_wait_status(task_t *t)
+{
+    if (t->term_sig > 0)
+        return t->term_sig & 0x7f;
+    return (t->exit_code & 0xff) << 8;
+}
+
+static void notify_parent_sigchld_locked(task_t *parent)
+{
+    zen_sigaction_t *sa = &parent->sighandlers[SIGCHLD];
+    if (sa->handler == SIG_DFL || sa->handler == SIG_IGN || sa->handler == 0)
+        return;
+    parent->sig_pending |= (1ull << SIGCHLD);
+    if (!(parent->sig_mask & (1ull << SIGCHLD)) && parent->state == TASK_BLOCKED && !parent->stopped)
+        task_make_ready_locked(parent);
+}
+
+static int wait_pid_matches(task_t *waiter, task_t *child, int64_t pid)
+{
+    if (pid == -1)
+        return 1;
+    if (pid > 0)
+        return child->pid == (uint64_t)pid;
+    if (pid == 0)
+        return child->pgid == waiter->pgid;
+    return child->pgid == (uint64_t)(-pid);
+}
+
 static void kill_group_locked(task_t *src)
 {
     task_t *leader = task_vm_owner(src);
     if (src->is_thread)
+    {
         leader->exit_code = src->exit_code;
+        leader->term_sig = src->term_sig;
+    }
     src->group_killed = 1;
     if (!task_list_head)
         return;
@@ -720,14 +755,19 @@ static void reap_dead_tasks(void)
             if (iter->parent_pid != TASK_NO_PARENT)
                 parent = find_task_by_pid_locked(iter->parent_pid);
 
+            if (parent && parent->state != TASK_DEAD && !iter->is_thread && !iter->chld_notified)
+            {
+                iter->chld_notified = 1;
+                notify_parent_sigchld_locked(parent);
+            }
+
             if (parent && parent->state != TASK_DEAD && !iter->wait_collected)
             {
                 if (parent->waiting_on_pid)
                 {
-                    if (parent->wait_pid_target == -1 ||
-                        parent->wait_pid_target == (int64_t)iter->pid)
+                    if (wait_pid_matches(parent, iter, parent->wait_pid_target))
                     {
-                        parent->wait_status = (iter->exit_code & 0xff) << 8;
+                        parent->wait_status = task_wait_status(iter);
                         parent->wait_result_pid = (pid_t)iter->pid;
                         parent->wait_pid_target = -1;
                         parent->waiting_on_pid = 0;
@@ -1047,9 +1087,11 @@ static void wake_parent_for_stop_locked(task_t *t)
         return;
     do
     {
-        if (p->pid == t->parent_pid && p->waiting_on_pid && p->state == TASK_BLOCKED)
+        if (p->pid == t->parent_pid)
         {
-            task_make_ready_locked(p);
+            notify_parent_sigchld_locked(p);
+            if (p->waiting_on_pid && p->state == TASK_BLOCKED)
+                task_make_ready_locked(p);
             break;
         }
         p = p->next;
@@ -1079,6 +1121,25 @@ void sched_abort_current(int exit_code)
     {
         uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
         current->exit_code = exit_code;
+        current->state = TASK_DEAD;
+        spinlock_release_irqrestore(&sched_lock, rflags);
+    }
+
+    for (;;)
+    {
+        sched_yield();
+        __asm__ volatile("sti; hlt" ::: "memory");
+    }
+}
+
+void sched_abort_signal(int sig)
+{
+    task_t *current = sched_current_task();
+    if (current)
+    {
+        uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+        current->exit_code = sig;
+        current->term_sig = sig;
         current->state = TASK_DEAD;
         spinlock_release_irqrestore(&sched_lock, rflags);
     }
@@ -1287,6 +1348,103 @@ task_t *sched_get_task_list(void)
     return task_list_head;
 }
 
+static char proc_state_char(task_t *t)
+{
+    if (t->state == TASK_DEAD)
+        return 'Z';
+    if (t->stopped)
+        return 'T';
+    if (t->state == TASK_RUNNING || t->state == TASK_READY)
+        return 'R';
+    return 'S';
+}
+
+int sched_proc_snapshot(uint64_t pid, proc_snap_t *out)
+{
+    if (!out)
+        return -1;
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    if (!task_list_head)
+    {
+        spinlock_release_irqrestore(&sched_lock, rflags);
+        return -1;
+    }
+    task_t *t = task_list_head;
+    do
+    {
+        if (t->pid == pid && !t->is_thread && !t->is_idle_task)
+        {
+            memset(out, 0, sizeof(*out));
+            out->pid = t->pid;
+            out->ppid = t->parent_pid == TASK_NO_PARENT ? 0 : t->parent_pid;
+            out->pgid = t->pgid;
+            out->sid = t->sid;
+            out->sig_pending = t->sig_pending;
+            out->sig_mask = t->sig_mask;
+            out->threads = 1 + (t->group_threads > 0 ? (uint32_t)t->group_threads : 0);
+            out->cpu = t->running_cpu >= 0 ? (uint32_t)t->running_cpu : (t->last_cpu >= 0 ? (uint32_t)t->last_cpu : 0);
+            out->kernel = t->is_kernel_task ? 1 : 0;
+            out->state = proc_state_char(t);
+            strncpy(out->name, t->name, sizeof(out->name) - 1);
+            if (!t->is_kernel_task)
+            {
+                out->vsize = USER_STACK_SIZE;
+                if (t->heap_brk > USER_HEAP_START)
+                    out->vsize += t->heap_brk - USER_HEAP_START;
+            }
+            int pos = 0;
+            if (t->argv && t->argc > 0)
+            {
+                for (int i = 0; i < t->argc && t->argv[i]; i++)
+                {
+                    int n = (int)strlen(t->argv[i]);
+                    if (pos + n + 1 >= (int)sizeof(out->cmdline))
+                        break;
+                    memcpy(out->cmdline + pos, t->argv[i], (size_t)n);
+                    pos += n;
+                    out->cmdline[pos++] = '\0';
+                }
+            }
+            out->cmdlen = pos;
+            spinlock_release_irqrestore(&sched_lock, rflags);
+            return 0;
+        }
+        t = t->next;
+    } while (t != task_list_head);
+    spinlock_release_irqrestore(&sched_lock, rflags);
+    return -1;
+}
+
+uint32_t sched_proc_list(uint64_t *pids, uint32_t max)
+{
+    if (!pids || max == 0)
+        return 0;
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    if (!task_list_head)
+    {
+        spinlock_release_irqrestore(&sched_lock, rflags);
+        return 0;
+    }
+    uint32_t n = 0;
+    task_t *t = task_list_head;
+    do
+    {
+        if (!t->is_thread && !t->is_idle_task && n < max)
+        {
+            uint32_t i = n++;
+            while (i > 0 && pids[i - 1] > t->pid)
+            {
+                pids[i] = pids[i - 1];
+                i--;
+            }
+            pids[i] = t->pid;
+        }
+        t = t->next;
+    } while (t != task_list_head);
+    spinlock_release_irqrestore(&sched_lock, rflags);
+    return n;
+}
+
 uint32_t sched_list_tasks(task_info_t *infos, uint32_t max_count)
 {
     if (!infos || max_count == 0)
@@ -1486,7 +1644,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
     if (!current)
         return -1;
     if (write_wait_status(current, status, 0) < 0)
-        return -1;
+        return -14;
 
     for (;;)
     {
@@ -1495,7 +1653,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
         if (!task_list_head)
         {
             spinlock_release(&sched_lock);
-            return -1;
+            return -10;
         }
 
         task_t *dead_match = NULL;
@@ -1517,7 +1675,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
                 continue;
             }
 
-            if (pid != -1 && iter->pid != (uint64_t)pid)
+            if (!wait_pid_matches(current, iter, pid))
             {
                 iter = iter->next;
                 continue;
@@ -1538,7 +1696,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
         if (dead_match)
         {
             dead_match->wait_collected = 1;
-            current->wait_status = (dead_match->exit_code & 0xff) << 8;
+            current->wait_status = task_wait_status(dead_match);
             current->wait_result_pid = (pid_t)dead_match->pid;
             current->wait_pid_target = -1;
             current->waiting_on_pid = 0;
@@ -1548,7 +1706,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
             spinlock_release(&sched_lock);
 
             if (write_wait_status(current, status, st) < 0)
-                return -1;
+                return -14;
             return ret;
         }
 
@@ -1561,7 +1719,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
             int stop_st = 0x7f | (SIGTSTP << 8);
             spinlock_release(&sched_lock);
             if (write_wait_status(current, status, stop_st) < 0)
-                return -1;
+                return -14;
             return stop_ret;
         }
 
@@ -1571,7 +1729,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
             current->wait_result_pid = -1;
             current->waiting_on_pid = 0;
             spinlock_release(&sched_lock);
-            return -1;
+            return -10;
         }
 
         current->wait_pid_target = pid;
@@ -1602,7 +1760,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
             spinlock_release(&sched_lock);
 
             if (write_wait_status(current, status, st) < 0)
-                return -1;
+                return -14;
             return ret;
         }
         spinlock_release(&sched_lock);
@@ -1655,6 +1813,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     child->argv = parent->argv;
     child->envp = parent->envp;
     child->exit_code = 0;
+    child->term_sig = 0;
+    child->chld_notified = 0;
     child->wait_status = 0;
     child->wait_pid_target = -1;
     child->wait_result_pid = -1;
@@ -1804,6 +1964,8 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
     child->argc = leader->argc;
     child->argv = leader->argv;
     child->envp = leader->envp;
+    child->term_sig = 0;
+    child->chld_notified = 0;
     child->wait_pid_target = -1;
     child->wait_result_pid = -1;
     child->wait_collected = 1;
@@ -1885,7 +2047,7 @@ static int sig_default_stops(int sig)
 
 int sched_signal(uint64_t pid, int sig)
 {
-    if (sig <= 0 || sig >= NSIG)
+    if (sig < 0 || sig >= NSIG)
         return -1;
     if (!task_list_head)
         return -1;
@@ -1897,15 +2059,15 @@ int sched_signal(uint64_t pid, int sig)
     {
         if (t->pid == pid)
         {
-            if (t->state == TASK_DEAD)
+            if (t->is_kernel_task || t->is_idle_task)
             {
-#if env == 1                
-                if (t->is_kernel_task || t->is_idle_task)
-                {
-                    spinlock_release(&sched_lock);
-                    return -1;
-                }
-#endif
+                spinlock_release(&sched_lock);
+                return -2;
+            }
+            if (t->state == TASK_DEAD || sig == 0)
+            {
+                spinlock_release(&sched_lock);
+                return 0;
             }
 
             int is_self = (t == sched_current_task());
@@ -1915,6 +2077,7 @@ int sched_signal(uint64_t pid, int sig)
             if (sig == SIGKILL)
             {
                 t->exit_code = SIGKILL;
+                t->term_sig = SIGKILL;
                 t->stopped = 0;
                 t->state = TASK_DEAD;
                 spinlock_release(&sched_lock);
@@ -1965,6 +2128,7 @@ int sched_signal(uint64_t pid, int sig)
             if (dfl && unmasked && !t->is_kernel_task)
             {
                 t->exit_code = sig;
+                t->term_sig = sig;
                 t->stopped = 0;
                 t->state = TASK_DEAD;
                 spinlock_release(&sched_lock);
@@ -2017,6 +2181,33 @@ int sched_signal_pgrp(uint64_t pgid, int sig)
             sent++;
     if (self_in_group && sched_signal(self_pid, sig) == 0)
         sent++;
+    return sent ? sent : -1;
+}
+
+int sched_signal_all(int sig)
+{
+    uint64_t pids[256];
+    int n = 0;
+    if (!task_list_head)
+        return -1;
+    task_t *cur = sched_current_task();
+    uint64_t self_tgid = cur ? task_tgid(cur) : (uint64_t)-1;
+
+    spinlock_acquire(&sched_lock);
+    task_t *t = task_list_head;
+    do
+    {
+        if (!t->is_thread && t->state != TASK_DEAD && !t->is_kernel_task && !t->is_idle_task &&
+            t->parent_pid != TASK_NO_PARENT && t->pid != self_tgid && n < 256)
+            pids[n++] = t->pid;
+        t = t->next;
+    } while (t != task_list_head);
+    spinlock_release(&sched_lock);
+
+    int sent = 0;
+    for (int i = 0; i < n; i++)
+        if (sched_signal(pids[i], sig) == 0)
+            sent++;
     return sent ? sent : -1;
 }
 

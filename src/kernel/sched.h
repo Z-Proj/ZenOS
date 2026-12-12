@@ -62,6 +62,7 @@ typedef struct task
     int argc;
     char **argv;
     int exit_code;
+    int term_sig;
     fd_table_t *fd_table;
     char **envp;
     uint64_t parent_pid;
@@ -99,9 +100,28 @@ typedef struct task
     uint8_t is_thread;
     uint8_t clean_exit;
     uint8_t group_killed;
+    uint8_t chld_notified;
     void *futex_pml4;
     struct task *next;
 } task_t;
+
+typedef struct proc_snap
+{
+    uint64_t pid;
+    uint64_t ppid;
+    uint64_t pgid;
+    uint64_t sid;
+    uint64_t vsize;
+    uint64_t sig_pending;
+    uint64_t sig_mask;
+    uint32_t threads;
+    uint32_t cpu;
+    uint8_t kernel;
+    char state;
+    char name[64];
+    int cmdlen;
+    char cmdline[512];
+} proc_snap_t;
 
 void sched_init(void);
 void sched_start(void);
@@ -123,6 +143,7 @@ uint32_t sched_cpu_count(void);
 uint32_t sched_task_count(void);
 void sched_loadavg(uint64_t out[3]);
 void sched_abort_current(int exit_code) __attribute__((noreturn));
+void sched_abort_signal(int sig) __attribute__((noreturn));
 void sched_tick(registers_t *irq_regs);
 task_t *sched_current_task(void);
 task_t *sched_get_task_list(void);
@@ -138,6 +159,9 @@ int sched_wait_pid(int64_t pid, int *status, int options);
 pid_t sched_fork(uint64_t syscall_frame_ptr);
 int sched_signal(uint64_t pid, int sig);
 int sched_signal_pgrp(uint64_t pgid, int sig);
+int sched_signal_all(int sig);
+int sched_proc_snapshot(uint64_t pid, proc_snap_t *out);
+uint32_t sched_proc_list(uint64_t *pids, uint32_t max);
 int sched_signal_slave_holders(const void *pty, int sig);
 int sched_getpgid(uint64_t pid, uint64_t *pgid, uint64_t *sid);
 int sched_setpgid(uint64_t pid, uint64_t pgid);
