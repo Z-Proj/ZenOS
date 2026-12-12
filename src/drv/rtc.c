@@ -14,6 +14,7 @@
  */
 
 #include "../drv/rtc.h"
+#include "../drv/hpet.h"
 #include "../libk/ports.h"
 #include "../libk/spinlock.h"
 #include "../libk/debug/log.h"
@@ -125,20 +126,84 @@ rtc_time_t rtc_get_time(void)
     return time;
 }
 
+static int64_t days_from_civil(int64_t y, uint32_t m, uint32_t d)
+{
+    y -= m <= 2;
+    int64_t era = (y >= 0 ? y : y - 399) / 400;
+    uint32_t yoe = (uint32_t)(y - era * 400);
+    uint32_t doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
+    uint32_t doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    return era * 146097 + (int64_t)doe - 719468;
+}
+
+uint64_t rtc_unix_from_civil(uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t min, uint32_t sec)
+{
+    int64_t days = days_from_civil(year, month, day);
+    if (days < 0)
+        return 0;
+    return (uint64_t)days * 86400ULL + hour * 3600ULL + min * 60ULL + sec;
+}
+
+void rtc_civil_from_unix(uint64_t t, uint32_t *year, uint32_t *month, uint32_t *day, uint32_t *hour, uint32_t *min, uint32_t *sec)
+{
+    int64_t z = (int64_t)(t / 86400ULL);
+    uint32_t rem = (uint32_t)(t % 86400ULL);
+    z += 719468;
+    int64_t era = (z >= 0 ? z : z - 146096) / 146097;
+    uint32_t doe = (uint32_t)(z - era * 146097);
+    uint32_t yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    int64_t y = (int64_t)yoe + era * 400;
+    uint32_t doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    uint32_t mp = (5 * doy + 2) / 153;
+    uint32_t d = doy - (153 * mp + 2) / 5 + 1;
+    uint32_t m = mp < 10 ? mp + 3 : mp - 9;
+    *year = (uint32_t)(y + (m <= 2));
+    *month = m;
+    *day = d;
+    *hour = rem / 3600;
+    *min = (rem % 3600) / 60;
+    *sec = rem % 60;
+}
+
 uint64_t rtc_unix_time(void)
 {
-    static const uint16_t days_before_month[12] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334};
     rtc_time_t t = rtc_get_time();
     if (t.month < 1 || t.month > 12 || t.day < 1)
         return 0;
-    uint32_t year = 2000 + t.year;
-    uint32_t yday = days_before_month[t.month - 1] + t.day - 1;
-    if (t.month > 2 && ((year % 4 == 0 && year % 100 != 0) || year % 400 == 0))
-        yday++;
-    uint32_t y1 = year - 1;
-    uint32_t leaps = y1 / 4 - y1 / 100 + y1 / 400 - 477;
-    uint64_t days = (uint64_t)(year - 1970) * 365 + leaps + yday;
-    return days * 86400ULL + t.hours * 3600ULL + t.minutes * 60ULL + t.seconds;
+    return rtc_unix_from_civil(2000u + t.year, t.month, t.day, t.hours, t.minutes, t.seconds);
+}
+
+void rtc_wall_now(uint64_t *sec, uint32_t *nsec)
+{
+    static volatile int state = 0;
+    static uint64_t base_real_ns;
+    static uint64_t base_mono_ns;
+    if (!hpet_monotonic_ns())
+    {
+        *sec = rtc_unix_time();
+        *nsec = 0;
+        return;
+    }
+    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2)
+    {
+        int expected = 0;
+        if (__atomic_compare_exchange_n(&state, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+        {
+            base_real_ns = rtc_unix_time() * 1000000000ULL;
+            base_mono_ns = hpet_monotonic_ns();
+            __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
+        }
+        else
+        {
+            while (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2)
+                asm volatile("pause");
+        }
+    }
+    uint64_t mono = hpet_monotonic_ns();
+    uint64_t delta = mono >= base_mono_ns ? mono - base_mono_ns : 0;
+    uint64_t ns = base_real_ns + delta;
+    *sec = ns / 1000000000ULL;
+    *nsec = (uint32_t)(ns % 1000000000ULL);
 }
 
 uint32_t rtc_calculate_uptime(const rtc_time_t *start, const rtc_time_t *end)

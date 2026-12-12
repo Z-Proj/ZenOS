@@ -56,6 +56,10 @@ static int finish_fd(long ret, int *fd) {
 	return 0;
 }
 
+static int set_cloexec(int fd, bool on) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_FDFLAGS, fd, 1, on ? 1 : 0));
+}
+
 static int translate_status(long kernel_ret, int *status, pid_t *ret_pid) {
 	int e = sc_error(kernel_ret);
 	if(e)
@@ -224,8 +228,13 @@ int Sysdeps<Openat>::operator()(int dirfd, const char *path, int flags, mode_t m
 	(void)mode;
 	if(dirfd != AT_FDCWD)
 		return ENOSYS;
-	return finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_OPEN,
+	int e = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_OPEN,
 			reinterpret_cast<long>(path), flags), fd);
+	if(e)
+		return e;
+	if(flags & O_CLOEXEC)
+		set_cloexec(*fd, true);
+	return 0;
 }
 
 int Sysdeps<Open>::operator()(const char *path, int flags, mode_t mode, int *fd) {
@@ -477,25 +486,42 @@ int Sysdeps<Fstatvfs>::operator()(int fd, struct statvfs *out) {
 }
 
 int Sysdeps<Dup>::operator()(int fd, int flags, int *newfd) {
-	(void)flags;
-	return finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, 0), newfd);
+	int e = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, 0), newfd);
+	if(e)
+		return e;
+	if(flags & O_CLOEXEC)
+		set_cloexec(*newfd, true);
+	return 0;
 }
 
 int Sysdeps<Dup2>::operator()(int fd, int flags, int newfd) {
-	(void)flags;
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_DUP2, fd, newfd);
-	return sc_error(ret);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	if(flags & O_CLOEXEC)
+		set_cloexec(newfd, true);
+	return 0;
 }
 
 int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 	switch(request) {
-		case F_GETFD:
+		case F_GETFD: {
+			long r = zenos_do_syscall3(ZENOS_SYSCALL_FDFLAGS, fd, 0, 0);
+			int er = sc_error(r);
+			if(er)
+				return er;
+			*result = r ? FD_CLOEXEC : 0;
+			return 0;
+		}
+		case F_SETFD: {
+			int v = va_arg(args, int);
+			int er = set_cloexec(fd, (v & FD_CLOEXEC) != 0);
+			if(er)
+				return er;
 			*result = 0;
 			return 0;
-		case F_SETFD:
-			(void)va_arg(args, int);
-			*result = 0;
-			return 0;
+		}
 		case F_GETFL:
 			*result = (is_inet_socket(fd) && inet_nonblock[fd]) ? O_NONBLOCK : 0;
 			return 0;
@@ -515,7 +541,12 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 		case F_DUPFD:
 		case F_DUPFD_CLOEXEC: {
 			int minfd = va_arg(args, int);
-			return finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, minfd), result);
+			int er = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, minfd), result);
+			if(er)
+				return er;
+			if(request == F_DUPFD_CLOEXEC)
+				set_cloexec(*result, true);
+			return 0;
 		}
 		default:
 			return ENOSYS;
@@ -806,10 +837,17 @@ void Sysdeps<Yield>::operator()() {
 }
 
 int Sysdeps<Pipe>::operator()(int *fds, int flags) {
-	if(flags)
+	if(flags & ~O_CLOEXEC)
 		return ENOSYS;
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_PIPE, reinterpret_cast<long>(fds));
-	return sc_error(ret);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	if(flags & O_CLOEXEC) {
+		set_cloexec(fds[0], true);
+		set_cloexec(fds[1], true);
+	}
+	return 0;
 }
 
 int Sysdeps<Fork>::operator()(pid_t *child) {

@@ -30,6 +30,9 @@ typedef struct
 
 rtc_time_t rtc_get_time(void);
 uint64_t rtc_unix_time(void);
+uint64_t rtc_unix_from_civil(uint32_t year, uint32_t month, uint32_t day, uint32_t hour, uint32_t min, uint32_t sec);
+void rtc_civil_from_unix(uint64_t t, uint32_t *year, uint32_t *month, uint32_t *day, uint32_t *hour, uint32_t *min, uint32_t *sec);
+void rtc_wall_now(uint64_t *sec, uint32_t *nsec);
 void rtc_initialize(void);
 uint32_t rtc_calculate_uptime(const rtc_time_t *start, const rtc_time_t *end);
 rtc_time_t rtc_boottime(void);

@@ -1382,39 +1382,6 @@ static int64_t pty_slave_write(pty_buf_t *pty, const uint8_t *src, uint32_t size
     return r;
 }
 
-static void wall_clock_now(uint64_t *sec, uint32_t *nsec)
-{
-    static volatile int state = 0;
-    static uint64_t base_real_ns;
-    static uint64_t base_mono_ns;
-    if (!hpet_monotonic_ns())
-    {
-        *sec = rtc_unix_time();
-        *nsec = 0;
-        return;
-    }
-    if (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2)
-    {
-        int expected = 0;
-        if (__atomic_compare_exchange_n(&state, &expected, 1, 0, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
-        {
-            base_real_ns = rtc_unix_time() * 1000000000ULL;
-            base_mono_ns = hpet_monotonic_ns();
-            __atomic_store_n(&state, 2, __ATOMIC_RELEASE);
-        }
-        else
-        {
-            while (__atomic_load_n(&state, __ATOMIC_ACQUIRE) != 2)
-                asm volatile("pause");
-        }
-    }
-    uint64_t mono = hpet_monotonic_ns();
-    uint64_t delta = mono >= base_mono_ns ? mono - base_mono_ns : 0;
-    uint64_t ns = base_real_ns + delta;
-    *sec = ns / 1000000000ULL;
-    *nsec = (uint32_t)(ns % 1000000000ULL);
-}
-
 static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr);
 
 static spinlock_t user_vm_lock;
@@ -2571,7 +2538,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         {
             uint64_t sec;
             uint32_t nsec;
-            wall_clock_now(&sec, &nsec);
+            rtc_wall_now(&sec, &nsec);
             tv->tv_sec = (int64_t)sec;
             tv->tv_usec = (int64_t)(nsec / 1000U);
         }
@@ -2596,7 +2563,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         {
             uint64_t sec;
             uint32_t nsec;
-            wall_clock_now(&sec, &nsec);
+            rtc_wall_now(&sec, &nsec);
             tp->tv_sec = (int64_t)sec;
             tp->tv_nsec = (int64_t)nsec;
         }
@@ -2829,6 +2796,36 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         info->bpp = framebuffer_bpp;
         info->pitch = framebuffer_pitch;
 
+        return 0;
+    }
+
+    case SYSCALL_FDFLAGS:
+    {
+        int fd = (int)arg1;
+        task_t *cur = sched_current_task();
+        if (!cur || !cur->fd_table)
+            return -9;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
+        fd_entry_t *fe = &cur->fd_table->entries[fd];
+        if (arg2 == 0)
+        {
+            if (fe->used)
+                return fe->cloexec ? 1 : 0;
+            return fd < 3 ? 0 : -9;
+        }
+        if (!fe->used)
+        {
+            if (fd >= 3)
+                return -9;
+            if (!arg3)
+                return 0;
+            memset(fe, 0, sizeof(*fe));
+            fe->type = FD_STDIO;
+            fe->used = 1;
+            fe->stdio_fd = fd;
+        }
+        fe->cloexec = arg3 ? 1 : 0;
         return 0;
     }
 

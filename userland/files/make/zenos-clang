@@ -7,16 +7,6 @@ usr_include="$sysroot/usr/include"
 usr_lib="$sysroot/usr/lib"
 real_cc="${CC_REAL:-clang}"
 
-common_args="
---sysroot=$sysroot
--isystem $usr_include
--m64
--ffreestanding
--mno-red-zone
--fno-unwind-tables
--fno-asynchronous-unwind-tables
-"
-
 for arg in "$@"; do
 	case "$arg" in
 	-print-*|-dumpmachine|-dumpversion|-dumpfullversion|--version)
@@ -32,7 +22,16 @@ for arg in "$@"; do
 	esac
 done
 
-set -- $common_args "$@"
+set -- \
+	--sysroot="$sysroot" \
+	-isystem "$usr_include" \
+	-m64 \
+	-ffreestanding \
+	-mno-red-zone \
+	-fPIE \
+	-fno-unwind-tables \
+	-fno-asynchronous-unwind-tables \
+	"$@"
 
 if [ "$is_compile_only" -eq 1 ]; then
 	exec "$real_cc" "$@"
@@ -41,12 +40,21 @@ fi
 exec "$real_cc" \
 	"$usr_lib/crti.o" \
 	"$usr_lib/crt0.o" \
+	-Wl,--as-needed \
 	"$@" \
 	-fuse-ld=lld \
 	-nostdlib \
-	-static \
+	-pie \
+	-Wl,-m,elf_x86_64 \
 	-Wl,-e,_start \
 	-Wl,-z,max-page-size=0x1000 \
+	-Wl,-dynamic-linker,/usr/lib/ld.so \
+	-Wl,-rpath,/usr/lib \
+	-Wl,-z,combreloc \
+	-Wl,-z,now \
+	-Wl,-z,relro \
+	-Wl,--gc-sections \
 	-L"$usr_lib" \
-	-lc \
+	-l:libc.so \
+	-l:libm.so \
 	"$usr_lib/crtn.o"

@@ -25,14 +25,21 @@
 #include "../../drv/rtc.h"
 
 DWORD get_fattime(void) {
-    rtc_time_t t = rtc_get_time();
-    int year = 2000 + t.year;
-    return ((DWORD)(year - 1980) << 25)
-         | ((DWORD)t.month       << 21)
-         | ((DWORD)t.day         << 16)
-         | ((DWORD)t.hours       << 11)
-         | ((DWORD)t.minutes     <<  5)
-         | ((DWORD)(t.seconds / 2));
+    uint64_t now;
+    uint32_t ns, y, mo, d, h, mi, sc;
+    rtc_wall_now(&now, &ns);
+    rtc_civil_from_unix(now, &y, &mo, &d, &h, &mi, &sc);
+    if (y < 1980) {
+        y = 1980; mo = 1; d = 1; h = 0; mi = 0; sc = 0;
+    }
+    if (y > 2107)
+        y = 2107;
+    return ((DWORD)(y - 1980) << 25)
+         | ((DWORD)mo << 21)
+         | ((DWORD)d  << 16)
+         | ((DWORD)h  << 11)
+         | ((DWORD)mi <<  5)
+         | ((DWORD)(sc / 2));
 }
 
 #define FAT_MAX_VOLS 4
@@ -570,15 +577,10 @@ int64_t fat_mtime_entry(fd_entry_t *e) {
     int hour  = (t >> 11) & 0x1F;
     int min   = (t >> 5)  & 0x3F;
     int sec   = ((t >> 0) & 0x1F) * 2;
-    static const int mdays[12] = {31,28,31,30,31,30,31,31,30,31,30,31};
-    int64_t days = 0;
-    for (int y = 1970; y < year; y++)
-        days += ((y%4==0 && (y%100!=0 || y%400==0)) ? 366 : 365);
-    int leap = (year%4==0 && (year%100!=0 || year%400==0));
-    for (int m = 1; m < month; m++)
-        days += (m == 2 && leap) ? 29 : mdays[m-1];
-    days += day - 1;
-    return days * 86400 + hour * 3600 + min * 60 + sec;
+    if (month < 1 || month > 12 || day < 1)
+        return 0;
+    return (int64_t)rtc_unix_from_civil((uint32_t)year, (uint32_t)month, (uint32_t)day,
+                                        (uint32_t)hour, (uint32_t)min, (uint32_t)sec);
 }
 
 int fat_truncate_entry(fd_entry_t *e, uint32_t size) {
