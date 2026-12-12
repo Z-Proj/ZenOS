@@ -94,7 +94,7 @@
 #define E1000_CMD_VLE       (1 << 6)
 #define E1000_CMD_IDE       (1 << 7)
 
-#define NUM_RX_DESC         32
+#define NUM_RX_DESC         128
 #define NUM_TX_DESC         32
 #define RX_BUFFER_SIZE      2048
 #define TX_BUFFER_SIZE      2048

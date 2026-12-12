@@ -34,6 +34,8 @@ typedef struct {
 
 int audio_register(const audio_ops_t *ops);
 void audio_init(void);
+void audio_mixd0(void);
+void audio_mixd1(void);
 void ac97_init(void);
 void sb16_init(void);
 

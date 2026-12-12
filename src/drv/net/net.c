@@ -201,7 +201,7 @@ static err_t zif_init(struct netif *n)
 static int drain_rx(void)
 {
     int n = 0;
-    while (n < 64)
+    while (n < 128)
     {
         int got = e1000_receive_packet(rx_scratch, sizeof(rx_scratch));
         if (got <= 0)

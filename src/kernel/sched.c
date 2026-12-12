@@ -86,6 +86,8 @@ typedef struct
     page_table_t *active_pml4;
     uint64_t total_ticks;
     uint64_t busy_ticks;
+    uint64_t user_ticks;
+    uint64_t sys_ticks;
     uint64_t win_busy;
     uint32_t busy_pct;
 } sched_cpu_state_t;
@@ -266,6 +268,7 @@ static task_t *create_kernel_task_locked(void (*entry)(void), const char *name, 
         return NULL;
 
     memset(task, 0, sizeof(task_t));
+    task->start_tick = sched_now_ticks();
     fpu_init_state(task->fpu_state);
     task->pid = next_pid++;
     task->pgid = task->pid;
@@ -472,6 +475,7 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
         return NULL;
     }
     memset(task, 0, sizeof(task_t));
+    task->start_tick = sched_now_ticks();
     fpu_init_state(task->fpu_state);
     task->pid = next_pid++;
     task->pgid = task->pid;
@@ -1225,11 +1229,23 @@ uint32_t sched_task_count(void)
     return count;
 }
 
-static void sched_account_tick(uint32_t cpu_index, sched_cpu_state_t *st, task_t *cur)
+static void sched_account_tick(uint32_t cpu_index, sched_cpu_state_t *st, task_t *cur, int user)
 {
     st->total_ticks++;
     if (!cur->is_idle_task)
+    {
         st->busy_ticks++;
+        if (user)
+        {
+            st->user_ticks++;
+            cur->utime++;
+        }
+        else
+        {
+            st->sys_ticks++;
+            cur->stime++;
+        }
+    }
 
     if (cpu_index == smp_bsp_cpu_index())
     {
@@ -1243,6 +1259,23 @@ static void sched_account_tick(uint32_t cpu_index, sched_cpu_state_t *st, task_t
         st->busy_pct = (uint32_t)(((st->busy_ticks - st->win_busy) * 100) / SCHED_HZ);
         st->win_busy = st->busy_ticks;
     }
+}
+
+void sched_cpu_times(uint32_t cpu, uint64_t *user, uint64_t *sys, uint64_t *idle)
+{
+    uint64_t u = 0, sy = 0, t = 0;
+    if (cpu < MAX_CPUS)
+    {
+        u = sched_cpu_state[cpu].user_ticks;
+        sy = sched_cpu_state[cpu].sys_ticks;
+        t = sched_cpu_state[cpu].total_ticks;
+    }
+    if (user)
+        *user = u;
+    if (sys)
+        *sys = sy;
+    if (idle)
+        *idle = t > u + sy ? t - u - sy : 0;
 }
 
 uint32_t sched_cpu_busy_pct(uint32_t cpu)
@@ -1260,7 +1293,7 @@ void sched_tick(registers_t *irq_regs)
     if (!scheduler_enabled || !current)
         return;
 
-    sched_account_tick(tick_cpu, tick_state, current);
+    sched_account_tick(tick_cpu, tick_state, current, irq_regs && (irq_regs->cs & 3) == 3);
 
     if (current->time_slice_remaining > 0)
         current->time_slice_remaining--;
@@ -1385,6 +1418,17 @@ int sched_proc_snapshot(uint64_t pid, proc_snap_t *out)
             out->cpu = t->running_cpu >= 0 ? (uint32_t)t->running_cpu : (t->last_cpu >= 0 ? (uint32_t)t->last_cpu : 0);
             out->kernel = t->is_kernel_task ? 1 : 0;
             out->state = proc_state_char(t);
+            out->start_tick = t->start_tick;
+            task_t *m = task_list_head;
+            do
+            {
+                if (task_tgid(m) == t->pid)
+                {
+                    out->utime += m->utime;
+                    out->stime += m->stime;
+                }
+                m = m->next;
+            } while (m != task_list_head);
             strncpy(out->name, t->name, sizeof(out->name) - 1);
             if (!t->is_kernel_task)
             {

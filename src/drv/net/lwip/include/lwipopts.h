@@ -29,17 +29,17 @@
 #define LWIP_RAND() zen_net_rand()
 
 #define MEM_ALIGNMENT 8
-#define MEM_SIZE (128 * 1024)
+#define MEM_SIZE (512 * 1024)
 #define MEMP_MEM_MALLOC 0
 #define MEM_LIBC_MALLOC 0
 
-#define MEMP_NUM_PBUF 32
-#define PBUF_POOL_SIZE 48
+#define MEMP_NUM_PBUF 64
+#define PBUF_POOL_SIZE 384
 #define MEMP_NUM_UDP_PCB 8
-#define MEMP_NUM_TCP_PCB 16
+#define MEMP_NUM_TCP_PCB 64
 #define MEMP_NUM_TCP_PCB_LISTEN 4
-#define MEMP_NUM_TCP_SEG 128
-#define MEMP_NUM_SYS_TIMEOUT 16
+#define MEMP_NUM_TCP_SEG 512
+#define MEMP_NUM_SYS_TIMEOUT 32
 
 #define TCP_MSS 1460
 #define TCP_WND (32 * TCP_MSS)

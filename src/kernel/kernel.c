@@ -178,6 +178,8 @@ void _start(void)
     extern void tty_daemon(void);
     task_create(tty_daemon, "ttyd");
     task_create(net_daemon, "netd");
+    task_create(audio_mixd0, "audiod0");
+    task_create(audio_mixd1, "audiod1");
     for(int i = 0; i < framebuffer_width; i++)
         for(int j = 0; j < framebuffer_height; j++)
             put_pixel(i, j, 0x000000);

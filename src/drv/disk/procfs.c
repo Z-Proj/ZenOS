@@ -32,6 +32,9 @@ enum
     RF_MEMINFO,
     RF_STAT,
     RF_MOUNTS,
+    RF_CPUINFO,
+    RF_VERSION,
+    RF_FILESYSTEMS,
     RF_COUNT
 };
 
@@ -41,11 +44,12 @@ enum
     PF_STATUS,
     PF_CMDLINE,
     PF_COMM,
+    PF_STATM,
     PF_COUNT
 };
 
-static const char *root_files[RF_COUNT] = {"uptime", "loadavg", "meminfo", "stat", "mounts"};
-static const char *pid_files[PF_COUNT] = {"stat", "status", "cmdline", "comm"};
+static const char *root_files[RF_COUNT] = {"uptime", "loadavg", "meminfo", "stat", "mounts", "cpuinfo", "version", "filesystems"};
+static const char *pid_files[PF_COUNT] = {"stat", "status", "cmdline", "comm", "statm"};
 
 typedef struct
 {
@@ -209,25 +213,143 @@ static void gen_meminfo(out_t *o)
 
 static void gen_stat(out_t *o)
 {
-    uint64_t ticks = sched_now_ticks();
-    uint64_t total = ticks * 100 / SCHED_HZ;
     uint32_t cpus = sched_cpu_count();
-    uint64_t busy_sum = 0;
-    uint64_t busy[32];
     uint32_t shown = cpus > 32 ? 32 : cpus;
+    uint64_t u[32], sy[32], id[32];
+    uint64_t tu = 0, ts = 0, ti = 0;
     for (uint32_t c = 0; c < shown; c++)
     {
-        busy[c] = total * sched_cpu_busy_pct(c) / 100;
-        busy_sum += busy[c];
+        sched_cpu_times(c, &u[c], &sy[c], &id[c]);
+        u[c] = u[c] * 100 / SCHED_HZ;
+        sy[c] = sy[c] * 100 / SCHED_HZ;
+        id[c] = id[c] * 100 / SCHED_HZ;
+        tu += u[c];
+        ts += sy[c];
+        ti += id[c];
     }
-    uint64_t idle_sum = total * shown - busy_sum;
-    put(o, "cpu  %llu 0 0 %llu 0 0 0 0 0 0\n",
-        (unsigned long long)busy_sum, (unsigned long long)idle_sum);
+    put(o, "cpu  %llu 0 %llu %llu 0 0 0 0 0 0\n",
+        (unsigned long long)tu, (unsigned long long)ts, (unsigned long long)ti);
     for (uint32_t c = 0; c < shown; c++)
-        put(o, "cpu%u %llu 0 0 %llu 0 0 0 0 0 0\n", c,
-            (unsigned long long)busy[c], (unsigned long long)(total - busy[c]));
-    put(o, "ctxt 0\nprocesses %u\nprocs_running 1\nprocs_blocked 0\n",
-        (unsigned)sched_task_count());
+        put(o, "cpu%u %llu 0 %llu %llu 0 0 0 0 0 0\n", c,
+            (unsigned long long)u[c], (unsigned long long)sy[c], (unsigned long long)id[c]);
+    uint64_t pids[PROC_MAX_PIDS];
+    uint32_t n = sched_proc_list(pids, PROC_MAX_PIDS);
+    uint32_t running = 0, blocked = 0;
+    for (uint32_t i = 0; i < n; i++)
+    {
+        proc_snap_t sn;
+        if (sched_proc_snapshot(pids[i], &sn) != 0)
+            continue;
+        if (sn.state == 'R')
+            running++;
+        else if (sn.state == 'D')
+            blocked++;
+    }
+    put(o, "btime 0\nprocesses %u\nprocs_running %u\nprocs_blocked %u\n",
+        (unsigned)sched_task_count(), running ? running : 1u, blocked);
+}
+
+static void cpuid_leaf(uint32_t leaf, uint32_t *a, uint32_t *b, uint32_t *c, uint32_t *d)
+{
+    __asm__ volatile("cpuid" : "=a"(*a), "=b"(*b), "=c"(*c), "=d"(*d) : "a"(leaf), "c"(0));
+}
+
+static void gen_cpuinfo(out_t *o)
+{
+    uint32_t a, b, c, d;
+    char vendor[13];
+    char brand[49];
+    cpuid_leaf(0, &a, &b, &c, &d);
+    memcpy(vendor, &b, 4);
+    memcpy(vendor + 4, &d, 4);
+    memcpy(vendor + 8, &c, 4);
+    vendor[12] = '\0';
+    brand[0] = '\0';
+    uint32_t maxext;
+    cpuid_leaf(0x80000000u, &maxext, &b, &c, &d);
+    if (maxext >= 0x80000004u)
+    {
+        for (uint32_t i = 0; i < 3; i++)
+        {
+            cpuid_leaf(0x80000002u + i, &a, &b, &c, &d);
+            memcpy(brand + i * 16, &a, 4);
+            memcpy(brand + i * 16 + 4, &b, 4);
+            memcpy(brand + i * 16 + 8, &c, 4);
+            memcpy(brand + i * 16 + 12, &d, 4);
+        }
+        brand[48] = '\0';
+    }
+    const char *bn = brand;
+    while (*bn == ' ')
+        bn++;
+    cpuid_leaf(1, &a, &b, &c, &d);
+    uint32_t stepping = a & 0xF;
+    uint32_t model = (a >> 4) & 0xF;
+    uint32_t family = (a >> 8) & 0xF;
+    if (family == 6 || family == 15)
+        model |= ((a >> 16) & 0xF) << 4;
+    if (family == 15)
+        family += (a >> 20) & 0xFF;
+    uint32_t cpus = sched_cpu_count();
+    for (uint32_t i = 0; i < cpus; i++)
+    {
+        put(o, "processor\t: %u\n", i);
+        put(o, "vendor_id\t: %s\n", vendor);
+        put(o, "cpu family\t: %u\nmodel\t\t: %u\n", family, model);
+        put(o, "model name\t: %s\n", *bn ? bn : "Unknown");
+        put(o, "stepping\t: %u\n", stepping);
+        put(o, "cache size\t: 0 KB\n");
+        put(o, "physical id\t: 0\nsiblings\t: %u\ncore id\t\t: %u\ncpu cores\t: %u\n", cpus, i, cpus);
+        put(o, "fpu\t\t: %s\n", (d & 1) ? "yes" : "no");
+        put(o, "flags\t\t:");
+        if (d & (1u << 0))
+            put(o, " fpu");
+        if (d & (1u << 4))
+            put(o, " tsc");
+        if (d & (1u << 5))
+            put(o, " msr");
+        if (d & (1u << 6))
+            put(o, " pae");
+        if (d & (1u << 8))
+            put(o, " cx8");
+        if (d & (1u << 9))
+            put(o, " apic");
+        if (d & (1u << 11))
+            put(o, " sep");
+        if (d & (1u << 15))
+            put(o, " cmov");
+        if (d & (1u << 23))
+            put(o, " mmx");
+        if (d & (1u << 24))
+            put(o, " fxsr");
+        if (d & (1u << 25))
+            put(o, " sse");
+        if (d & (1u << 26))
+            put(o, " sse2");
+        if (c & (1u << 0))
+            put(o, " pni");
+        if (c & (1u << 9))
+            put(o, " ssse3");
+        if (c & (1u << 19))
+            put(o, " sse4_1");
+        if (c & (1u << 20))
+            put(o, " sse4_2");
+        if (c & (1u << 23))
+            put(o, " popcnt");
+        if (c & (1u << 28))
+            put(o, " avx");
+        put(o, "\n\n");
+    }
+}
+
+static void gen_version(out_t *o)
+{
+    put(o, "ZenOS version 1.0 (zen@zenos) (gcc) #1 SMP\n");
+}
+
+static void gen_filesystems(out_t *o)
+{
+    put(o, "nodev\tdevfs\nnodev\tproc\n\tvfat\n\tzenfs\n");
 }
 
 static void gen_mounts(out_t *o)
@@ -267,11 +389,20 @@ static void gen_pid_stat(out_t *o, const proc_snap_t *s)
     char comm[16];
     strncpy(comm, comm_of(s->name), sizeof(comm) - 1);
     comm[sizeof(comm) - 1] = '\0';
-    put(o, "%llu (%s) %c %llu %llu %llu 0 -1 0 0 0 0 0 0 0 0 0 20 0 %u 0 0 %llu %llu 18446744073709551615 0 0 0 0 0 %llu %llu 0 0 0 0 0 17 %u 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
+    uint64_t hz = 100;
+    put(o, "%llu (%s) %c %llu %llu %llu 0 -1 0 0 0 0 0 %llu %llu 0 0 20 0 %u 0 %llu %llu %llu 18446744073709551615 0 0 0 0 0 %llu %llu 0 0 0 0 0 17 %u 0 0 0 0 0 0 0 0 0 0 0 0 0\n",
         (unsigned long long)s->pid, comm, s->state,
         (unsigned long long)s->ppid, (unsigned long long)s->pgid, (unsigned long long)s->sid,
-        s->threads, (unsigned long long)s->vsize, (unsigned long long)(s->vsize / 4096),
+        (unsigned long long)(s->utime * hz / SCHED_HZ), (unsigned long long)(s->stime * hz / SCHED_HZ),
+        s->threads, (unsigned long long)(s->start_tick * hz / SCHED_HZ),
+        (unsigned long long)s->vsize, (unsigned long long)(s->vsize / 4096),
         (unsigned long long)s->sig_pending, (unsigned long long)s->sig_mask, s->cpu);
+}
+
+static void gen_pid_statm(out_t *o, const proc_snap_t *s)
+{
+    unsigned long long pg = (unsigned long long)(s->vsize / 4096);
+    put(o, "%llu %llu 0 0 0 %llu 0\n", pg, pg, pg);
 }
 
 static void gen_pid_status(out_t *o, const proc_snap_t *s)
@@ -312,6 +443,15 @@ static int proc_fill(const pnode_t *node, char *buf, uint32_t cap)
         case RF_MOUNTS:
             gen_mounts(&o);
             break;
+        case RF_CPUINFO:
+            gen_cpuinfo(&o);
+            break;
+        case RF_VERSION:
+            gen_version(&o);
+            break;
+        case RF_FILESYSTEMS:
+            gen_filesystems(&o);
+            break;
         }
         return (int)o.len;
     }
@@ -329,6 +469,9 @@ static int proc_fill(const pnode_t *node, char *buf, uint32_t cap)
         break;
     case PF_COMM:
         put(&o, "%s\n", comm_of(snap.name));
+        break;
+    case PF_STATM:
+        gen_pid_statm(&o, &snap);
         break;
     case PF_CMDLINE:
         if (snap.cmdlen > 0)

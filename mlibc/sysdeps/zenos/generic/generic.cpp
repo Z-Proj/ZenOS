@@ -56,6 +56,84 @@ static int finish_fd(long ret, int *fd) {
 	return 0;
 }
 
+static constexpr int FD_PATH_MAX_FDS = 256;
+static constexpr size_t FD_PATH_LEN = 256;
+static char fd_paths[FD_PATH_MAX_FDS][FD_PATH_LEN];
+
+static bool fd_path_valid(int fd) {
+	return fd >= 0 && fd < FD_PATH_MAX_FDS;
+}
+
+static void fd_path_clear(int fd) {
+	if(fd_path_valid(fd))
+		fd_paths[fd][0] = '\0';
+}
+
+static void fd_path_copy(int from, int to) {
+	if(!fd_path_valid(from) || !fd_path_valid(to))
+		return;
+	memcpy(fd_paths[to], fd_paths[from], FD_PATH_LEN);
+}
+
+static void fd_path_record(int fd, const char *path) {
+	if(!fd_path_valid(fd) || !path)
+		return;
+	char *dst = fd_paths[fd];
+	size_t plen = strlen(path);
+	if(path[0] == '/') {
+		if(plen >= FD_PATH_LEN) {
+			dst[0] = '\0';
+			return;
+		}
+		memcpy(dst, path, plen + 1);
+		return;
+	}
+	char cwd[FD_PATH_LEN];
+	long r = zenos_do_syscall2(ZENOS_SYSCALL_GETCWD, reinterpret_cast<long>(cwd), sizeof(cwd));
+	if(r < 0) {
+		dst[0] = '\0';
+		return;
+	}
+	cwd[sizeof(cwd) - 1] = '\0';
+	size_t clen = strlen(cwd);
+	bool slash = clen > 0 && cwd[clen - 1] == '/';
+	if(clen + (slash ? 0 : 1) + plen >= FD_PATH_LEN) {
+		dst[0] = '\0';
+		return;
+	}
+	memcpy(dst, cwd, clen);
+	size_t pos = clen;
+	if(!slash)
+		dst[pos++] = '/';
+	memcpy(dst + pos, path, plen + 1);
+}
+
+static int resolve_at(int dirfd, const char *path, char *out, size_t out_size, const char **res) {
+	if(!path)
+		return EFAULT;
+	if(dirfd == AT_FDCWD || path[0] == '/') {
+		*res = path;
+		return 0;
+	}
+	if(!fd_path_valid(dirfd))
+		return EBADF;
+	const char *dir = fd_paths[dirfd];
+	size_t dlen = strlen(dir);
+	if(!dlen)
+		return ENOTDIR;
+	size_t plen = strlen(path);
+	bool slash = dir[dlen - 1] == '/';
+	if(dlen + (slash ? 0 : 1) + plen >= out_size)
+		return ENAMETOOLONG;
+	memcpy(out, dir, dlen);
+	size_t pos = dlen;
+	if(!slash)
+		out[pos++] = '/';
+	memcpy(out + pos, path, plen + 1);
+	*res = out;
+	return 0;
+}
+
 static int set_cloexec(int fd, bool on) {
 	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_FDFLAGS, fd, 1, on ? 1 : 0));
 }
@@ -226,12 +304,16 @@ int Sysdeps<VmProtect>::operator()(void *pointer, size_t size, int prot) {
 
 int Sysdeps<Openat>::operator()(int dirfd, const char *path, int flags, mode_t mode, int *fd) {
 	(void)mode;
-	if(dirfd != AT_FDCWD)
-		return ENOSYS;
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	int re = resolve_at(dirfd, path, rbuf, sizeof(rbuf), &rp);
+	if(re)
+		return re;
 	int e = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_OPEN,
-			reinterpret_cast<long>(path), flags), fd);
+			reinterpret_cast<long>(rp), flags), fd);
 	if(e)
 		return e;
+	fd_path_record(*fd, rp);
 	if(flags & O_CLOEXEC)
 		set_cloexec(*fd, true);
 	return 0;
@@ -242,8 +324,11 @@ int Sysdeps<Open>::operator()(const char *path, int flags, mode_t mode, int *fd)
 }
 
 int Sysdeps<OpenDir>::operator()(const char *path, int *handle) {
-	return finish_fd(zenos_do_syscall1(ZENOS_SYSCALL_OPENDIR,
+	int e = finish_fd(zenos_do_syscall1(ZENOS_SYSCALL_OPENDIR,
 			reinterpret_cast<long>(path)), handle);
+	if(!e)
+		fd_path_record(*handle, path);
+	return e;
 }
 
 int Sysdeps<ReadEntries>::operator()(int handle, void *buffer, size_t max_size, size_t *bytes_read) {
@@ -325,6 +410,7 @@ int Sysdeps<Seek>::operator()(int fd, off_t offset, int whence, off_t *new_offse
 }
 
 int Sysdeps<Close>::operator()(int fd) {
+	fd_path_clear(fd);
 	if(is_inet_socket(fd)) {
 		long ret = zenos_do_syscall1(ZENOS_SYSCALL_CLOSESOCKET, fd);
 		set_inet_socket(fd, false);
@@ -407,11 +493,14 @@ int Sysdeps<Rmdir>::operator()(const char *path) {
 }
 
 int Sysdeps<Unlinkat>::operator()(int dirfd, const char *path, int flags) {
-	if(dirfd != AT_FDCWD)
-		return ENOSYS;
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	int re = resolve_at(dirfd, path, rbuf, sizeof(rbuf), &rp);
+	if(re)
+		return re;
 	long ret = flags & AT_REMOVEDIR
-		? zenos_do_syscall1(ZENOS_SYSCALL_RMDIR, reinterpret_cast<long>(path))
-		: zenos_do_syscall1(ZENOS_SYSCALL_DELETE, reinterpret_cast<long>(path));
+		? zenos_do_syscall1(ZENOS_SYSCALL_RMDIR, reinterpret_cast<long>(rp))
+		: zenos_do_syscall1(ZENOS_SYSCALL_DELETE, reinterpret_cast<long>(rp));
 	return sc_error(ret);
 }
 
@@ -422,9 +511,17 @@ int Sysdeps<Rename>::operator()(const char *path, const char *new_path) {
 }
 
 int Sysdeps<Renameat>::operator()(int olddirfd, const char *old_path, int newdirfd, const char *new_path) {
-	if(olddirfd != AT_FDCWD || newdirfd != AT_FDCWD)
-		return ENOSYS;
-	return sysdep<Rename>(old_path, new_path);
+	char obuf[FD_PATH_LEN];
+	char nbuf[FD_PATH_LEN];
+	const char *op;
+	const char *np;
+	int re = resolve_at(olddirfd, old_path, obuf, sizeof(obuf), &op);
+	if(re)
+		return re;
+	re = resolve_at(newdirfd, new_path, nbuf, sizeof(nbuf), &np);
+	if(re)
+		return re;
+	return sysdep<Rename>(op, np);
 }
 
 int Sysdeps<Access>::operator()(const char *path, int mode) {
@@ -435,9 +532,12 @@ int Sysdeps<Access>::operator()(const char *path, int mode) {
 
 int Sysdeps<Faccessat>::operator()(int dirfd, const char *pathname, int mode, int flags) {
 	(void)flags;
-	if(dirfd != AT_FDCWD)
-		return ENOSYS;
-	return sysdep<Access>(pathname, mode);
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	int re = resolve_at(dirfd, pathname, rbuf, sizeof(rbuf), &rp);
+	if(re)
+		return re;
+	return sysdep<Access>(rp, mode);
 }
 
 int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int fd, const char *path, int flags, struct stat *statbuf) {
@@ -452,6 +552,19 @@ int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int fd, const char *path, int f
 		case fsfd_target::fd:
 			ret = zenos_do_syscall2(ZENOS_SYSCALL_FSTAT, fd, reinterpret_cast<long>(&zst));
 			break;
+		case fsfd_target::fd_path: {
+			if(path && !path[0]) {
+				ret = zenos_do_syscall2(ZENOS_SYSCALL_FSTAT, fd, reinterpret_cast<long>(&zst));
+				break;
+			}
+			char rbuf[FD_PATH_LEN];
+			const char *rp;
+			int re = resolve_at(fd, path, rbuf, sizeof(rbuf), &rp);
+			if(re)
+				return re;
+			ret = zenos_do_syscall2(ZENOS_SYSCALL_STAT, reinterpret_cast<long>(rp), reinterpret_cast<long>(&zst));
+			break;
+		}
 		default:
 			return ENOSYS;
 	}
@@ -489,6 +602,7 @@ int Sysdeps<Dup>::operator()(int fd, int flags, int *newfd) {
 	int e = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, 0), newfd);
 	if(e)
 		return e;
+	fd_path_copy(fd, *newfd);
 	if(flags & O_CLOEXEC)
 		set_cloexec(*newfd, true);
 	return 0;
@@ -499,6 +613,7 @@ int Sysdeps<Dup2>::operator()(int fd, int flags, int newfd) {
 	int e = sc_error(ret);
 	if(e)
 		return e;
+	fd_path_copy(fd, newfd);
 	if(flags & O_CLOEXEC)
 		set_cloexec(newfd, true);
 	return 0;
@@ -544,8 +659,22 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 			int er = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_DUP, fd, minfd), result);
 			if(er)
 				return er;
+			fd_path_copy(fd, *result);
 			if(request == F_DUPFD_CLOEXEC)
 				set_cloexec(*result, true);
+			return 0;
+		}
+		case F_GETLK: {
+			struct flock *fl = va_arg(args, struct flock *);
+			if(fl)
+				fl->l_type = F_UNLCK;
+			*result = 0;
+			return 0;
+		}
+		case F_SETLK:
+		case F_SETLKW: {
+			(void)va_arg(args, struct flock *);
+			*result = 0;
 			return 0;
 		}
 		default:
@@ -837,12 +966,17 @@ void Sysdeps<Yield>::operator()() {
 }
 
 int Sysdeps<Pipe>::operator()(int *fds, int flags) {
-	if(flags & ~O_CLOEXEC)
-		return ENOSYS;
+	if(flags & ~(O_CLOEXEC | O_NONBLOCK))
+		return EINVAL;
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_PIPE, reinterpret_cast<long>(fds));
 	int e = sc_error(ret);
 	if(e)
 		return e;
+	if(flags & O_NONBLOCK) {
+		int on = 1;
+		zenos_do_syscall3(ZENOS_SYSCALL_IOCTL, fds[0], 0x5421, reinterpret_cast<long>(&on));
+		zenos_do_syscall3(ZENOS_SYSCALL_IOCTL, fds[1], 0x5421, reinterpret_cast<long>(&on));
+	}
 	if(flags & O_CLOEXEC) {
 		set_cloexec(fds[0], true);
 		set_cloexec(fds[1], true);
@@ -959,9 +1093,12 @@ int Sysdeps<GetHostname>::operator()(char *buffer, size_t bufsize) {
 }
 
 int Sysdeps<Mkdirat>::operator()(int dirfd, const char *path, mode_t mode) {
-	if(dirfd != AT_FDCWD)
-		return ENOSYS;
-	return sysdep<Mkdir>(path, mode);
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	int re = resolve_at(dirfd, path, rbuf, sizeof(rbuf), &rp);
+	if(re)
+		return re;
+	return sysdep<Mkdir>(rp, mode);
 }
 
 int Sysdeps<Ftruncate>::operator()(int fd, size_t size) {
@@ -992,19 +1129,25 @@ int Sysdeps<Fchmod>::operator()(int fd, mode_t mode) {
 
 int Sysdeps<Fchmodat>::operator()(int fd, const char *pathname, mode_t mode, int flags) {
 	(void)flags;
-	if(fd != AT_FDCWD)
-		return ENOSYS;
-	return sysdep<Chmod>(pathname, mode);
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	int re = resolve_at(fd, pathname, rbuf, sizeof(rbuf), &rp);
+	if(re)
+		return re;
+	return sysdep<Chmod>(rp, mode);
 }
 
 int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, gid_t group, int flags) {
 	(void)owner;
 	(void)group;
 	(void)flags;
-	if(dirfd != AT_FDCWD)
-		return ENOSYS;
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	int re = resolve_at(dirfd, pathname, rbuf, sizeof(rbuf), &rp);
+	if(re)
+		return re;
 	struct stat st{};
-	return sysdep<Stat>(fsfd_target::path, -1, pathname, 0, &st);
+	return sysdep<Stat>(fsfd_target::path, -1, rp, 0, &st);
 }
 
 [[noreturn]] void Sysdeps<ThreadExit>::operator()() {

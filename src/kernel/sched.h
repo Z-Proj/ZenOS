@@ -94,6 +94,9 @@ typedef struct task
     const void *wait_chan;
     char cwd[256];
     uint8_t fpu_state[FPU_STATE_SIZE] __attribute__((aligned(FPU_STATE_ALIGN)));
+    uint64_t utime;
+    uint64_t stime;
+    uint64_t start_tick;
     uint64_t tgid;
     struct task *group_leader;
     int group_threads;
@@ -117,6 +120,9 @@ typedef struct proc_snap
     uint32_t threads;
     uint32_t cpu;
     uint8_t kernel;
+    uint64_t utime;
+    uint64_t stime;
+    uint64_t start_tick;
     char state;
     char name[64];
     int cmdlen;
@@ -139,6 +145,7 @@ void sched_stop_current(void);
 void sched_reap_drain(void);
 uint64_t sched_now_ticks(void);
 uint32_t sched_cpu_busy_pct(uint32_t cpu);
+void sched_cpu_times(uint32_t cpu, uint64_t *user, uint64_t *sys, uint64_t *idle);
 uint32_t sched_cpu_count(void);
 uint32_t sched_task_count(void);
 void sched_loadavg(uint64_t out[3]);
