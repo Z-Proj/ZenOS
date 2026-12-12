@@ -535,6 +535,8 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
     memset(task->sighandlers, 0, sizeof(task->sighandlers));
     task->sig_pending = 0;
     task->sig_mask = 0;
+    task->sas_sp = 0;
+    task->sas_size = 0;
     task->pinned_cpu = sched_pick_user_cpu_locked();
     task->running_cpu = -1;
     task->last_cpu = -1;
@@ -1874,6 +1876,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     child->sig_pending = 0;
     child->sig_mask = parent->sig_mask;
     child->sig_trampoline = parent->sig_trampoline;
+    child->sas_sp = parent->sas_sp;
+    child->sas_size = parent->sas_size;
     child->user_fs_base = parent->user_fs_base;
     child->user_gs_base = parent->user_gs_base;
     strncpy(child->cwd, parent->cwd, sizeof(child->cwd) - 1);
@@ -2023,6 +2027,8 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
     child->sig_pending = 0;
     child->sig_mask = current->sig_mask;
     child->sig_trampoline = current->sig_trampoline;
+    child->sas_sp = 0;
+    child->sas_size = 0;
     child->user_fs_base = tcb;
     child->user_gs_base = current->user_gs_base;
     strncpy(child->cwd, current->cwd, sizeof(child->cwd) - 1);

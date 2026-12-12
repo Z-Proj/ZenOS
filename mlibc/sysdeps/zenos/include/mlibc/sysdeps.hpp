@@ -103,7 +103,9 @@ struct ZenosSysdepTags :
 	Waitpid,
 	Write,
 	Writev,
-	Yield
+	Yield,
+	Sigaltstack,
+	GetRlimit
 {};
 
 template<typename Tag>

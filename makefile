@@ -170,7 +170,7 @@ disks:
 	if [ ! -f ZenOS.vhd ] || [ ! -f Storage.vhd ]; then \
 		$(SUDO) modprobe nbd; \
 	fi; \
-	create_disk ZenOS.vhd 512M ZENOS; \
+	create_disk ZenOS.vhd 1G ZENOS; \
 	create_disk Storage.vhd 4G STORAGE
 
 clean:

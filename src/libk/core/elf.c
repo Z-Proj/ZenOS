@@ -807,6 +807,8 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     task->sig_pending = 0;
     task->sig_mask = 0;
     task->sig_trampoline = 0;
+    task->sas_sp = 0;
+    task->sas_size = 0;
     task->user_fs_base = 0;
     task->user_gs_base = 0;
     if (task->fd_table)

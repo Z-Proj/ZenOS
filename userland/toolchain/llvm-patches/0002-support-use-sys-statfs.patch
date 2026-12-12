@@ -1,0 +1,12 @@
+diff --git a/llvm/lib/Support/Unix/Path.inc b/llvm/lib/Support/Unix/Path.inc
+--- a/llvm/lib/Support/Unix/Path.inc
++++ b/llvm/lib/Support/Unix/Path.inc
+@@ -89,7 +89,7 @@
+ #include <linux/smb.h>
+ #endif
+ #endif
+-#include <sys/vfs.h>
++#include <sys/statfs.h>
+ #elif defined(_AIX)
+ #include <sys/statfs.h>
+

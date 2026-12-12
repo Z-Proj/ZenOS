@@ -1,0 +1,22 @@
+diff --git a/libcxx/src/atomic.cpp b/libcxx/src/atomic.cpp
+index c1af8d6f9..ce740a58a 100644
+--- a/libcxx/src/atomic.cpp
++++ b/libcxx/src/atomic.cpp
+@@ -14,7 +14,7 @@
+ 
+ #include "include/apple_availability.h"
+ 
+-#ifdef __linux__
++#if defined(__linux__) && __has_include(<linux/futex.h>)
+ 
+ #  include <linux/futex.h>
+ #  include <sys/syscall.h>
+@@ -51,7 +51,7 @@
+ 
+ _LIBCPP_BEGIN_NAMESPACE_STD
+ 
+-#ifdef __linux__
++#if defined(__linux__) && __has_include(<linux/futex.h>)
+ 
+ static void
+ __libcpp_platform_wait_on_address(__cxx_atomic_contention_t const volatile* __ptr, __cxx_contention_t __val) {

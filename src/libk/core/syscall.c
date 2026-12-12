@@ -490,6 +490,29 @@ static int user_range_mapped(task_t *task, uint64_t addr, uint64_t len)
     return 1;
 }
 
+#define ZEN_SA_ONSTACK (1ull << 3)
+#define ZEN_SS_ONSTACK 1
+#define ZEN_SS_DISABLE 2
+#define ZEN_MINSIGSTKSZ 2048
+
+typedef struct {
+    uint64_t sp;
+    uint64_t size;
+    int flags;
+} zen_stack_t;
+
+static int on_alt_stack(task_t *task, uint64_t rsp)
+{
+    return task->sas_size && rsp > task->sas_sp && rsp <= task->sas_sp + task->sas_size;
+}
+
+static uint64_t signal_stack_top(task_t *task, zen_sigaction_t *sa, uint64_t rsp, uint64_t need)
+{
+    if ((sa->flags & ZEN_SA_ONSTACK) && task->sas_size && !on_alt_stack(task, rsp))
+        return task->sas_size >= need + 128 ? task->sas_sp + task->sas_size : 0;
+    return rsp - 128;
+}
+
 static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *retval)
 {
     if (!task || !frame || !task->sig_pending)
@@ -525,8 +548,9 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
             continue;
 
         uint64_t user_rsp = frame[8];
-        uint64_t S = ((user_rsp - 128 - SIGFRAME_SIZE) & ~(uint64_t)0xF) - 8;
-        if (user_rsp >= USER_SPACE_END || !user_range_mapped(task, S, SIGFRAME_SIZE))
+        uint64_t top = signal_stack_top(task, sa, user_rsp, SIGFRAME_SIZE);
+        uint64_t S = ((top - SIGFRAME_SIZE) & ~(uint64_t)0xF) - 8;
+        if (!top || user_rsp >= USER_SPACE_END || !user_range_mapped(task, S, SIGFRAME_SIZE))
         {
             task->exit_code = SIGSEGV;
             task->term_sig = SIGSEGV;
@@ -617,12 +641,13 @@ void signal_deliver_on_interrupt(registers_t *regs)
             continue;
 
         uint64_t user_rsp = regs->userrsp;
-        if (user_rsp >= USER_SPACE_END || user_rsp < USER_SPACE_START + 128 + ASYNC_SIGFRAME_SIZE)
+        uint64_t top = signal_stack_top(task, sa, user_rsp, ASYNC_SIGFRAME_SIZE);
+        if (user_rsp >= USER_SPACE_END || top < USER_SPACE_START + ASYNC_SIGFRAME_SIZE)
         {
             signal_kill_current(task, SIGSEGV);
             return;
         }
-        uint64_t S = ((user_rsp - 128 - ASYNC_SIGFRAME_SIZE) & ~(uint64_t)0x3F) - 8;
+        uint64_t S = ((top - ASYNC_SIGFRAME_SIZE) & ~(uint64_t)0x3F) - 8;
         if (!user_range_mapped(task, S, ASYNC_SIGFRAME_SIZE))
         {
             signal_kill_current(task, SIGSEGV);
@@ -3102,6 +3127,63 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             if (na.handler == SIG_IGN)
                 cur->sig_pending &= ~(1ull << sig);
         }
+        return 0;
+    }
+
+    case SYSCALL_SIGALTSTACK:
+    {
+        const zen_stack_t *ss = (const zen_stack_t *)arg1;
+        zen_stack_t *oss = (zen_stack_t *)arg2;
+        task_t *cur = sched_current_task();
+        if (!cur || !frame_ptr)
+            return -22;
+        if (ss && !user_range_mapped(cur, (uint64_t)ss, sizeof(*ss)))
+            return -14;
+        if (oss && !user_range_mapped(cur, (uint64_t)oss, sizeof(*oss)))
+            return -14;
+        int active = on_alt_stack(cur, ((uint64_t *)frame_ptr)[8]);
+        zen_stack_t next = {0, 0, 0};
+        if (ss)
+        {
+            next = *ss;
+            if (active)
+                return -1;
+            if (next.flags & ~ZEN_SS_DISABLE)
+                return -22;
+            if (!(next.flags & ZEN_SS_DISABLE) && next.size < ZEN_MINSIGSTKSZ)
+                return -12;
+        }
+        if (oss)
+        {
+            oss->sp = cur->sas_sp;
+            oss->size = cur->sas_size;
+            oss->flags = active ? ZEN_SS_ONSTACK : (cur->sas_size ? 0 : ZEN_SS_DISABLE);
+        }
+        if (ss)
+        {
+            int off = next.flags & ZEN_SS_DISABLE;
+            cur->sas_sp = off ? 0 : next.sp;
+            cur->sas_size = off ? 0 : next.size;
+        }
+        return 0;
+    }
+
+    case SYSCALL_GETRLIMIT:
+    {
+        int resource = (int)arg1;
+        uint64_t *out = (uint64_t *)arg2;
+        task_t *cur = sched_current_task();
+        if (!cur || resource < 0 || resource > 15)
+            return -22;
+        if (!user_range_mapped(cur, (uint64_t)out, 2 * sizeof(uint64_t)))
+            return -14;
+        uint64_t limit = ~0ull;
+        if (resource == 3)
+            limit = USER_STACK_GROW_MAX;
+        else if (resource == 7)
+            limit = TASK_MAX_FDS;
+        out[0] = limit;
+        out[1] = limit;
         return 0;
     }
 

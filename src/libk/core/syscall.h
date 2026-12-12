@@ -352,6 +352,9 @@ typedef struct {
     uint64_t size;
 } shm_info_t;
 
+#define SYSCALL_SIGALTSTACK 119
+#define SYSCALL_GETRLIMIT 120
+
 void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);
 void syscall_prepare_sysret_return(uint64_t gs_base);

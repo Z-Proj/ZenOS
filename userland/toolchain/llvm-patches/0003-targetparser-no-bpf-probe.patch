@@ -1,0 +1,10 @@
+diff --git a/llvm/lib/TargetParser/Host.cpp b/llvm/lib/TargetParser/Host.cpp
+--- a/llvm/lib/TargetParser/Host.cpp
++++ b/llvm/lib/TargetParser/Host.cpp
+@@ -500,3 +500,4 @@
+ StringRef sys::detail::getHostCPUNameForBPF() {
+-#if !defined(__linux__) || !defined(__x86_64__)
++#if !defined(__linux__) || !defined(__x86_64__) || \
++    !__has_include(<linux/bpf.h>)
+   return "generic";
+ #else

@@ -917,6 +917,18 @@ int Sysdeps<Tcflush>::operator()(int fd, int queue) {
 	return sysdep<Isatty>(fd);
 }
 
+int Sysdeps<Sigaltstack>::operator()(const stack_t *ss, stack_t *oss) {
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_SIGALTSTACK,
+			reinterpret_cast<long>(ss), reinterpret_cast<long>(oss));
+	return sc_error(ret);
+}
+
+int Sysdeps<GetRlimit>::operator()(int resource, struct rlimit *limit) {
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_GETRLIMIT, resource,
+			reinterpret_cast<long>(limit));
+	return sc_error(ret);
+}
+
 int Sysdeps<Sigaction>::operator()(int sig, const struct sigaction *act, struct sigaction *oldact) {
 	zenos_sigaction kact{};
 	zenos_sigaction kold{};

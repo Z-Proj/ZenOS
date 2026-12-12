@@ -83,6 +83,8 @@ typedef struct task
     uint64_t sig_pending;
     uint64_t sig_mask;
     uint64_t sig_trampoline;
+    uint64_t sas_sp;
+    uint64_t sas_size;
     uint64_t user_fs_base;
     uint64_t user_gs_base;
     int32_t pinned_cpu;

@@ -1,0 +1,43 @@
+#!/bin/sh
+set -eu
+
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+sysroot="$here/../sysroot"
+lib="$sysroot/usr/lib"
+
+case "${0##*/}" in
+	*++) real="${CXX_REAL:-clang++}"; cxx=1 ;;
+	*) real="${CC_REAL:-clang}"; cxx=0 ;;
+esac
+
+link=1
+for arg in "$@"; do
+	case "$arg" in
+		-print-*|-dumpmachine|-dumpversion|--version) exec "$real" "$@" ;;
+		-c|-E|-S|-r|-Wl,-r) link=0 ;;
+	esac
+done
+
+set -- --target=x86_64-unknown-linux-gnu --sysroot="$sysroot" -m64 -mno-red-zone -fPIE "$@"
+
+case " $* " in *" -nostdinc++ "*) own=1 ;; *) own=0 ;; esac
+
+if [ "$cxx" = 1 ] && [ "$own" = 0 ]; then
+	set -- -nostdinc++ -I"$sysroot/usr/include/c++/v1" "$@"
+fi
+
+set -- -isystem "$sysroot/usr/include" "$@"
+
+if [ "$link" = 0 ]; then
+	exec "$real" "$@"
+fi
+
+if [ "$cxx" = 1 ] && [ -f "$lib/libc++.a" ]; then
+	set -- "$@" -Wl,--start-group -lc++ -lc++abi -lunwind -Wl,--end-group
+fi
+
+exec "$real" "$lib/crti.o" "$lib/crt0.o" "$@" \
+	-fuse-ld=lld -nostdlib \
+	-Wl,-pie -Wl,-e,_start -Wl,-z,max-page-size=0x1000 \
+	-Wl,-dynamic-linker,/usr/lib/ld.so -Wl,-rpath,/usr/lib \
+	-L"$lib" -lm -lc "$lib/crtn.o"

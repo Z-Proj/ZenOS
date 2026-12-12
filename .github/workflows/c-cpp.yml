@@ -44,11 +44,9 @@ jobs:
         path: ZenOS.iso
         if-no-files-found: error
 
-    - name: Zip full directory
-      run: zip -r ZenOS.zip . -x "*.git*" ".github/*" "*.o" "mlibc-*/" "**/models/*" "*.part"
-
-    - name: Upload full folder with build artifacts
+    - name: Upload VHD
       uses: actions/upload-artifact@v4
       with:
-        name: ZenOS.zip
-        path: ZenOS.zip
+        name: ZenOS.vhd
+        path: ZenOS.vhd
+        if-no-files-found: error

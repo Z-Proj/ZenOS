@@ -18,6 +18,7 @@
 - [FreeType](https://freetype.org/) — Font rendering library.
 - [STB](https://github.com/nothings/stb) — Single-file libraries.
 - [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
+- [libc++, libc++abi, libunwind](https://github.com/llvm/llvm-project) — LLVM C++ runtime libraries.
 
 ### Fonts, UI:
 
@@ -28,6 +29,8 @@
 ### Applications:
 
 - [Kilo](https://github.com/antirez/kilo) — A terminal text editor.
+- [Clang and LLD](https://github.com/llvm/llvm-project) — C/C++ compiler and linker.
+- [NASM](https://github.com/netwide-assembler/nasm) — x86 assembler.
 - [Lua](https://www.lua.org/) — lightweight scripting language
 - [TinyCC](https://github.com/TinyCC/tinycc) — Tiny C Compiler
 - [NetSurf](https://www.netsurf-browser.org/) — A small, fast web browser.
