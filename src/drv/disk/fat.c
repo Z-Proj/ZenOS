@@ -60,6 +60,43 @@ typedef struct {
 
 static fat_fd_entry_t fd_table[FAT_MAX_FDS];
 
+#define FAT_TRACK_MAX 256
+static fd_file_t *tracked_files[FAT_TRACK_MAX];
+
+void fat_track_file(fd_file_t *f) {
+    for (int i = 0; i < FAT_TRACK_MAX; i++) {
+        if (!tracked_files[i]) { tracked_files[i] = f; return; }
+    }
+}
+
+void fat_untrack_file(fd_file_t *f) {
+    for (int i = 0; i < FAT_TRACK_MAX; i++) {
+        if (tracked_files[i] == f) { tracked_files[i] = NULL; return; }
+    }
+}
+
+static int same_dir_entry(const FIL *a, const FIL *b) {
+    if (a->obj.fs != b->obj.fs) return 0;
+#if FF_FS_EXFAT
+    if (a->obj.fs->fs_type == FS_EXFAT)
+        return a->obj.c_scl == b->obj.c_scl && a->obj.c_ofs == b->obj.c_ofs;
+#endif
+    return a->dir_sect == b->dir_sect && a->dir_ptr == b->dir_ptr;
+}
+
+static void copy_dir_entry(FIL *dst, const FIL *src) {
+#if FF_FS_EXFAT
+    if (src->obj.fs->fs_type == FS_EXFAT) {
+        dst->obj.c_scl = src->obj.c_scl;
+        dst->obj.c_size = src->obj.c_size;
+        dst->obj.c_ofs = src->obj.c_ofs;
+        return;
+    }
+#endif
+    dst->dir_sect = src->dir_sect;
+    dst->dir_ptr = src->dir_ptr;
+}
+
 static int alloc_fd(void) {
     for (int i = 3; i < FAT_MAX_FDS; i++)
         if (!fd_table[i].used) return i;
@@ -310,23 +347,68 @@ int fat_delete_vol(const char *path, int vol) {
 
 int fat_delete(const char *path) { return fat_delete_vol(path, 0); }
 
+static int fat_path_eq(const char *a, const char *b, int fold) {
+    while (*a && *b) {
+        char x = *a++, y = *b++;
+        if (fold) {
+            if (x >= 'A' && x <= 'Z') x += 32;
+            if (y >= 'A' && y <= 'Z') y += 32;
+        }
+        if (x != y) return 0;
+    }
+    return *a == *b;
+}
+
 int fat_rename_vol(const char *old_path, const char *new_path, int vol) {
     if (!initialized) return -1;
     char old_fpath[FAT_MAX_PATH];
     char new_fpath[FAT_MAX_PATH];
     make_fatpath_vol(old_path, vol, old_fpath, sizeof(old_fpath));
     make_fatpath_vol(new_path, vol, new_fpath, sizeof(new_fpath));
+    if (fat_path_eq(old_fpath, new_fpath, 0)) return 0;
+    int case_only = fat_path_eq(old_fpath, new_fpath, 1);
     fat_lock();
     FILINFO src, dst;
+    FIL *probe = (FIL *)kmalloc(sizeof(FIL));
+    fd_file_t *hits[FAT_TRACK_MAX];
+    int nhits = 0;
+    if (probe && f_open(probe, old_fpath, FA_READ | FA_OPEN_EXISTING) == FR_OK) {
+        for (int i = 0; i < FAT_TRACK_MAX; i++) {
+            fd_file_t *f = tracked_files[i];
+            if (f && f->writable && same_dir_entry(&f->fil, probe)) {
+                f_sync(&f->fil);
+                hits[nhits++] = f;
+            }
+        }
+        f_close(probe);
+    }
     FRESULT fr = f_stat(old_fpath, &src);
     if (fr == FR_OK)
         fr = f_rename(old_fpath, new_fpath);
-    if (fr == FR_EXIST && f_stat(new_fpath, &dst) == FR_OK &&
+    if (fr == FR_EXIST && case_only) {
+        char tmp[FAT_MAX_PATH];
+        size_t n = strlen(old_fpath);
+        if (n + 5 < sizeof(tmp)) {
+            memcpy(tmp, old_fpath, n);
+            memcpy(tmp + n, ".~rn", 5);
+            fr = f_rename(old_fpath, tmp);
+            if (fr == FR_OK) {
+                fr = f_rename(tmp, new_fpath);
+                if (fr != FR_OK) f_rename(tmp, old_fpath);
+            }
+        }
+    } else if (fr == FR_EXIST && f_stat(new_fpath, &dst) == FR_OK &&
         (src.fattrib & AM_DIR) == (dst.fattrib & AM_DIR)) {
         fr = f_unlink(new_fpath);
         if (fr == FR_OK)
             fr = f_rename(old_fpath, new_fpath);
     }
+    if (fr == FR_OK && nhits && f_open(probe, new_fpath, FA_READ | FA_OPEN_EXISTING) == FR_OK) {
+        for (int i = 0; i < nhits; i++)
+            copy_dir_entry(&hits[i]->fil, probe);
+        f_close(probe);
+    }
+    if (probe) kfree(probe);
     fat_unlock();
     return (fr == FR_OK) ? 0 : -1;
 }
@@ -523,6 +605,7 @@ int fat_open_entry_vol(const char *path, int write, fd_entry_t *out, int vol) {
         kfree(file);
         return -1;
     }
+    fat_track_file(file);
     out->type = FD_FILE; out->used = 1;
     out->file = file;
     out->file->writable = write; out->file->total_written = 0; out->file->refcount = 1;
@@ -583,6 +666,7 @@ int fat_close_entry(fd_entry_t *e) {
     if (e->file->refcount <= 0) {
         fat_lock();
         f_close(&e->file->fil);
+        fat_untrack_file(e->file);
         fat_unlock();
         kfree(e->file);
     }

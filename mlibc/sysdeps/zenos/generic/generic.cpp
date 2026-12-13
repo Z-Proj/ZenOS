@@ -1172,6 +1172,102 @@ int Sysdeps<Fdatasync>::operator()(int fd) {
 	return sysdep<Fsync>(fd);
 }
 
+int Sysdeps<Umask>::operator()(mode_t mode, mode_t *old) {
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_UMASK, mode);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*old = ret;
+	return 0;
+}
+
+int Sysdeps<Sigpending>::operator()(sigset_t *set) {
+	uint64_t pending = 0;
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_SIGPENDING, reinterpret_cast<long>(&pending));
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*set = static_cast<sigset_t>(pending);
+	return 0;
+}
+
+int Sysdeps<ThreadSigmask>::operator()(int how, const sigset_t *__restrict set,
+		sigset_t *__restrict retrieve) {
+	return sysdep<Sigprocmask>(how, set, retrieve);
+}
+
+int Sysdeps<Truncate>::operator()(const char *path, off_t length) {
+	int fd;
+	if(int e = sysdep<Open>(path, O_WRONLY, 0, &fd); e)
+		return e;
+	int e = sysdep<Ftruncate>(fd, length);
+	sysdep<Close>(fd);
+	return e;
+}
+
+int Sysdeps<Tcgetwinsize>::operator()(int fd, struct winsize *winsz) {
+	int result;
+	return sysdep<Ioctl>(fd, TIOCGWINSZ, winsz, &result);
+}
+
+int Sysdeps<Tcsetwinsize>::operator()(int fd, const struct winsize *winsz) {
+	int result;
+	return sysdep<Ioctl>(fd, TIOCSWINSZ, const_cast<struct winsize *>(winsz), &result);
+}
+
+int Sysdeps<SetUid>::operator()(uid_t uid) {
+	return uid ? EPERM : 0;
+}
+
+int Sysdeps<SetEuid>::operator()(uid_t euid) {
+	return euid ? EPERM : 0;
+}
+
+int Sysdeps<SetGid>::operator()(gid_t gid) {
+	return gid ? EPERM : 0;
+}
+
+int Sysdeps<SetEgid>::operator()(gid_t egid) {
+	return egid ? EPERM : 0;
+}
+
+int Sysdeps<GetResuid>::operator()(uid_t *ruid, uid_t *euid, uid_t *suid) {
+	*ruid = *euid = *suid = 0;
+	return 0;
+}
+
+int Sysdeps<GetResgid>::operator()(gid_t *rgid, gid_t *egid, gid_t *sgid) {
+	*rgid = *egid = *sgid = 0;
+	return 0;
+}
+
+int Sysdeps<GetGroups>::operator()(size_t size, gid_t *list, int *ret) {
+	(void)size;
+	(void)list;
+	*ret = 0;
+	return 0;
+}
+
+int Sysdeps<SetGroups>::operator()(size_t size, const gid_t *list) {
+	(void)list;
+	return size ? EPERM : 0;
+}
+
+int Sysdeps<PosixMadvise>::operator()(void *addr, size_t length, int advice) {
+	(void)addr;
+	(void)length;
+	(void)advice;
+	return 0;
+}
+
+int Sysdeps<Fadvise>::operator()(int fd, off_t offset, off_t length, int advice) {
+	(void)fd;
+	(void)offset;
+	(void)length;
+	(void)advice;
+	return 0;
+}
+
 int Sysdeps<Chmod>::operator()(const char *pathname, mode_t mode) {
 	(void)mode;
 	struct stat st{};

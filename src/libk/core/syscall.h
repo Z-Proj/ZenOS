@@ -355,6 +355,8 @@ typedef struct {
 #define SYSCALL_SIGALTSTACK 119
 #define SYSCALL_GETRLIMIT 120
 #define SYSCALL_UTIME           121
+#define SYSCALL_UMASK           122
+#define SYSCALL_SIGPENDING      123
 
 void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);

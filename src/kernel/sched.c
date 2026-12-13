@@ -273,6 +273,7 @@ static task_t *create_kernel_task_locked(void (*entry)(void), const char *name, 
     task->pid = next_pid++;
     task->pgid = task->pid;
     task->sid = task->pid;
+    task->umask = 022;
     strncpy(task->name, name, 63);
     task->name[63] = '\0';
     task->state = TASK_READY;
@@ -480,6 +481,7 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
     task->pid = next_pid++;
     task->pgid = task->pid;
     task->sid = task->pid;
+    task->umask = 022;
     strncpy(task->name, name, 63);
     task->name[63] = '\0';
     task->state = TASK_READY;
@@ -524,6 +526,7 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
     }
     if (parent)
     {
+        task->umask = task_vm_owner(parent)->umask;
         strncpy(task->cwd, parent->cwd, sizeof(task->cwd) - 1);
         task->cwd[sizeof(task->cwd) - 1] = '\0';
     }
@@ -1897,6 +1900,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     child->sas_size = parent->sas_size;
     child->user_fs_base = parent->user_fs_base;
     child->user_gs_base = parent->user_gs_base;
+    child->umask = task_vm_owner(parent)->umask;
     strncpy(child->cwd, parent->cwd, sizeof(child->cwd) - 1);
     child->cwd[sizeof(child->cwd) - 1] = '\0';
 

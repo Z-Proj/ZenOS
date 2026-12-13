@@ -65,6 +65,7 @@ static void fd_close_entry(fd_entry_t *e)
             if (e->file->refcount <= 0) {
                 fat_lock();
                 f_close(&e->file->fil);
+                fat_untrack_file(e->file);
                 fat_unlock();
                 kfree(e->file);
             }

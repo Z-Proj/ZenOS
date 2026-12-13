@@ -851,6 +851,7 @@ int main(int argc, char **argv)
         dup2(slave_fd, 2);
         if (slave_fd > 2) close(slave_fd);
         if (master_fd > 2) close(master_fd);
+        setenv("PATH", "/bin:/usr/bin", 0);
         execv("/bin/ash", (char *[]){"/bin/ash", NULL});
         execv("/bin/shell",    (char *[]){"/bin/shell",    NULL});
         execv("/bin/sh",    (char *[]){"/bin/sh",    NULL});

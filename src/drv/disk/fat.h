@@ -88,6 +88,8 @@ int         fat_open_vol         (const char *path, int write, int vol);
 int         fat_create_vol       (const char *path, int vol);
 int         fat_delete_vol       (const char *path, int vol);
 int         fat_rename_vol       (const char *old_path, const char *new_path, int vol);
+void        fat_track_file       (fd_file_t *f);
+void        fat_untrack_file     (fd_file_t *f);
 int         fat_utime_vol        (const char *path, uint64_t mtime, int vol);
 int         fat_mkdir_vol        (const char *path, int vol);
 int         fat_rmdir_vol        (const char *path, int vol);

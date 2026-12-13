@@ -574,7 +574,7 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         tramp[5] = 0x0F;
         tramp[6] = 0x05;
 
-        task->sig_mask |= sa->mask | (1ull << sig);
+        task->sig_mask |= (sa->mask << 1) | (1ull << sig);
         frame[7] = sa->handler;
         frame[8] = S;
         frame[9] = (uint64_t)sig;
@@ -671,7 +671,7 @@ void signal_deliver_on_interrupt(registers_t *regs)
         memcpy((void *)(S + ASYNC_REGS_OFF), regs, sizeof(registers_t));
         fpu_save_state((void *)(S + ASYNC_FPU_OFF));
 
-        task->sig_mask |= sa->mask | (1ull << sig);
+        task->sig_mask |= (sa->mask << 1) | (1ull << sig);
         regs->rip = sa->handler;
         regs->userrsp = S;
         regs->rdi = (uint64_t)sig;
@@ -3289,6 +3289,29 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         return saved_rax;
     }
 
+    case SYSCALL_UMASK:
+    {
+        task_t *cur = sched_current_task();
+        if (!cur)
+            return -1;
+        task_t *owner = task_vm_owner(cur);
+        uint32_t prev = owner->umask;
+        owner->umask = (uint32_t)arg1 & 0777;
+        return prev;
+    }
+
+    case SYSCALL_SIGPENDING:
+    {
+        uint64_t *set = (uint64_t *)arg1;
+        task_t *cur = sched_current_task();
+        if (!cur)
+            return -1;
+        if (!set || !user_range_mapped(cur, (uint64_t)set, sizeof(*set)))
+            return -14;
+        *set = (__atomic_load_n(&cur->sig_pending, __ATOMIC_ACQUIRE) & cur->sig_mask) >> 1;
+        return 0;
+    }
+
     case SYSCALL_SIGPROCMASK:
     {
         int how = (int)arg1;
@@ -3304,7 +3327,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         uint64_t prev = cur->sig_mask;
         if (set)
         {
-            uint64_t v = *set;
+            uint64_t v = *set << 1;
             if (how == 0)
                 cur->sig_mask |= v;
             else if (how == 1)
@@ -3316,7 +3339,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             cur->sig_mask &= ~((1ull << SIGKILL) | (1ull << SIGSTOP));
         }
         if (oldset)
-            *oldset = prev;
+            *oldset = prev >> 1;
         return 0;
     }
 

@@ -887,19 +887,19 @@ static void write_default_cfg(FILE *fp)
 {
     fprintf(fp, "%s\n", CFG_HEADER);
     fprintf(fp, "# path;color;label;args;icon;dock;name\n");
-    fprintf(fp, "# icon : file name inside /lib/harp/icons without .png (spaces become _), or - for a text tile\n");
-    fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
     fprintf(fp, "%s/bin/console;0x2F6FED;CON;;Console;1;Console\n", drive_root);
     fprintf(fp, "%s/bin/classicube;0x191970;MC;;ClassiCube;1;ClassiCube\n", drive_root);
     fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;1;Netsurf\n", drive_root);
     fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
     fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);
     fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;1;DOOM\n", drive_root);
-    fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;0;Ink\n", drive_root);
-    fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;0;Typer\n", drive_root);
+    fprintf(fp, "%s/bin/quake;0x8B4513;QKE;;Quake;1;Quake\n", drive_root);
+    fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;1;Typer\n", drive_root);
+    fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;1;Calculator\n", drive_root);
+    fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;1;Ink\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
-    fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;0;Calculator\n", drive_root);
     fprintf(fp, "%s/bin/vault;0xA0522D;VLT;;Vault;0;Vault\n", drive_root);
+    fprintf(fp, "%s/bin/lite;0xD4A017;ED;;Lite;0;Lite\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)
