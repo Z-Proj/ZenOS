@@ -53,3 +53,6 @@
 - [MicroPython](https://micropython.org/) — A lean and efficient Python 3 implementation.
 - [QuickJS](https://bellard.org/quickjs/) — A small and embeddable JS engine.
 - [SQLite](https://sqlite.org/) — A self-contained, serverless, transactional SQL engine.
+- [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer (GPL).
+- [Lite](https://github.com/rxi/lite) — A lightweight, extensible text editor (MIT).
+- [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library (MIT).

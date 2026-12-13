@@ -4,4 +4,4 @@
 
 > Near complete mlibc support
 
-> Self-hosting, perhaps implies LLVM porting (Far time later)
+> Self-hosting, perhaps implies more porting (Far time later)
