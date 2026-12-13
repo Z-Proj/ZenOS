@@ -899,6 +899,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;0;Typer\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;0;Calculator\n", drive_root);
+    fprintf(fp, "%s/bin/vault;0xA0522D;VLT;;Vault;0;Vault\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

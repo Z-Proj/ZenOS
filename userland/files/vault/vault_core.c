@@ -93,7 +93,7 @@ static int parse_tar(varch_t *a, char *err, size_t cap)
             break;
         size = tar_num(h + 124, 12);
         type = (char)h[156];
-        if (pos + 512 + size > a->tar_len)
+        if (size > a->tar_len - pos - 512)
             size = a->tar_len - pos - 512;
         if (type == 'L')
         {
@@ -111,7 +111,7 @@ static int parse_tar(varch_t *a, char *err, size_t cap)
                 long rec = strtol(p, &sp, 10);
                 if (rec <= 0 || p + rec > end)
                     break;
-                if (sp && *sp == ' ' && !strncmp(sp + 1, "path=", 5))
+                if (sp && p + rec > sp + 6 && *sp == ' ' && !strncmp(sp + 1, "path=", 5))
                 {
                     size_t n = (size_t)(p + rec - (sp + 6)) - 1;
                     if (n > sizeof(longname) - 1)

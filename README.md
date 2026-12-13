@@ -18,11 +18,11 @@
 - Fully local AI (currently Qwen2.5-1.5B, can be any), via [NqM](https://github.com/Rishies2010/NqM)!
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
 - Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
-- Native **C compilation** on the OS with [TinyCC](https://github.com/TinyCC/tinycc)!
+- Port of **LLVM** tools and **NASM, TinyCC**, etc!
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
 - Supports both **EFI** and **BIOS**, and can be installed to disk.
-- **DOOM**, **Lua**, **BusyBox**, **GNUMake**, **MicroPython**, **QuickJS**, **SqLite3**, sound playback and much more
+- **DOOM**, **Quake**, **Lua**, **BusyBox**, **GNUMake**, **MicroPython**, **QuickJS**, **SqLite3**, sound playback and much more
 (Scroll down for screenshots for more attention grab!)
 
 #### Kernel
@@ -56,17 +56,18 @@
 
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
-- **Shell** - shell, rename, settings (Settings)
-- **Core Utils** - [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
-- **System Info** - ps, sysinfo (System About)
-- **Math** - calc, primes, fibonacci, counter
-- **Audio** - audioctl, volume, sfx
-- **Text & UI** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (Custom compositor and server for Zen), terminal (PTY terminal emulator), clock, beep, Glance (Image Viewer), Typer (Text Editor), Ink (Paint), [FIGlet](https://github.com/cmatsuoka/figlet), [Kilo](https://github.com/antirez/kilo), [DOOM](https://github.com/ozkl/doomgeneric), [ClassiCube](https://www.classicube.net), [NqM](https://github.com/Rishies2010/NqM), [rv32](https://github.com/cnlohr/mini-rv32ima), Shelf (File Manager), Calculator, [GB](https://github.com/deltabeard/peanut-gb), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/).
+- **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), Shelf (file manager), Settings, System Info, clock
+- **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite](https://github.com/rxi/lite) (code editor), [Kilo](https://github.com/antirez/kilo)
+- **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima)
+- **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
+- **Audio** - audioctl, volume, sfx, beep
+- **Shell & Core Utils** - Shell, rename, ps, sysinfo, [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
+- **Math & Demos** - calc, primes, fibonacci, counter, hello, [FIGlet](https://github.com/cmatsuoka/figlet)
 - **Compilers** - [Clang and LLD](https://github.com/llvm/llvm-project), [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
-- **Scripting** - [Lua 5.5.0](https://www.lua.org/), [GNU Make](https://www.gnu.org/software/make/)
+- **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), curl, wget, zen package manager, ping
-- **Misc** - hello, init, busybox, install_zen
+- **System** - init, install_zen (disk installer)
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**

@@ -3,10 +3,12 @@
 #include <string.h>
 #include <stdint.h>
 #include <ctype.h>
+#include <strings.h>
 #include <time.h>
 #include <unistd.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 #include "shelf_dialog.h"
 #include "vault_core.h"
 
@@ -90,6 +92,41 @@ static void dir_of(const char *p, char *out, size_t cap)
         snprintf(out, cap, "%.*s", (int)(s - p), p);
 }
 
+static const char *file_icon(const char *name, int is_dir)
+{
+    static const struct
+    {
+        const char *ext;
+        const char *icon;
+    } map[] = {
+        {"txt", "file-text"}, {"md", "file-text"}, {"log", "file-text"}, {"cfg", "file-text"},
+        {"conf", "file-text"}, {"ini", "file-text"}, {"run", "file-text"}, {"json", "file-text"},
+        {"c", "code"}, {"h", "code"}, {"asm", "code"}, {"lua", "code"}, {"py", "code"},
+        {"sh", "code"}, {"js", "code"}, {"css", "code"}, {"html", "code"},
+        {"png", "image"}, {"jpg", "image"}, {"jpeg", "image"}, {"bmp", "image"},
+        {"tga", "image"}, {"gif", "image"}, {"svg", "image"},
+        {"wav", "file-music"}, {"mp3", "file-music"}, {"ogg", "file-music"},
+        {"flac", "file-music"}, {"mid", "file-music"},
+        {"zip", "archive"}, {"tar", "archive"}, {"gz", "archive"}, {"tgz", "archive"},
+        {"xz", "archive"}, {"7z", "archive"},
+    };
+    const char *dot;
+    size_t i;
+    if (is_dir)
+        return "folder";
+    dot = strrchr(base_of(name), '.');
+    if (dot)
+        for (i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+            if (!strcasecmp(dot + 1, map[i].ext))
+                return map[i].icon;
+    return "file";
+}
+
+static int tool_button(struct nk_context *ctx, const char *icon, const char *label)
+{
+    return zicon_nk_button_label(ctx, icon, ZICON_NK_SMALL, label, NK_TEXT_CENTERED);
+}
+
 static void close_archive(void)
 {
     if (arch.kind != VA_NONE)
@@ -144,6 +181,62 @@ static void rebuild_vis(void)
     vis_dirty = 0;
 }
 
+static int in_selected_dir(const char *name)
+{
+    int i;
+    for (i = 0; i < arch.n; i++)
+    {
+        const char *d = arch.e[i].name;
+        size_t len;
+        if (!sel[i] || !arch.e[i].is_dir)
+            continue;
+        len = strlen(d);
+        if (len && !strncmp(name, d, len) && (d[len - 1] == '/' || name[len] == '/'))
+            return 1;
+    }
+    return 0;
+}
+
+static int same_path(const char *a, const char *b)
+{
+    while (*a && *b)
+    {
+        if (tolower((unsigned char)*a) != tolower((unsigned char)*b))
+            return 0;
+        if (*a == '/')
+        {
+            while (*a == '/')
+                a++;
+            while (*b == '/')
+                b++;
+        }
+        else
+        {
+            a++;
+            b++;
+        }
+    }
+    return !*a && !*b;
+}
+
+static void drop_from_list(vlist_t *l, const char *path)
+{
+    int i, kept = 0;
+    for (i = 0; i < l->n; i++)
+    {
+        if (same_path(l->real[i], path))
+        {
+            free(l->real[i]);
+            free(l->name[i]);
+            continue;
+        }
+        l->real[kept] = l->real[i];
+        l->name[kept] = l->name[i];
+        kept++;
+    }
+    l->n = kept;
+}
+
 static void start_extract(int only_selected, const char *dest)
 {
     int i;
@@ -151,7 +244,7 @@ static void start_extract(int only_selected, const char *dest)
     job_idx = (int *)malloc((size_t)(arch.n ? arch.n : 1) * sizeof(int));
     job_n = 0;
     for (i = 0; i < arch.n; i++)
-        if (!only_selected || sel[i])
+        if (!only_selected || sel[i] || in_selected_dir(arch.e[i].name))
             job_idx[job_n++] = i;
     if (!job_n)
     {
@@ -169,6 +262,7 @@ static void start_zip(const char *folder, const char *out)
 {
     vl_free(&zl);
     vl_collect(&zl, folder);
+    drop_from_list(&zl, out);
     if (!zl.n)
     {
         snprintf(status, sizeof(status), "That folder has no files to add.");
@@ -349,35 +443,37 @@ int main(int argc, char **argv)
         if (nk_begin(ctx, "Vault", nk_rect(0, 0, WIN_W, WIN_H), NK_WINDOW_NO_SCROLLBAR))
         {
             nk_layout_row_dynamic(ctx, 28, 6);
-            if (nk_button_label(ctx, "Open") && job == JOB_NONE)
+            if (tool_button(ctx, "folder-open", "Open") && job == JOB_NONE)
                 start_dialog(DLG_OPEN);
-            if (nk_button_label(ctx, "New Zip") && job == JOB_NONE)
+            if (tool_button(ctx, "file-plus", "New Zip") && job == JOB_NONE)
                 start_dialog(DLG_NEW_DIR);
-            if (nk_button_label(ctx, "Extract Sel.") && job == JOB_NONE && arch.kind != VA_NONE)
+            if (tool_button(ctx, "file-export", "Extract") && job == JOB_NONE && arch.kind != VA_NONE)
             {
                 if (selected_count())
                     start_dialog(DLG_EXTRACT_SEL);
                 else
                     snprintf(status, sizeof(status), "Select some entries first.");
             }
-            if (nk_button_label(ctx, "Extract All") && job == JOB_NONE && arch.kind != VA_NONE)
+            if (tool_button(ctx, "archive", "Extract All") && job == JOB_NONE && arch.kind != VA_NONE)
                 start_dialog(DLG_EXTRACT_ALL);
-            if (nk_button_label(ctx, "Select All") && arch.kind != VA_NONE)
+            if (tool_button(ctx, "check-circle", "Select All") && arch.kind != VA_NONE)
             {
                 int i;
                 for (i = 0; i < nvis; i++)
                     sel[vis[i]] = 1;
             }
-            if (nk_button_label(ctx, "Select None") && arch.kind != VA_NONE)
+            if (tool_button(ctx, "x-circle", "Clear") && arch.kind != VA_NONE)
                 memset(sel, 0, (size_t)arch.n);
 
             nk_layout_row_template_begin(ctx, 26);
-            nk_layout_row_template_push_static(ctx, 44);
+            nk_layout_row_template_push_static(ctx, 24);
             nk_layout_row_template_push_variable(ctx, 120);
+            nk_layout_row_template_push_static(ctx, 24);
             nk_layout_row_template_push_static(ctx, 190);
             nk_layout_row_template_end(ctx);
-            nk_label(ctx, "Filter", NK_TEXT_LEFT);
+            zicon_nk_icon(ctx, "archive", ZICON_NK_SMALL, ctx->style.text.color);
             nk_label(ctx, arch.kind != VA_NONE ? base_of(arch.path) : "No archive open", NK_TEXT_LEFT);
+            zicon_nk_icon(ctx, "search", ZICON_NK_SMALL, ctx->style.text.color);
             {
                 nk_flags f = nk_edit_string(ctx, NK_EDIT_FIELD, filter, &filter_len, 63,
                                             nk_filter_default);
@@ -414,7 +510,8 @@ int main(int argc, char **argv)
                         ventry_t *e = &arch.e[vis[i]];
                         char a[32], b[32], c[16];
                         nk_bool s = sel[vis[i]] ? nk_true : nk_false;
-                        if (nk_selectable_label(ctx, e->name, NK_TEXT_LEFT, &s))
+                        if (zicon_nk_selectable(ctx, file_icon(e->name, e->is_dir), ZICON_NK_SMALL, e->name,
+                                                NK_TEXT_LEFT, &s))
                             sel[vis[i]] = s ? 1 : 0;
                         if (e->is_dir)
                         {
@@ -432,8 +529,8 @@ int main(int argc, char **argv)
                             else
                                 snprintf(c, sizeof(c), "-");
                             nk_label(ctx, a, NK_TEXT_RIGHT);
-                            nk_label(ctx, b, NK_TEXT_RIGHT);
-                            nk_label(ctx, c, NK_TEXT_RIGHT);
+                            nk_label(ctx, arch.kind == VA_TAR ? "-" : b, NK_TEXT_RIGHT);
+                            nk_label(ctx, arch.kind == VA_TAR ? "-" : c, NK_TEXT_RIGHT);
                         }
                     }
                     nk_list_view_end(&view);
