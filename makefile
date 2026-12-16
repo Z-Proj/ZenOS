@@ -246,7 +246,7 @@ qemu:
 	-smp 2 \
 	-serial stdio \
 	-netdev user,id=net0 \
-	-display sdl \
+	-display sdl,grab-mod=rctrl \
 	-device e1000,netdev=net0 \
 	-enable-kvm \
 	-cpu host \
@@ -271,7 +271,7 @@ qemuExtended:
 	-smp 4 \
 	-serial stdio \
 	-netdev user,id=net0 \
-	-display sdl \
+	-display sdl,grab-mod=rctrl \
 	-device e1000,netdev=net0 \
 	-enable-kvm \
 	-cpu host \

@@ -56,3 +56,5 @@
 - [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer (GPL).
 - [Lite](https://github.com/rxi/lite) — A lightweight, extensible text editor (MIT).
 - [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library (MIT).
+- [Simon Tatham's Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) — Collection of small one-player puzzle games.
+- [MuPDF](https://github.com/ArtifexSoftware/mupdf) — PDF, XPS, EBook etc. viewer.

@@ -72,8 +72,8 @@
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
 - **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), Shelf (file manager), Settings, System Info, clock
-- **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite](https://github.com/rxi/lite) (code editor), [Kilo](https://github.com/antirez/kilo)
-- **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima)
+- **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite](https://github.com/rxi/lite) (code editor), [Kilo](https://github.com/antirez/kilo), [MuPDF](https://github.com/ArtifexSoftware/mupdf)
+- **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima), [Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
 - **Audio** - audioctl, volume, sfx, beep
 - **Shell & Core Utils** - Shell, rename, ps, sysinfo, [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
@@ -95,6 +95,7 @@ A separate `Storage.vhd` is present for storage.
 Run `make help` first to see available build commands. The full walkthrough (dependencies, running, disk images) is in [docs/BUILDING.md](docs/BUILDING.md). If you want to get a program running on ZenOS, read [docs/PORTING.md](docs/PORTING.md).
 
 - **Build everything:** `make all` from the repo root. Some steps require additional cloning, so have network present.
+- First build will take a few minutes, subsequent buulds should take much lesser time.
 - Missing dependencies will be reported. Install them and continue.
 - Once `make all` succeeds, you will be ready to run it via `make qemu`, or set up VirtualBox (you need to do it on your own, tips below).
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)
