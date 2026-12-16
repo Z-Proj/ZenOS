@@ -38,6 +38,9 @@ typedef enum
     FD_UNIX_SOCK,
     FD_STDIO,
     FD_INET_SOCK,
+    FD_SHM,
+    FD_EVENTFD,
+    FD_EPOLL,
 } fd_type_t;
 
 #define PTY_BUF_SIZE 8192
@@ -125,12 +128,16 @@ typedef struct fd_dir
 } fd_dir_t;
 
 struct dev_entry;
+struct shm_obj;
+struct eventfd_obj;
+struct epoll_obj;
 
 typedef struct
 {
     fd_type_t type;
     int used;
     int cloexec;
+    uint8_t nonblock;
     union
     {
         fd_file_t *file;
@@ -140,6 +147,9 @@ typedef struct
         pty_buf_t *pty;
         unix_sock_t *usock;
         struct zsock *isock;
+        struct shm_obj *shm;
+        struct eventfd_obj *eventfd;
+        struct epoll_obj *epoll;
         int stdio_fd;
     };
 } fd_entry_t;
@@ -158,5 +168,6 @@ void fd_table_close_all(fd_table_t *t);
 int fd_alloc(fd_table_t *t);
 int fd_alloc_from(fd_table_t *t, int minfd);
 int fd_close(fd_table_t *t, int fd);
+void fd_entry_release(fd_entry_t *e);
 
 #endif

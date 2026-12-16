@@ -336,8 +336,13 @@ static int try_grow_user_stack(registers_t *regs)
 
 void isr_handler(registers_t *regs)
 {
-    if (regs->int_no == PAGE_FAULT && try_grow_user_stack(regs))
-        return;
+    if (regs->int_no == PAGE_FAULT)
+    {
+        uint64_t fault_addr;
+        asm volatile("mov %%cr2, %0" : "=r"(fault_addr));
+        if (vm_handle_fault(fault_addr, regs->err_code) || try_grow_user_stack(regs))
+            return;
+    }
 
     if (regs->int_no < 32 && (regs->cs & 3))
     {

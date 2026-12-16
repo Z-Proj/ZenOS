@@ -13,22 +13,37 @@
 
 ---
 
-### Cool Stuff (to grab your attention!):
+### Eye-catchers:
 
 - Fully local AI (currently Qwen2.5-1.5B, can be any), via [NqM](https://github.com/Rishies2010/NqM)!
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
-- Port of **Minecraft Alpha!** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
+- Port of **Minecraft Classic-compatible client** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
 - Port of **LLVM** tools and **NASM, TinyCC**, etc!
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
-- Supports both **EFI** and **BIOS**, and can be installed to disk.
+- Supports both **EFI** and **BIOS**, and can be installed to disk. COW support.
 - **DOOM**, **Quake**, **Lua**, **BusyBox**, **GNUMake**, **MicroPython**, **QuickJS**, **SqLite3**, sound playback and much more
 (Scroll down for screenshots for more attention grab!)
+
+---
+
+## Showcase
+
+<table>
+  <tr>
+    <td><img alt="1" src="https://github.com/user-attachments/assets/8ff742ab-d8a6-43c4-b624-ec73b0814778" /></td>
+    <td><img alt="2" src="https://github.com/user-attachments/assets/a336b534-e855-4e9b-9378-99277d74d493" /></td>
+  </tr>
+  <tr>
+    <td><img alt="3" src="https://github.com/user-attachments/assets/5b416dcd-678f-496a-9878-fdfa7b99e8e1" /></td>
+    <td><img alt="4" src="https://github.com/user-attachments/assets/f7874866-a396-4b92-8c11-b975dfae74a2" /></td>
+  </tr>
+</table>
 
 #### Kernel
 
 - x86_64 monolithic
-- Preemptive round-robin SMP scheduler
+- Preemptive RR SMP scheduler
 
 #### Hardware & Drivers
 
@@ -100,21 +115,6 @@ All good contributions are welcome. Check [ISSUES.md](https://github.com/Z-Proj/
 ### License
 
 - **ZenOS** is released under the terms of the **MIT License** : Read **[LICENSE](https://github.com/Z-Proj/ZenOS/blob/main/LICENSE)** for the full document.
-
----
-
-## Showcase
-
-<table>
-  <tr>
-    <td><img alt="1" src="https://github.com/user-attachments/assets/8ff742ab-d8a6-43c4-b624-ec73b0814778" /></td>
-    <td><img alt="2" src="https://github.com/user-attachments/assets/a336b534-e855-4e9b-9378-99277d74d493" /></td>
-  </tr>
-  <tr>
-    <td><img alt="3" src="https://github.com/user-attachments/assets/5b416dcd-678f-496a-9878-fdfa7b99e8e1" /></td>
-    <td><img alt="4" src="https://github.com/user-attachments/assets/f7874866-a396-4b92-8c11-b975dfae74a2" /></td>
-  </tr>
-</table>
 
 ---
 

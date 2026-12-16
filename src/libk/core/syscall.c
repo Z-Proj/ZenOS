@@ -35,6 +35,9 @@
 #include "../../cpu/smp.h"
 #include "../string.h"
 #include "mem.h"
+#include "shm.h"
+#include "eventfd.h"
+#include "epoll.h"
 #include "socket.h"
 #include "unix_sock.h"
 
@@ -84,11 +87,50 @@ static shm_region_t shm_table[SHM_MAX];
 #define ZEN_POLLHUP 0x0010
 #define ZEN_POLLNVAL 0x0020
 
+#define ZEN_EPOLLRDHUP 0x2000u
+#define ZEN_EPOLLONESHOT 0x40000000u
+#define ZEN_EFD_SEMAPHORE 1
+#define ZEN_EFD_NONBLOCK 04000
+#define ZEN_FD_CLOEXEC_FLAG 02000000
+
 typedef struct
 {
     uint16_t family;
     char path[108];
 } sa_un_t;
+
+typedef struct
+{
+    uint64_t addr;
+    uint64_t length;
+    int32_t prot;
+    int32_t flags;
+    int32_t fd;
+    int32_t pad;
+    uint64_t offset;
+} zen_mmap_fd_args_t;
+
+typedef struct
+{
+    void *base;
+    uint64_t len;
+} zen_iovec_t;
+
+typedef struct
+{
+    uint64_t iov;
+    uint64_t iovlen;
+    uint64_t fds;
+    uint32_t nfds;
+    int32_t flags;
+    uint64_t name;
+    uint32_t namelen;
+    uint32_t pad;
+} zen_unix_msg_t;
+
+#define ZEN_MSG_DONTWAIT 0x40
+#define ZEN_MSG_CMSG_CLOEXEC 0x40000000
+#define ZEN_MSG_CTRUNC 0x8
 
 typedef struct
 {
@@ -171,35 +213,21 @@ static uint64_t user_page_flags_from_prot(int prot)
     return flags;
 }
 
-static int user_range_is_free(page_table_t *pml4, uint64_t start, size_t pages)
+static uint64_t user_pte_flags_from_prot(int prot)
 {
-    if (!pml4)
-        return 0;
-
-    for (size_t i = 0; i < pages; i++)
-    {
-        if (virt_to_phys(pml4, start + i * PAGE_SIZE))
-            return 0;
-    }
-
-    return 1;
+    uint64_t flags = PAGE_USER;
+    if (prot & 0x2)
+        flags |= PAGE_WRITABLE;
+    if (!(prot & 0x7))
+        flags |= PAGE_PROTNONE;
+    return flags;
 }
 
 static void user_unmap_range(task_t *task, uint64_t start, size_t pages)
 {
     if (!task || !task->pml4)
         return;
-
-    for (size_t i = 0; i < pages; i++)
-    {
-        uint64_t virt = start + i * PAGE_SIZE;
-        uint64_t phys = virt_to_phys(task->pml4, virt);
-        if (phys)
-        {
-            free_page(phys);
-            unmap_page(task->pml4, virt);
-        }
-    }
+    vm_unmap_range(task->pml4, start, pages);
 }
 
 static uint64_t user_find_mmap_range(task_t *task, uint64_t hint, size_t pages)
@@ -212,16 +240,20 @@ static uint64_t user_find_mmap_range(task_t *task, uint64_t hint, size_t pages)
     if (start < USER_MMAP_START)
         start = USER_MMAP_START;
 
-    for (uint64_t base = start; base + size <= USER_MMAP_END; base += PAGE_SIZE)
+    for (uint64_t base = start; base + size <= USER_MMAP_END;)
     {
-        if (user_range_is_free(task->pml4, base, pages))
+        int used = vm_range_last_used(task->pml4, base, pages);
+        if (used < 0)
             return base;
+        base += (uint64_t)(used + 1) * PAGE_SIZE;
     }
 
-    for (uint64_t base = USER_MMAP_START; base + size <= start; base += PAGE_SIZE)
+    for (uint64_t base = USER_MMAP_START; base + size <= start;)
     {
-        if (user_range_is_free(task->pml4, base, pages))
+        int used = vm_range_last_used(task->pml4, base, pages);
+        if (used < 0)
             return base;
+        base += (uint64_t)(used + 1) * PAGE_SIZE;
     }
 
     return 0;
@@ -234,7 +266,7 @@ static int write_user_u64(task_t *task, uint64_t uaddr, uint64_t value)
 
     uint64_t page0 = uaddr & ~(uint64_t)(PAGE_SIZE - 1);
     uint64_t off0 = uaddr & (PAGE_SIZE - 1);
-    uint64_t phys0 = virt_to_phys(task->pml4, page0);
+    uint64_t phys0 = vm_user_phys(task->pml4, page0, 1);
     if (!phys0)
         return -14;
 
@@ -252,7 +284,7 @@ static int write_user_u64(task_t *task, uint64_t uaddr, uint64_t value)
     memcpy(dst0, bytes, first);
 
     uint64_t page1 = page0 + PAGE_SIZE;
-    uint64_t phys1 = virt_to_phys(task->pml4, page1);
+    uint64_t phys1 = vm_user_phys(task->pml4, page1, 1);
     if (!phys1)
         return -14;
 
@@ -272,6 +304,14 @@ static int map_user_page_checked(page_table_t *pml4, uint64_t virt, uint64_t phy
 
     return 0;
 }
+
+typedef struct __attribute__((packed))
+{
+    uint32_t events;
+    uint64_t data;
+} zen_epoll_event_t;
+
+static int epoll_collect(task_t *task, epoll_obj_t *ep, zen_epoll_event_t *out, int max, int dry);
 
 static int poll_entry_once(task_t *task, pollfd_t *pfd)
 {
@@ -299,6 +339,7 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
     switch (e->type)
     {
     case FD_FILE:
+    case FD_SHM:
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
         break;
     case FD_DIR:
@@ -364,7 +405,7 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
     case FD_UNIX_SOCK:
     {
         uint64_t flags = spinlock_acquire_irqsave(&e->usock->lock);
-        if ((pfd->events & ZEN_POLLIN) && (e->usock->rcount > 0 || e->usock->read_closed))
+        if ((pfd->events & ZEN_POLLIN) && (e->usock->rcount > 0 || e->usock->rec_count > 0 || e->usock->read_closed))
             pfd->revents |= ZEN_POLLIN;
         if ((pfd->events & ZEN_POLLOUT) && e->usock->peer && !e->usock->peer->read_closed)
             pfd->revents |= ZEN_POLLOUT;
@@ -386,12 +427,86 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
             pfd->revents |= ZEN_POLLHUP;
         break;
     }
+    case FD_EVENTFD:
+        if ((pfd->events & ZEN_POLLIN) && eventfd_obj_readable(e->eventfd))
+            pfd->revents |= ZEN_POLLIN;
+        if ((pfd->events & ZEN_POLLOUT) && eventfd_obj_writable(e->eventfd))
+            pfd->revents |= ZEN_POLLOUT;
+        break;
+    case FD_EPOLL:
+        if ((pfd->events & ZEN_POLLIN) && epoll_collect(task, e->epoll, NULL, 1, 1) > 0)
+            pfd->revents |= ZEN_POLLIN;
+        break;
     default:
         pfd->revents = ZEN_POLLNVAL;
         break;
     }
 
     return pfd->revents != 0;
+}
+
+static int epoll_collect(task_t *task, epoll_obj_t *ep, zen_epoll_event_t *out, int max, int dry)
+{
+    int n = 0;
+    uint64_t f = spinlock_acquire_irqsave(&ep->lock);
+    uint32_t i = 0;
+    while (i < ep->count && n < max)
+    {
+        epoll_item_t *it = &ep->items[i];
+        int valid = 1;
+        if (it->fd >= TASK_MAX_FDS)
+            valid = 0;
+        else if (task->fd_table && (it->fd >= 3 || task->fd_table->entries[it->fd].used))
+        {
+            fd_entry_t *fe = &task->fd_table->entries[it->fd];
+            valid = fe->used && (int)fe->type == it->type;
+        }
+        else if (it->fd >= 3)
+            valid = 0;
+        if (!valid)
+        {
+            ep->items[i] = ep->items[--ep->count];
+            continue;
+        }
+        if (!it->armed)
+        {
+            i++;
+            continue;
+        }
+
+        pollfd_t p;
+        p.fd = it->fd;
+        p.events = (int16_t)(it->events & (ZEN_POLLIN | ZEN_POLLOUT));
+        p.revents = 0;
+        poll_entry_once(task, &p);
+
+        uint32_t rev = (uint32_t)(uint16_t)p.revents & (it->events | ZEN_POLLERR | ZEN_POLLHUP);
+        if ((it->events & ZEN_EPOLLRDHUP) && (p.revents & ZEN_POLLHUP))
+            rev |= ZEN_EPOLLRDHUP;
+        if (p.revents & ZEN_POLLNVAL)
+            rev = 0;
+        if (rev)
+        {
+            if (out && !dry)
+            {
+                out[n].events = rev;
+                out[n].data = it->data;
+            }
+            n++;
+            if (!dry && (it->events & ZEN_EPOLLONESHOT))
+                it->armed = 0;
+        }
+        i++;
+    }
+    spinlock_release_irqrestore(&ep->lock, f);
+    return n;
+}
+
+static int epoll_type_ok(int type)
+{
+    return type == FD_STDIO || type == FD_PIPE_READ || type == FD_PIPE_WRITE || type == FD_PTY_MASTER ||
+           type == FD_PTY_SLAVE || type == FD_UNIX_SOCK || type == FD_INET_SOCK || type == FD_EVENTFD ||
+           type == FD_DEV;
 }
 
 static zsock_t *inet_sock_from_fd(int fd)
@@ -480,12 +595,7 @@ static int user_range_mapped(task_t *task, uint64_t addr, uint64_t len)
         return 0;
     uint64_t first = addr & ~(uint64_t)(PAGE_SIZE - 1);
     uint64_t last = (addr + len - 1) & ~(uint64_t)(PAGE_SIZE - 1);
-    for (uint64_t v = first; v <= last; v += PAGE_SIZE)
-    {
-        if (!virt_to_phys(task->pml4, v))
-            return 0;
-    }
-    return 1;
+    return vm_range_accessible(task->pml4, first, (size_t)((last - first) / PAGE_SIZE) + 1);
 }
 
 #define ZEN_SA_ONSTACK (1ull << 3)
@@ -1671,6 +1781,17 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             int r = unix_sock_read(e->usock, buffer, size);
             return r < 0 ? -11 : r;
         }
+        if (e->type == FD_EVENTFD)
+        {
+            if (size < 8)
+                return -22;
+            uint64_t val = 0;
+            int64_t er = eventfd_obj_read(e->eventfd, &val, e->nonblock);
+            if (er < 0)
+                return er;
+            memcpy(buffer, &val, 8);
+            return 8;
+        }
         if (e->type == FD_PIPE_READ)
         {
             uint8_t *cbuf = (uint8_t *)buffer;
@@ -1685,6 +1806,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     spinlock_release_irqrestore(&e->pipe->lock, rflags);
                     if (write_closed || n > 0)
                         break;
+                    if (e->nonblock)
+                        return -11;
                     sched_wait_io(seq, 20);
                     continue;
                 }
@@ -1722,7 +1845,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             kfree(kbuf);
             return (int64_t)total;
         }
-        if (e->type != FD_FILE)
+        if (e->type != FD_FILE && e->type != FD_SHM)
             return e->type == FD_DIR ? -21 : -9;
         if (size == 0)
             return 0;
@@ -1816,6 +1939,14 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             int r = unix_sock_write(e->usock, buffer, size);
             return r < 0 ? -32 : r;
         }
+        if (e->type == FD_EVENTFD)
+        {
+            if (size < 8)
+                return -22;
+            uint64_t val;
+            memcpy(&val, buffer, 8);
+            return eventfd_obj_write(e->eventfd, val, e->nonblock);
+        }
         if (e->type == FD_PIPE_WRITE)
         {
             const uint8_t *cbuf = (const uint8_t *)buffer;
@@ -1846,6 +1977,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                         break;
                     }
                     spinlock_release_irqrestore(&e->pipe->lock, rflags);
+                    if (e->nonblock)
+                        return total ? (int64_t)total : -11;
                     sched_wait_io(seq, 20);
                 }
             }
@@ -1860,7 +1993,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 return -5;
             return (int64_t)size;
         }
-        if (e->type != FD_FILE)
+        if (e->type != FD_FILE && e->type != FD_SHM)
             return e->type == FD_DIR ? -21 : -9;
         if (size == 0)
             return 0;
@@ -1919,7 +2052,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         fd_entry_t *e = &cur->fd_table->entries[fd];
         if (!e->used)
             return -9;
-        if (e->type != FD_FILE)
+        if (e->type != FD_FILE && e->type != FD_SHM)
             return -29;
         return vfs_lseek_entry(e, offset, whence);
     }
@@ -1974,6 +2107,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (fd < 0 || fd >= TASK_MAX_FDS)
             return -9;
         fd_entry_t *e = &cur->fd_table->entries[fd];
+        if (e->used && e->type == FD_SHM)
+            return shm_obj_resize(e->shm, size);
         if (!e->used || e->type != FD_FILE)
             return -9;
         return vfs_truncate_entry(e, size) < 0 ? -5 : 0;
@@ -2298,6 +2433,17 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             st->st_blksize = 512;
             return 0;
         }
+        if (e->type == FD_SHM)
+        {
+            uint32_t shm_sz = vfs_size_entry(e);
+            st->st_mode = 0100600;
+            st->st_ino = (uint32_t)(uintptr_t)e->shm;
+            st->st_nlink = 1;
+            st->st_size = shm_sz;
+            st->st_blksize = PAGE_SIZE;
+            st->st_blocks = (shm_sz + 511) / 512;
+            return 0;
+        }
         if (e->type != FD_FILE)
             return -9;
         uint32_t sz = vfs_size_entry(e);
@@ -2477,7 +2623,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
         size_t pages = (length + PAGE_SIZE - 1) / PAGE_SIZE;
         uint64_t virt_start = 0;
-        uint64_t page_flags = user_page_flags_from_prot(prot);
+        uint64_t page_flags = user_pte_flags_from_prot(prot);
 
         if (flags & 0x10)
         {
@@ -2499,23 +2645,92 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         for (size_t i = 0; i < pages; i++)
         {
             uint64_t virt = virt_start + (i * PAGE_SIZE);
-            uint64_t phys = alloc_page();
-            if (!phys)
+            if (vm_set_lazy(current->pml4, virt, page_flags) < 0)
             {
                 user_unmap_range(current, virt_start, mapped_pages);
-                return -1;
-            }
-            memset((void *)(phys + KERNEL_VIRT_OFFSET), 0, PAGE_SIZE);
-            if (map_user_page_checked(current->pml4, virt, phys, page_flags) < 0)
-            {
-                free_page(phys);
-                user_unmap_range(current, virt_start, mapped_pages);
-                return -1;
+                return -12;
             }
             mapped_pages++;
         }
 
         if (!(flags & 0x10))
+            task_vm_owner(current)->mmap_base = virt_start + (uint64_t)pages * PAGE_SIZE;
+        return virt_start;
+    }
+
+    case SYSCALL_MMAP_FD:
+    {
+        zen_mmap_fd_args_t *args = (zen_mmap_fd_args_t *)arg1;
+        task_t *current = sched_current_task();
+        if (!args || !current || !current->pml4 || !current->fd_table)
+            return -22;
+        if (args->fd < 0 || args->fd >= TASK_MAX_FDS)
+            return -9;
+        fd_entry_t *fe = &current->fd_table->entries[args->fd];
+        if (!fe->used)
+            return -9;
+        if (fe->type != FD_SHM)
+            return -19;
+        if (args->length == 0 || (args->offset & (PAGE_SIZE - 1)))
+            return -22;
+
+        int shared = (args->flags & 0x01) != 0;
+        size_t pages = (args->length + PAGE_SIZE - 1) / PAGE_SIZE;
+        uint64_t first = args->offset / PAGE_SIZE;
+        uint64_t page_flags = user_page_flags_from_prot(args->prot);
+        if (shared)
+            page_flags |= PAGE_SHARED;
+
+        uint64_t virt_start = 0;
+        if (args->flags & 0x10)
+        {
+            virt_start = args->addr;
+            if ((virt_start & (PAGE_SIZE - 1)) || virt_start < USER_MMAP_START ||
+                virt_start + (uint64_t)pages * PAGE_SIZE > USER_MMAP_END)
+                return -22;
+            user_unmap_range(current, virt_start, pages);
+        }
+        else
+        {
+            virt_start = user_find_mmap_range(current, args->addr, pages);
+            if (!virt_start)
+                return -12;
+        }
+
+        size_t mapped_pages = 0;
+        for (size_t i = 0; i < pages; i++)
+        {
+            uint64_t src = shm_obj_page(fe->shm, first + i);
+            if (!src)
+            {
+                user_unmap_range(current, virt_start, mapped_pages);
+                return -22;
+            }
+
+            uint64_t phys = src;
+            if (shared)
+                page_ref(src);
+            else
+            {
+                phys = alloc_page();
+                if (!phys)
+                {
+                    user_unmap_range(current, virt_start, mapped_pages);
+                    return -12;
+                }
+                memcpy((void *)(phys + KERNEL_VIRT_OFFSET), (void *)(src + KERNEL_VIRT_OFFSET), PAGE_SIZE);
+            }
+
+            if (map_user_page_checked(current->pml4, virt_start + i * PAGE_SIZE, phys, page_flags) < 0)
+            {
+                free_page(phys);
+                user_unmap_range(current, virt_start, mapped_pages);
+                return -12;
+            }
+            mapped_pages++;
+        }
+
+        if (!(args->flags & 0x10))
             task_vm_owner(current)->mmap_base = virt_start + (uint64_t)pages * PAGE_SIZE;
         return virt_start;
     }
@@ -2551,16 +2766,137 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (!current || !current->pml4 || ((uint64_t)addr & (PAGE_SIZE - 1)) || length == 0)
             return -1;
 
-        size_t pages = (length + PAGE_SIZE - 1) / PAGE_SIZE;
-        uint64_t page_flags = user_page_flags_from_prot(prot);
+        if (prot & ~7)
+            return -22;
 
-        for (size_t i = 0; i < pages; i++)
-        {
-            if (protect_page(current->pml4, (uint64_t)addr + i * PAGE_SIZE, page_flags) < 0)
-                return -1;
-        }
+        size_t pages = (length + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (vm_protect_range(current->pml4, (uint64_t)addr, pages, prot) < 0)
+            return -12;
 
         return 0;
+    }
+
+    case SYSCALL_MADVISE:
+    {
+        uint64_t addr = arg1;
+        size_t length = (size_t)arg2;
+        int advice = (int)arg3;
+
+        task_t *current = sched_current_task();
+        if (!current || !current->pml4 || (addr & (PAGE_SIZE - 1)))
+            return -22;
+        if (length == 0)
+            return 0;
+
+        size_t pages = (length + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (addr < USER_MMAP_START || addr >= USER_MMAP_END ||
+            (uint64_t)pages > (USER_MMAP_END - addr) / PAGE_SIZE)
+            return -12;
+
+        if (advice == 4 || advice == 8 || advice == 9)
+        {
+            vm_discard_range(current->pml4, addr, pages);
+            return 0;
+        }
+        if ((advice >= 0 && advice <= 3) || (advice >= 10 && advice <= 21))
+            return 0;
+        return -22;
+    }
+
+    case SYSCALL_MREMAP:
+    {
+        task_t *current = sched_current_task();
+        uint64_t old_addr = arg1;
+        size_t old_size = (size_t)arg2;
+        size_t new_size = (size_t)arg3;
+        int mflags = (int)arg4;
+        uint64_t new_addr = arg5;
+
+        if (!current || !current->pml4 || (old_addr & (PAGE_SIZE - 1)) || !old_size || !new_size || (mflags & ~3))
+            return -22;
+        if ((mflags & 2) && !(mflags & 1))
+            return -22;
+
+        size_t old_pages = (old_size + PAGE_SIZE - 1) / PAGE_SIZE;
+        size_t new_pages = (new_size + PAGE_SIZE - 1) / PAGE_SIZE;
+        if (old_addr < USER_MMAP_START || old_addr >= USER_MMAP_END ||
+            (uint64_t)old_pages > (USER_MMAP_END - old_addr) / PAGE_SIZE)
+            return -22;
+        if (!vm_range_all_mapped(current->pml4, old_addr, old_pages))
+            return -14;
+
+        uint64_t last_pte = vm_get_pte(current->pml4, old_addr + (uint64_t)(old_pages - 1) * PAGE_SIZE);
+        uint64_t fill = last_pte & (PAGE_USER | PAGE_WRITABLE | PAGE_PROTNONE);
+        if (last_pte & PAGE_COW)
+            fill |= PAGE_WRITABLE;
+
+        uint64_t dest = 0;
+        if (mflags & 2)
+        {
+            if ((new_addr & (PAGE_SIZE - 1)) || new_addr < USER_MMAP_START ||
+                new_addr >= USER_MMAP_END || (uint64_t)new_pages > (USER_MMAP_END - new_addr) / PAGE_SIZE)
+                return -22;
+            if (new_addr < old_addr + (uint64_t)old_pages * PAGE_SIZE &&
+                old_addr < new_addr + (uint64_t)new_pages * PAGE_SIZE)
+                return -22;
+            vm_unmap_range(current->pml4, new_addr, new_pages);
+            dest = new_addr;
+        }
+        else
+        {
+            if (new_pages == old_pages)
+                return old_addr;
+            if (new_pages < old_pages)
+            {
+                vm_unmap_range(current->pml4, old_addr + (uint64_t)new_pages * PAGE_SIZE, old_pages - new_pages);
+                return old_addr;
+            }
+
+            size_t extra = new_pages - old_pages;
+            uint64_t tail = old_addr + (uint64_t)old_pages * PAGE_SIZE;
+            if (tail + (uint64_t)extra * PAGE_SIZE <= USER_MMAP_END &&
+                vm_range_last_used(current->pml4, tail, extra) < 0)
+            {
+                for (size_t i = 0; i < extra; i++)
+                {
+                    if (vm_set_lazy(current->pml4, tail + (uint64_t)i * PAGE_SIZE, fill) < 0)
+                    {
+                        vm_unmap_range(current->pml4, tail, i);
+                        return -12;
+                    }
+                }
+                return old_addr;
+            }
+
+            if (!(mflags & 1))
+                return -12;
+            dest = user_find_mmap_range(current, 0, new_pages);
+            if (!dest)
+                return -12;
+        }
+
+        size_t keep = old_pages < new_pages ? old_pages : new_pages;
+        int moved_present = 0;
+        for (size_t i = 0; i < keep; i++)
+        {
+            int r = vm_move_page(current->pml4, old_addr + (uint64_t)i * PAGE_SIZE, dest + (uint64_t)i * PAGE_SIZE);
+            if (r < 0)
+                return -12;
+            if (r > 0)
+                moved_present = 1;
+        }
+        for (size_t i = keep; i < new_pages; i++)
+        {
+            if (vm_set_lazy(current->pml4, dest + (uint64_t)i * PAGE_SIZE, fill) < 0)
+                return -12;
+        }
+        if (old_pages > keep)
+            vm_unmap_range(current->pml4, old_addr + (uint64_t)keep * PAGE_SIZE, old_pages - keep);
+        if (moved_present)
+            tlb_shootdown();
+        if (!(mflags & 2))
+            task_vm_owner(current)->mmap_base = dest + (uint64_t)new_pages * PAGE_SIZE;
+        return dest;
     }
 
     case SYSCALL_GETTIMEOFDAY:
@@ -2868,9 +3204,15 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 fe->file->flags = (fe->file->flags & ~(02000 | 04000)) | ((int)arg3 & (02000 | 04000));
                 return 0;
             }
+            int nb = fe->nonblock || (fe->type == FD_UNIX_SOCK && fe->usock && fe->usock->nonblock);
             if (arg2 == 3)
+            {
+                fe->nonblock = ((int)arg3 & 04000) != 0;
+                if (fe->type == FD_UNIX_SOCK && fe->usock)
+                    unix_sock_set_nonblock(fe->usock, fe->nonblock);
                 return 0;
-            return fe->type == FD_PIPE_READ ? 0 : (fe->type == FD_PIPE_WRITE ? 1 : 2);
+            }
+            return (fe->type == FD_PIPE_READ ? 0 : (fe->type == FD_PIPE_WRITE ? 1 : 2)) | (nb ? 04000 : 0);
         }
         if (arg2 == 0)
         {
@@ -3620,6 +3962,15 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (e->type == FD_STDIO)
             return (uint64_t)(int64_t)tty_console_ioctl(req, argp);
 
+        if (req == ZEN_FIONBIO && argp && e->type != FD_DEV && e->type != FD_INET_SOCK)
+        {
+            int on = *(int *)argp != 0;
+            e->nonblock = on;
+            if (e->type == FD_UNIX_SOCK && e->usock)
+                unix_sock_set_nonblock(e->usock, on);
+            return 0;
+        }
+
         if (e->type == FD_PTY_MASTER || e->type == FD_PTY_SLAVE)
         {
             pty_buf_t *pty = e->pty;
@@ -3916,7 +4267,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         int cloexec = !!(type & UNIX_SOCK_CLOEXEC);
         if (domain != UNIX_AF_LOCAL)
             return -97;
-        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM)
+        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM && base_type != UNIX_SOCK_SEQPACKET)
             return -93;
         unix_sock_t *s = unix_sock_alloc();
         if (!s)
@@ -4097,6 +4448,330 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         return r < 0 ? -11 : r;
     }
 
+    case SYSCALL_MEMFD_CREATE:
+    {
+        task_t *cur = sched_current_task();
+        unsigned int mflags = (unsigned int)arg2;
+        if (!cur || !cur->fd_table)
+            return -22;
+        if (mflags & ~3u)
+            return -22;
+        shm_obj_t *obj = shm_obj_create();
+        if (!obj)
+            return -12;
+        int fd = fd_alloc(cur->fd_table);
+        if (fd < 0)
+        {
+            shm_obj_release(obj);
+            return -24;
+        }
+        fd_entry_t *fe = &cur->fd_table->entries[fd];
+        memset(fe, 0, sizeof(*fe));
+        fe->type = FD_SHM;
+        fe->used = 1;
+        fe->cloexec = (mflags & 1) != 0;
+        fe->shm = obj;
+        return fd;
+    }
+
+    case SYSCALL_EVENTFD:
+    {
+        task_t *cur = sched_current_task();
+        int eflags = (int)arg2;
+        if (!cur || !cur->fd_table)
+            return -22;
+        if (eflags & ~(ZEN_EFD_SEMAPHORE | ZEN_EFD_NONBLOCK | ZEN_FD_CLOEXEC_FLAG))
+            return -22;
+        eventfd_obj_t *obj = eventfd_obj_create((uint32_t)arg1, (eflags & ZEN_EFD_SEMAPHORE) != 0);
+        if (!obj)
+            return -12;
+        int fd = fd_alloc(cur->fd_table);
+        if (fd < 0)
+        {
+            eventfd_obj_release(obj);
+            return -24;
+        }
+        fd_entry_t *fe = &cur->fd_table->entries[fd];
+        memset(fe, 0, sizeof(*fe));
+        fe->type = FD_EVENTFD;
+        fe->used = 1;
+        fe->cloexec = (eflags & ZEN_FD_CLOEXEC_FLAG) != 0;
+        fe->nonblock = (eflags & ZEN_EFD_NONBLOCK) != 0;
+        fe->eventfd = obj;
+        return fd;
+    }
+
+    case SYSCALL_EPOLL_CREATE:
+    {
+        task_t *cur = sched_current_task();
+        int eflags = (int)arg1;
+        if (!cur || !cur->fd_table)
+            return -22;
+        if (eflags & ~ZEN_FD_CLOEXEC_FLAG)
+            return -22;
+        epoll_obj_t *obj = epoll_obj_create();
+        if (!obj)
+            return -12;
+        int fd = fd_alloc(cur->fd_table);
+        if (fd < 0)
+        {
+            epoll_obj_release(obj);
+            return -24;
+        }
+        fd_entry_t *fe = &cur->fd_table->entries[fd];
+        memset(fe, 0, sizeof(*fe));
+        fe->type = FD_EPOLL;
+        fe->used = 1;
+        fe->cloexec = (eflags & ZEN_FD_CLOEXEC_FLAG) != 0;
+        fe->epoll = obj;
+        return fd;
+    }
+
+    case SYSCALL_EPOLL_CTL:
+    {
+        task_t *cur = sched_current_task();
+        int epfd = (int)arg1;
+        int op = (int)arg2;
+        int fd = (int)arg3;
+        zen_epoll_event_t *ev = (zen_epoll_event_t *)arg4;
+        if (!cur || !cur->fd_table)
+            return -22;
+        if (epfd < 0 || epfd >= TASK_MAX_FDS || fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
+        fd_entry_t *ee = &cur->fd_table->entries[epfd];
+        if (!ee->used)
+            return -9;
+        if (ee->type != FD_EPOLL || fd == epfd)
+            return -22;
+
+        int type = FD_STDIO;
+        if (fd >= 3 || cur->fd_table->entries[fd].used)
+        {
+            fd_entry_t *te = &cur->fd_table->entries[fd];
+            if (!te->used)
+                return -9;
+            type = te->type;
+        }
+        if (!epoll_type_ok(type))
+            return type == FD_EPOLL ? -22 : -1;
+        if (op != 2 && !ev)
+            return -22;
+        return epoll_obj_ctl(ee->epoll, op, fd, type, ev ? ev->events : 0, ev ? ev->data : 0);
+    }
+
+    case SYSCALL_EPOLL_WAIT:
+    {
+        task_t *cur = sched_current_task();
+        int epfd = (int)arg1;
+        zen_epoll_event_t *out = (zen_epoll_event_t *)arg2;
+        int maxev = (int)arg3;
+        int timeout = (int)arg4;
+        if (!cur || !cur->fd_table || !out || maxev <= 0 || maxev > EPOLL_MAX_ITEMS)
+            return -22;
+        if (epfd < 0 || epfd >= TASK_MAX_FDS)
+            return -9;
+        fd_entry_t *ee = &cur->fd_table->entries[epfd];
+        if (!ee->used)
+            return -9;
+        if (ee->type != FD_EPOLL)
+            return -22;
+
+        epoll_obj_t *ep = ee->epoll;
+        epoll_obj_retain(ep);
+        int ready = epoll_collect(cur, ep, out, maxev, 0);
+        if (!ready && timeout != 0)
+        {
+            uint64_t deadline = 0;
+            if (timeout > 0)
+                deadline = sched_now_ticks() + ((uint64_t)timeout * SCHED_HZ + 999) / 1000;
+            for (;;)
+            {
+                uint32_t seq = sched_io_seq();
+                ready = epoll_collect(cur, ep, out, maxev, 0);
+                if (ready)
+                    break;
+                if (timeout > 0 && sched_now_ticks() >= deadline)
+                    break;
+                sched_wait_io(seq, 10);
+            }
+        }
+        epoll_obj_release(ep);
+        return ready;
+    }
+
+    case SYSCALL_UNIX_SENDMSG:
+    {
+        task_t *cur = sched_current_task();
+        zen_unix_msg_t *msg = (zen_unix_msg_t *)arg2;
+        int fd = (int)arg1;
+        if (!cur || !cur->fd_table || !msg)
+            return -22;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
+        fd_entry_t *e = &cur->fd_table->entries[fd];
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
+        if (msg->nfds > UNIX_SCM_MAX || msg->iovlen > 1024)
+            return -22;
+
+        zen_iovec_t *iov = (zen_iovec_t *)msg->iov;
+        uint64_t total = 0;
+        for (uint64_t i = 0; i < msg->iovlen; i++)
+            total += iov[i].len;
+        if (total > UNIX_BUF_SIZE)
+            return -90;
+
+        uint8_t *kbuf = (uint8_t *)kmalloc(total ? total : 1);
+        if (!kbuf)
+            return -12;
+        uint64_t off = 0;
+        for (uint64_t i = 0; i < msg->iovlen; i++)
+        {
+            memcpy(kbuf + off, iov[i].base, iov[i].len);
+            off += iov[i].len;
+        }
+
+        fd_entry_t *ents = NULL;
+        uint32_t cloned = 0;
+        if (msg->nfds)
+        {
+            const int *ufds = (const int *)msg->fds;
+            ents = (fd_entry_t *)kmalloc(sizeof(fd_entry_t) * msg->nfds);
+            if (!ents)
+            {
+                kfree(kbuf);
+                return -12;
+            }
+            memset(ents, 0, sizeof(fd_entry_t) * msg->nfds);
+            for (uint32_t i = 0; i < msg->nfds; i++)
+            {
+                int sfd = ufds[i];
+                if (sfd < 0 || sfd >= TASK_MAX_FDS || !cur->fd_table->entries[sfd].used ||
+                    fd_entry_clone(&ents[i], &cur->fd_table->entries[sfd], 0) < 0)
+                {
+                    for (uint32_t j = 0; j < cloned; j++)
+                        fd_entry_release(&ents[j]);
+                    kfree(ents);
+                    kfree(kbuf);
+                    return -9;
+                }
+                cloned++;
+            }
+        }
+
+        char path[UNIX_PATH_MAX];
+        const char *path_ptr = NULL;
+        if (msg->name)
+        {
+            int rr = unix_sock_copy_user_path(cur, (const sa_un_t *)msg->name, path, sizeof(path));
+            if (rr < 0)
+            {
+                for (uint32_t j = 0; j < cloned; j++)
+                    fd_entry_release(&ents[j]);
+                if (ents)
+                    kfree(ents);
+                kfree(kbuf);
+                return rr;
+            }
+            path_ptr = path;
+        }
+
+        int nonblock = e->usock->nonblock || (msg->flags & ZEN_MSG_DONTWAIT);
+        int r = unix_sock_send_msg(e->usock, kbuf, total, ents, msg->nfds, path_ptr, nonblock);
+        if (r < 0)
+        {
+            for (uint32_t j = 0; j < cloned; j++)
+                fd_entry_release(&ents[j]);
+            if (ents)
+                kfree(ents);
+        }
+        kfree(kbuf);
+        return r;
+    }
+
+    case SYSCALL_UNIX_RECVMSG:
+    {
+        task_t *cur = sched_current_task();
+        zen_unix_msg_t *msg = (zen_unix_msg_t *)arg2;
+        int fd = (int)arg1;
+        if (!cur || !cur->fd_table || !msg)
+            return -22;
+        if (fd < 0 || fd >= TASK_MAX_FDS)
+            return -9;
+        fd_entry_t *e = &cur->fd_table->entries[fd];
+        if (!e->used || e->type != FD_UNIX_SOCK)
+            return -88;
+        if (msg->iovlen > 1024)
+            return -22;
+
+        zen_iovec_t *iov = (zen_iovec_t *)msg->iov;
+        uint64_t cap = 0;
+        for (uint64_t i = 0; i < msg->iovlen; i++)
+            cap += iov[i].len;
+        if (cap > UNIX_BUF_SIZE)
+            cap = UNIX_BUF_SIZE;
+
+        uint8_t *kbuf = (uint8_t *)kmalloc(cap ? cap : 1);
+        if (!kbuf)
+            return -12;
+
+        fd_entry_t ents[UNIX_SCM_MAX];
+        uint32_t max_fds = msg->fds && msg->nfds ? (msg->nfds < UNIX_SCM_MAX ? msg->nfds : UNIX_SCM_MAX) : 0;
+        uint32_t got = 0;
+        int out_flags = 0;
+        char path[UNIX_PATH_MAX];
+        path[0] = '\0';
+        int nonblock = e->usock->nonblock || (msg->flags & ZEN_MSG_DONTWAIT);
+
+        int r = unix_sock_recv_msg(e->usock, kbuf, cap, max_fds ? (void *)ents : NULL, max_fds, &got, &out_flags,
+                                   path, sizeof(path), nonblock);
+        if (r < 0)
+        {
+            kfree(kbuf);
+            return r;
+        }
+
+        uint64_t off = 0;
+        for (uint64_t i = 0; i < msg->iovlen && off < (uint64_t)r; i++)
+        {
+            uint64_t n = iov[i].len;
+            if (n > (uint64_t)r - off)
+                n = (uint64_t)r - off;
+            memcpy(iov[i].base, kbuf + off, n);
+            off += n;
+        }
+        kfree(kbuf);
+
+        int cloexec = (msg->flags & ZEN_MSG_CMSG_CLOEXEC) != 0;
+        int *ufds = (int *)msg->fds;
+        uint32_t installed = 0;
+        for (uint32_t i = 0; i < got; i++)
+        {
+            int nfd = fd_alloc(cur->fd_table);
+            if (nfd < 0)
+            {
+                fd_entry_release(&ents[i]);
+                out_flags |= ZEN_MSG_CTRUNC;
+                continue;
+            }
+            cur->fd_table->entries[nfd] = ents[i];
+            cur->fd_table->entries[nfd].cloexec = cloexec;
+            ufds[installed++] = nfd;
+        }
+
+        msg->nfds = installed;
+        msg->flags = out_flags;
+        if (msg->name && msg->namelen >= sizeof(sa_un_t))
+        {
+            sa_un_t *addr = (sa_un_t *)msg->name;
+            addr->family = UNIX_AF_LOCAL;
+            strncpy(addr->path, path, sizeof(addr->path) - 1);
+            addr->path[sizeof(addr->path) - 1] = '\0';
+            msg->namelen = sizeof(sa_un_t);
+        }
+        return r;
+    }
+
     case SYSCALL_UNIX_SHUTDOWN:
     {
         task_t *cur = sched_current_task();
@@ -4209,7 +4884,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return -22;
         if (domain != UNIX_AF_LOCAL)
             return -97;
-        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM)
+        if (base_type != UNIX_SOCK_STREAM && base_type != UNIX_SOCK_DGRAM && base_type != UNIX_SOCK_SEQPACKET)
             return -93;
         int fd0 = fd_alloc(cur->fd_table);
         if (fd0 < 0)

@@ -15,11 +15,35 @@
 
 #include "unix_sock.h"
 #include "mem.h"
+#include "fd.h"
 #include "../../libk/string.h"
 #include "../../kernel/sched.h"
 
 #define UNIX_SOCK_STREAM 1
 #define UNIX_SOCK_DGRAM  2
+
+#define UNIX_MSG_CTRUNC 0x8
+#define UNIX_MSG_TRUNC  0x20
+
+static int unix_sock_is_conn(int type)
+{
+    return type == UNIX_SOCK_STREAM || type == UNIX_SOCK_SEQPACKET;
+}
+
+static int unix_sock_is_packet(int type)
+{
+    return type == UNIX_SOCK_DGRAM || type == UNIX_SOCK_SEQPACKET;
+}
+
+static void unix_sock_release_fds(void *fds, uint32_t n)
+{
+    fd_entry_t *e = (fd_entry_t *)fds;
+    if (!e)
+        return;
+    for (uint32_t i = 0; i < n; i++)
+        fd_entry_release(&e[i]);
+    kfree(e);
+}
 
 static unix_sock_t unix_sock_pool[UNIX_SOCK_MAX];
 static spinlock_t  pool_lock;
@@ -160,11 +184,27 @@ void unix_sock_free(unix_sock_t *s)
         return;
     }
 
+    void *rec_fds[UNIX_REC_MAX];
+    uint32_t rec_n[UNIX_REC_MAX];
+    uint32_t rec_cnt = 0;
+
     spinlock_acquire(&s->lock);
     uint8_t *rbuf = s->rbuf;
     s->rbuf = NULL;
     s->rcount = 0;
     s->read_closed = 1;
+    while (s->rec_count)
+    {
+        unix_rec_t *r = &s->recs[s->rec_head];
+        if (r->fds)
+        {
+            rec_fds[rec_cnt] = r->fds;
+            rec_n[rec_cnt] = r->nfds;
+            rec_cnt++;
+        }
+        s->rec_head = (s->rec_head + 1) % UNIX_REC_MAX;
+        s->rec_count--;
+    }
     spinlock_release(&s->lock);
 
     s->in_use = 0;
@@ -177,6 +217,8 @@ void unix_sock_free(unix_sock_t *s)
     s->peer_path[0] = '\0';
     spinlock_release_irqrestore(&pool_lock, f);
     kfree(rbuf);
+    for (uint32_t i = 0; i < rec_cnt; i++)
+        unix_sock_release_fds(rec_fds[i], rec_n[i]);
 }
 
 unix_sock_t *unix_sock_find_by_path(const char *path)
@@ -282,7 +324,7 @@ int unix_sock_listen(unix_sock_t *s, int backlog)
         return -1;
 
     uint64_t f = spinlock_acquire_irqsave(&s->lock);
-    if (s->type != UNIX_SOCK_STREAM || s->state != US_BOUND)
+    if (!unix_sock_is_conn(s->type) || s->state != US_BOUND)
     {
         spinlock_release_irqrestore(&s->lock, f);
         return -1;
@@ -313,7 +355,7 @@ int unix_sock_connect(unix_sock_t *s, const char *path)
     if (s->type != server->type)
         return -1;
 
-    if (s->type == UNIX_SOCK_STREAM)
+    if (unix_sock_is_conn(s->type))
     {
         unix_sock_t *child = unix_sock_alloc();
         if (!child)
@@ -338,7 +380,7 @@ int unix_sock_connect(unix_sock_t *s, const char *path)
         }
 
         child->domain = s->domain;
-        child->type = UNIX_SOCK_STREAM;
+        child->type = server->type;
         child->state = US_CONNECTED;
         child->peer = s;
         child->nonblock = server->nonblock;
@@ -382,7 +424,7 @@ unix_sock_t *unix_sock_accept(unix_sock_t *s)
     {
         uint32_t seq = sched_io_seq();
         uint64_t f = spinlock_acquire_irqsave(&s->lock);
-        if (s->type != UNIX_SOCK_STREAM || !s->acceptconn)
+        if (!unix_sock_is_conn(s->type) || !s->acceptconn)
         {
             spinlock_release_irqrestore(&s->lock, f);
             return NULL;
@@ -426,6 +468,7 @@ static int unix_sock_write_locked(unix_sock_t *dst, const uint8_t *src, size_t l
         {
             written += unix_sock_ring_write_locked(dst, src + written, space);
             dst->rcount += space;
+            dst->wtotal += space;
         }
 
         spinlock_release_irqrestore(&dst->lock, f);
@@ -443,32 +486,91 @@ static int unix_sock_write_locked(unix_sock_t *dst, const uint8_t *src, size_t l
     return (int)written;
 }
 
+static int unix_sock_enqueue_msg(unix_sock_t *dst, const uint8_t *src, size_t len, void *fds, uint32_t nfds, int packet, int nonblock)
+{
+    if (len > UNIX_BUF_SIZE)
+        return -90;
+    if (!packet && len == 0)
+        return -22;
+
+    int need_rec = packet || nfds;
+
+    for (;;)
+    {
+        uint32_t seq = sched_io_seq();
+        uint64_t f = spinlock_acquire_irqsave(&dst->lock);
+        if (dst->read_closed || !dst->rbuf)
+        {
+            spinlock_release_irqrestore(&dst->lock, f);
+            return -32;
+        }
+
+        if (UNIX_BUF_SIZE - dst->rcount >= len && (!need_rec || dst->rec_count < UNIX_REC_MAX))
+        {
+            if (need_rec)
+            {
+                unix_rec_t *r = &dst->recs[(dst->rec_head + dst->rec_count) % UNIX_REC_MAX];
+                r->start = dst->wtotal;
+                r->len = (uint32_t)len;
+                r->nfds = nfds;
+                r->fds = fds;
+                dst->rec_count++;
+            }
+            if (len)
+            {
+                unix_sock_ring_write_locked(dst, src, (uint32_t)len);
+                dst->rcount += (uint32_t)len;
+                dst->wtotal += len;
+            }
+            spinlock_release_irqrestore(&dst->lock, f);
+            sched_wake_io();
+            return (int)len;
+        }
+
+        spinlock_release_irqrestore(&dst->lock, f);
+        if (nonblock)
+            return -11;
+        sched_wait_io(seq, 20);
+    }
+}
+
+int unix_sock_send_msg(unix_sock_t *s, const void *buf, size_t len, void *fds, uint32_t nfds, const char *path, int nonblock)
+{
+    if (!s || (!buf && len))
+        return -22;
+    if (nfds > UNIX_SCM_MAX)
+        return -22;
+
+    unix_sock_t *dst = NULL;
+    if (unix_sock_is_conn(s->type))
+        dst = s->peer;
+    else
+    {
+        if (path && path[0])
+            dst = unix_sock_find_by_path(path);
+        else
+            dst = s->peer;
+        if (dst && dst->type != UNIX_SOCK_DGRAM)
+            dst = NULL;
+    }
+    if (!dst)
+        return -32;
+
+    if (!unix_sock_is_conn(s->type))
+        unix_sock_copy_path(dst->peer_path, sizeof(dst->peer_path), s->path);
+
+    if (nfds == 0 && !unix_sock_is_packet(s->type))
+        return unix_sock_write_locked(dst, (const uint8_t *)buf, len, nonblock);
+
+    return unix_sock_enqueue_msg(dst, (const uint8_t *)buf, len, fds, nfds, unix_sock_is_packet(s->type), nonblock);
+}
+
 int unix_sock_sendto(unix_sock_t *s, const void *buf, size_t len, const char *path)
 {
     if (!s || !buf || len == 0)
         return -1;
-
-    if (s->type == UNIX_SOCK_STREAM)
-    {
-        unix_sock_t *peer = s->peer;
-        if (!peer)
-            return -1;
-        return unix_sock_write_locked(peer, (const uint8_t *)buf, len, s->nonblock);
-    }
-
-    unix_sock_t *dst = NULL;
-    if (path && path[0])
-        dst = unix_sock_find_by_path(path);
-    else
-        dst = s->peer;
-    if (!dst)
-        return -1;
-
-    if (dst->type != UNIX_SOCK_DGRAM)
-        return -1;
-
-    unix_sock_copy_path(dst->peer_path, sizeof(dst->peer_path), s->path);
-    return unix_sock_write_locked(dst, (const uint8_t *)buf, len, s->nonblock);
+    int r = unix_sock_send_msg(s, buf, len, NULL, 0, path, s->nonblock);
+    return r < 0 ? -1 : r;
 }
 
 int unix_sock_write(unix_sock_t *s, const void *buf, size_t len)
@@ -476,41 +578,121 @@ int unix_sock_write(unix_sock_t *s, const void *buf, size_t len)
     return unix_sock_sendto(s, buf, len, NULL);
 }
 
-int unix_sock_recvfrom(unix_sock_t *s, void *buf, size_t len, char *path, size_t path_len)
+static void unix_sock_rec_pop_locked(unix_sock_t *s)
 {
-    if (!s || !buf || len == 0)
-        return -1;
+    s->rec_head = (s->rec_head + 1) % UNIX_REC_MAX;
+    s->rec_count--;
+}
 
-    uint8_t *dst = (uint8_t *)buf;
+int unix_sock_recv_msg(unix_sock_t *s, void *buf, size_t len, void *fds_out, uint32_t max_fds, uint32_t *nfds_out, int *flags_out, char *path, size_t path_len, int nonblock)
+{
+    if (!s || (!buf && len))
+        return -22;
+
+    if (nfds_out)
+        *nfds_out = 0;
+    if (flags_out)
+        *flags_out = 0;
+
+    int packet = unix_sock_is_packet(s->type);
+    if (!packet && len == 0)
+        return 0;
 
     for (;;)
     {
         uint32_t seq = sched_io_seq();
         uint64_t f = spinlock_acquire_irqsave(&s->lock);
-        if (s->rcount > 0)
+        if (s->rcount > 0 || (packet && s->rec_count > 0))
         {
-            uint32_t n = s->rcount;
-            if (n > len)
-                n = (uint32_t)len;
-            unix_sock_ring_read_locked(s, dst, n);
-            s->rcount -= n;
+            uint32_t n = 0;
+            int flags = 0;
+            void *taken = NULL;
+            uint32_t taken_n = 0;
+            unix_rec_t *head = s->rec_count ? &s->recs[s->rec_head] : NULL;
+
+            if (packet && head)
+            {
+                uint32_t msglen = head->len;
+                n = msglen < len ? msglen : (uint32_t)len;
+                if (n)
+                    unix_sock_ring_read_locked(s, (uint8_t *)buf, n);
+                if (msglen > n)
+                {
+                    s->rread = (s->rread + (msglen - n)) % UNIX_BUF_SIZE;
+                    flags |= UNIX_MSG_TRUNC;
+                }
+                s->rcount -= msglen;
+                s->rtotal += msglen;
+                taken = head->fds;
+                taken_n = head->nfds;
+                unix_sock_rec_pop_locked(s);
+            }
+            else
+            {
+                n = s->rcount < len ? s->rcount : (uint32_t)len;
+                if (head)
+                {
+                    if (head->start > s->rtotal)
+                    {
+                        uint64_t lim = head->start - s->rtotal;
+                        if (n > lim)
+                            n = (uint32_t)lim;
+                    }
+                    else if (fds_out)
+                    {
+                        taken = head->fds;
+                        taken_n = head->nfds;
+                        unix_sock_rec_pop_locked(s);
+                        head = s->rec_count ? &s->recs[s->rec_head] : NULL;
+                        if (head && head->start > s->rtotal && n > head->start - s->rtotal)
+                            n = (uint32_t)(head->start - s->rtotal);
+                    }
+                }
+                unix_sock_ring_read_locked(s, (uint8_t *)buf, n);
+                s->rcount -= n;
+                s->rtotal += n;
+            }
 
             if (path && path_len)
                 unix_sock_copy_path(path, path_len, s->peer_path);
             spinlock_release_irqrestore(&s->lock, f);
-            if (n)
-                sched_wake_io();
+            sched_wake_io();
+
+            uint32_t give = 0;
+            if (taken)
+            {
+                fd_entry_t *src = (fd_entry_t *)taken;
+                give = (fds_out && taken_n < max_fds) ? taken_n : (fds_out ? max_fds : 0);
+                for (uint32_t i = 0; i < give; i++)
+                    ((fd_entry_t *)fds_out)[i] = src[i];
+                for (uint32_t i = give; i < taken_n; i++)
+                    fd_entry_release(&src[i]);
+                if (give < taken_n)
+                    flags |= UNIX_MSG_CTRUNC;
+                kfree(src);
+            }
+            if (nfds_out)
+                *nfds_out = give;
+            if (flags_out)
+                *flags_out = flags;
             return (int)n;
         }
 
-        int closed = s->write_closed || (!s->peer && s->type == UNIX_SOCK_STREAM);
+        int closed = s->write_closed || (!s->peer && unix_sock_is_conn(s->type));
         spinlock_release_irqrestore(&s->lock, f);
         if (closed)
             return 0;
-        if (s->nonblock)
+        if (nonblock)
             return -11;
         sched_wait_io(seq, 20);
     }
+}
+
+int unix_sock_recvfrom(unix_sock_t *s, void *buf, size_t len, char *path, size_t path_len)
+{
+    if (!s || !buf || len == 0)
+        return -1;
+    return unix_sock_recv_msg(s, buf, len, NULL, 0, NULL, NULL, path, path_len, s->nonblock);
 }
 
 int unix_sock_read(unix_sock_t *s, void *buf, size_t len)
@@ -522,7 +704,7 @@ int unix_sock_socketpair(int type, int nonblock, unix_sock_t **a, unix_sock_t **
 {
     if (!a || !b)
         return -1;
-    if (type != UNIX_SOCK_STREAM && type != UNIX_SOCK_DGRAM)
+    if (type != UNIX_SOCK_STREAM && type != UNIX_SOCK_DGRAM && type != UNIX_SOCK_SEQPACKET)
         return -1;
 
     unix_sock_t *left = unix_sock_alloc();

@@ -18,6 +18,8 @@
 #include "fatfs_ops.h"
 #include "devfs.h"
 #include "procfs.h"
+#include "shmfs.h"
+#include "../../libk/core/shm.h"
 #include "ata.h"
 #include "../../libk/string.h"
 #include "../../libk/debug/log.h"
@@ -111,6 +113,12 @@ int vfs_init(void)
         log("VFS: failed to mount procfs", 3, 0);
     else
         log("VFS: mounted procfs at /proc", 4, 0);
+
+    shmfs_init();
+    if (vfs_mount("/dev/shm", shmfs_get_ops(), NULL) != 0)
+        log("VFS: failed to mount shmfs", 3, 0);
+    else
+        log("VFS: mounted shmfs at /dev/shm", 4, 0);
 
     int mounted = 0;
     for (int d = 0; d < 4; d++) {
@@ -331,6 +339,12 @@ int vfs_read_entry(fd_entry_t *e, void *buf, uint32_t size, uint32_t *bytes_read
         if (!d || !d->read) { if (bytes_read) *bytes_read = 0; return 0; }
         return d->read(buf, size, bytes_read);
     }
+    if (e->type == FD_SHM) {
+        int64_t n = shm_obj_read(e->shm, buf, size);
+        if (n < 0) return -1;
+        if (bytes_read) *bytes_read = (uint32_t)n;
+        return 0;
+    }
     return fat_read_entry(e, buf, size, bytes_read);
 }
 
@@ -342,6 +356,7 @@ int vfs_write_entry(fd_entry_t *e, const void *buf, uint32_t size)
         if (!d || !d->write) return 0;
         return d->write(buf, size);
     }
+    if (e->type == FD_SHM) return shm_obj_write(e->shm, buf, size) < 0 ? -1 : 0;
     return fat_write_entry(e, buf, size);
 }
 
@@ -349,6 +364,12 @@ int vfs_close_entry(fd_entry_t *e)
 {
     if (!e || !e->used) return -1;
     if (e->type == FD_DEV) { e->used = 0; return 0; }
+    if (e->type == FD_SHM) {
+        shm_obj_release(e->shm);
+        e->shm = NULL;
+        e->used = 0;
+        return 0;
+    }
     if (e->type == FD_PIPE_READ && e->pipe) {
         if (--e->pipe->refcount <= 0) kfree(e->pipe);
         e->used = 0;
@@ -362,6 +383,7 @@ int vfs_lseek_entry(fd_entry_t *e, int32_t offset, int whence)
 {
     if (!e || !e->used) return -1;
     if (e->type == FD_DEV) return 0;
+    if (e->type == FD_SHM) return (int)shm_obj_seek(e->shm, offset, whence);
     return fat_lseek_entry(e, offset, whence);
 }
 
@@ -369,6 +391,7 @@ uint32_t vfs_size_entry(fd_entry_t *e)
 {
     if (!e || !e->used) return 0;
     if (e->type == FD_DEV) return 0;
+    if (e->type == FD_SHM) return (uint32_t)e->shm->size;
     return fat_size_entry(e);
 }
 
@@ -380,6 +403,7 @@ int64_t vfs_mtime_entry(fd_entry_t *e)
 
 int vfs_truncate_entry(fd_entry_t *e, uint32_t size)
 {
+    if (e && e->used && e->type == FD_SHM) return shm_obj_resize(e->shm, size) < 0 ? -1 : 0;
     if (!e || !e->used || e->type != FD_FILE) return -1;
     return fat_truncate_entry(e, size);
 }

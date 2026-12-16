@@ -165,6 +165,8 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
     if (!src)
         return NULL;
 
+    int downgraded = 0;
+
     page_table_t *dst = clone_page_directory(get_kernel_pml4());
     if (!dst)
         return NULL;
@@ -200,12 +202,12 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
                 for (int pt_idx = 0; pt_idx < 512; pt_idx++)
                 {
                     uint64_t src_pte = src_pt->entries[pt_idx];
-                    if (!(src_pte & PAGE_PRESENT) || !(src_pte & PAGE_USER))
+                    if (!(src_pte & (PAGE_PRESENT | PAGE_LAZY | PAGE_PROTNONE)) || !(src_pte & PAGE_USER))
                         continue;
 
                     uint64_t virt = ((uint64_t)pml4_idx << 39) | ((uint64_t)pdpt_idx << 30) | ((uint64_t)pd_idx << 21) | ((uint64_t)pt_idx << 12);
-                    uint64_t src_phys = src_pte & 0xFFFFFFFFFFFFF000ULL;
-                    uint64_t flags = src_pte & ~0x000FFFFFFFFFF000ULL;
+                    uint64_t src_phys = src_pte & PTE_ADDR_MASK;
+                    uint64_t flags = src_pte & ~PTE_ADDR_MASK;
 
                     if (pml4_idx == USER_SHM_PML4_INDEX || pml4_idx == USER_FB_PML4_INDEX)
                     {
@@ -215,17 +217,26 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
                         continue;
                     }
 
-                    uint64_t dst_phys = alloc_page();
-                    if (!dst_phys)
-                        goto fail;
-
-                    memcpy((void *)(dst_phys + KERNEL_VIRT_OFFSET),
-                           (void *)(src_phys + KERNEL_VIRT_OFFSET),
-                           PAGE_SIZE);
-                    map_page(dst, virt, dst_phys, flags);
-                    if (virt_to_phys(dst, virt) != dst_phys)
+                    if (!src_phys)
                     {
-                        free_page(dst_phys);
+                        map_page(dst, virt, 0, flags);
+                        if (!(vm_get_pte(dst, virt) & (PAGE_LAZY | PAGE_PROTNONE)))
+                            goto fail;
+                        continue;
+                    }
+
+                    if (!(src_pte & PAGE_SHARED) && (flags & PAGE_WRITABLE))
+                    {
+                        src_pt->entries[pt_idx] = (src_pte & ~PAGE_WRITABLE) | PAGE_COW;
+                        flags = (flags & ~PAGE_WRITABLE) | PAGE_COW;
+                        downgraded = 1;
+                    }
+
+                    page_ref(src_phys);
+                    map_page(dst, virt, src_phys, flags);
+                    if ((vm_get_pte(dst, virt) & PTE_ADDR_MASK) != src_phys)
+                    {
+                        free_page(src_phys);
                         goto fail;
                     }
                 }
@@ -233,11 +244,15 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
         }
     }
 
+    if (downgraded)
+        tlb_shootdown();
     return dst;
 
 fail:
     free_user_pages(dst);
     free_page_directory(dst);
+    if (downgraded)
+        tlb_shootdown();
     return NULL;
 }
 
@@ -410,6 +425,7 @@ void sched_init(void)
             tss->rsp0 = 0;
     }
     register_interrupt_handler(SCHED_IPI_VECTOR, sched_ipi_handler, "Scheduler IPI");
+    tlb_shootdown_init();
     log("Scheduler initialized.", 4, 0);
 }
 
@@ -703,15 +719,7 @@ static void reap_free_task(task_t *iter)
 
         uint64_t lo = iter->user_stack - USER_STACK_GROW_MAX;
         uint64_t hi = iter->user_stack + USER_STACK_SIZE;
-        for (uint64_t v = lo; v < hi; v += PAGE_SIZE)
-        {
-            uint64_t phys = virt_to_phys(iter->pml4, v);
-            if (phys)
-            {
-                free_page(phys);
-                unmap_page(iter->pml4, v);
-            }
-        }
+        vm_unmap_range(iter->pml4, lo, (hi - lo) / PAGE_SIZE);
     }
 
     if (!iter->is_kernel_task && iter->pml4 && iter->pml4 != get_kernel_pml4())
@@ -1676,7 +1684,7 @@ static int write_wait_status(task_t *task, int *status_ptr, int value)
     uint64_t uaddr = (uint64_t)status_ptr;
     uint64_t page0 = uaddr & ~(uint64_t)(PAGE_SIZE - 1);
     uint64_t off0 = uaddr & (PAGE_SIZE - 1);
-    uint64_t phys0 = virt_to_phys(task->pml4, page0);
+    uint64_t phys0 = vm_user_phys(task->pml4, page0, 1);
     if (!phys0)
         return -1;
 
@@ -1694,7 +1702,7 @@ static int write_wait_status(task_t *task, int *status_ptr, int value)
     memcpy(dst0, bytes, first);
 
     uint64_t page1 = page0 + PAGE_SIZE;
-    uint64_t phys1 = virt_to_phys(task->pml4, page1);
+    uint64_t phys1 = vm_user_phys(task->pml4, page1, 1);
     if (!phys1)
         return -1;
 

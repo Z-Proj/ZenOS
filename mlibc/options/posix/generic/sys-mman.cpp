@@ -1,5 +1,6 @@
 
 #include <errno.h>
+#include <stdarg.h>
 #include <limits.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -122,22 +123,30 @@ int shm_unlink(const char *name) {
 	return unlink(name);
 }
 
-#if __MLIBC_LINUX_OPTION
 void *mremap(void *pointer, size_t size, size_t new_size, int flags, ...) {
-	__ensure(flags == MREMAP_MAYMOVE);
+	void *new_address = nullptr;
+	if(flags & MREMAP_FIXED) {
+		va_list ap;
+		va_start(ap, flags);
+		new_address = va_arg(ap, void *);
+		va_end(ap);
+	}
 
 	void *window;
-	if(int e = mlibc::sysdep_or_enosys<VmRemap>(pointer, size, new_size, &window); e) {
+	if(int e = mlibc::sysdep_or_enosys<VmRemapFlags>(pointer, size, new_size, flags, new_address, &window); e) {
 		errno = e;
 		return (void *)-1;
 	}
 	return window;
 }
 
+#if __MLIBC_LINUX_OPTION
 int remap_file_pages(void *, size_t, int, size_t, int) {
 	__ensure(!"Not implemented");
 	__builtin_unreachable();
 }
+
+#endif
 
 int memfd_create(const char *name, unsigned int flags) {
 	int ret = -1;
@@ -158,6 +167,8 @@ int madvise(void *addr, size_t length, int advice) {
 
 	return 0;
 }
+
+#if __MLIBC_LINUX_OPTION
 
 int mincore(void *addr, size_t length, unsigned char *vec) {
 	if(int e = mlibc::sysdep_or_enosys<Mincore>(addr, length, vec); e) {

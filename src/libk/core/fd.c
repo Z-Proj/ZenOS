@@ -16,6 +16,9 @@
 #include "../../drv/net/net.h"
 #include "fd.h"
 #include "mem.h"
+#include "shm.h"
+#include "eventfd.h"
+#include "epoll.h"
 #include "../../drv/disk/fat.h"
 #include "../../libk/string.h"
 
@@ -106,6 +109,12 @@ static void fd_close_entry(fd_entry_t *e)
             kfree(e->pty);
     } else if (e->type == FD_INET_SOCK) {
         zsock_release(e->isock);
+    } else if (e->type == FD_SHM) {
+        shm_obj_release(e->shm);
+    } else if (e->type == FD_EVENTFD) {
+        eventfd_obj_release(e->eventfd);
+    } else if (e->type == FD_EPOLL) {
+        epoll_obj_release(e->epoll);
     } else if (e->type == FD_UNIX_SOCK) {
         if (e->usock && e->usock->refcount <= 1)
             unix_sock_shutdown(e->usock);
@@ -113,6 +122,12 @@ static void fd_close_entry(fd_entry_t *e)
     }
 
     memset(e, 0, sizeof(fd_entry_t));
+}
+
+void fd_entry_release(fd_entry_t *e)
+{
+    if (e)
+        fd_close_entry(e);
 }
 
 int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
@@ -124,6 +139,7 @@ int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
     dst->used = src->used;
     dst->type = src->type;
     dst->cloexec = inherit_cloexec ? src->cloexec : 0;
+    dst->nonblock = src->nonblock;
 
     if (src->type == FD_FILE) {
         if (!src->file)
@@ -156,6 +172,21 @@ int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
     } else if (src->type == FD_UNIX_SOCK) {
         dst->usock = src->usock;
         unix_sock_retain(dst->usock);
+    } else if (src->type == FD_EVENTFD) {
+        if (!src->eventfd)
+            return -1;
+        dst->eventfd = src->eventfd;
+        eventfd_obj_retain(dst->eventfd);
+    } else if (src->type == FD_EPOLL) {
+        if (!src->epoll)
+            return -1;
+        dst->epoll = src->epoll;
+        epoll_obj_retain(dst->epoll);
+    } else if (src->type == FD_SHM) {
+        if (!src->shm)
+            return -1;
+        dst->shm = src->shm;
+        shm_obj_retain(dst->shm);
     } else if (src->type == FD_DEV) {
         dst->dev_ops = src->dev_ops;
     } else if (src->type == FD_STDIO) {

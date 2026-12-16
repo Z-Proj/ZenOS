@@ -54,6 +54,16 @@
 #define ZENOS_SYSCALL_UTIME 121
 #define ZENOS_SYSCALL_UMASK 122
 #define ZENOS_SYSCALL_SIGPENDING 123
+#define ZENOS_SYSCALL_MMAP_FD 124
+#define ZENOS_SYSCALL_UNIX_SENDMSG 125
+#define ZENOS_SYSCALL_UNIX_RECVMSG 126
+#define ZENOS_SYSCALL_MEMFD_CREATE 127
+#define ZENOS_SYSCALL_EVENTFD 128
+#define ZENOS_SYSCALL_EPOLL_CREATE 129
+#define ZENOS_SYSCALL_EPOLL_CTL 130
+#define ZENOS_SYSCALL_EPOLL_WAIT 131
+#define ZENOS_SYSCALL_MADVISE 132
+#define ZENOS_SYSCALL_MREMAP 133
 #define ZENOS_SYSCALL_TGKILL 114
 #define ZENOS_SYSCALL_GETHOSTBYNAME 66
 #define ZENOS_SYSCALL_FUTEX 67
@@ -125,6 +135,27 @@ struct zenos_sigaction {
 	uint64_t handler;
 	uint64_t flags;
 	uint64_t mask;
+};
+
+struct zenos_unix_msg {
+	unsigned long iov;
+	unsigned long iovlen;
+	unsigned long fds;
+	unsigned int nfds;
+	int flags;
+	unsigned long name;
+	unsigned int namelen;
+	unsigned int pad;
+};
+
+struct zenos_mmap_fd_args {
+	unsigned long addr;
+	unsigned long length;
+	int prot;
+	int flags;
+	int fd;
+	int pad;
+	unsigned long offset;
 };
 
 struct zenos_statfs {

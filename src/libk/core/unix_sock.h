@@ -24,6 +24,9 @@
 #define UNIX_PATH_MAX       108
 #define UNIX_BUF_SIZE       65536
 #define UNIX_BACKLOG_MAX    8
+#define UNIX_REC_MAX        32
+#define UNIX_SCM_MAX        16
+#define UNIX_SOCK_SEQPACKET 5
 
 typedef enum {
     US_IDLE = 0,
@@ -35,6 +38,13 @@ typedef enum {
 } unix_sock_state_t;
 
 typedef struct unix_sock unix_sock_t;
+
+typedef struct {
+    uint64_t            start;
+    uint32_t            len;
+    uint32_t            nfds;
+    void               *fds;
+} unix_rec_t;
 
 struct unix_sock {
     int                 in_use;
@@ -59,6 +69,12 @@ struct unix_sock {
     int                 backlog_len;
     int                 backlog_max;
 
+    unix_rec_t          recs[UNIX_REC_MAX];
+    uint32_t            rec_head;
+    uint32_t            rec_count;
+    uint64_t            wtotal;
+    uint64_t            rtotal;
+
     int                 write_closed;
     int                 read_closed;
 
@@ -75,6 +91,8 @@ int         unix_sock_connect(unix_sock_t *s, const char *path);
 unix_sock_t *unix_sock_accept(unix_sock_t *s);
 int         unix_sock_write(unix_sock_t *s, const void *buf, size_t len);
 int         unix_sock_read(unix_sock_t *s, void *buf, size_t len);
+int         unix_sock_send_msg(unix_sock_t *s, const void *buf, size_t len, void *fds, uint32_t nfds, const char *path, int nonblock);
+int         unix_sock_recv_msg(unix_sock_t *s, void *buf, size_t len, void *fds_out, uint32_t max_fds, uint32_t *nfds_out, int *flags_out, char *path, size_t path_len, int nonblock);
 int         unix_sock_sendto(unix_sock_t *s, const void *buf, size_t len, const char *path);
 int         unix_sock_recvfrom(unix_sock_t *s, void *buf, size_t len, char *path, size_t path_len);
 unix_sock_t *unix_sock_find_by_path(const char *path);

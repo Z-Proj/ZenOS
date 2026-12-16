@@ -368,6 +368,7 @@ struct Munlockall {};
 struct Mincore {};
 // int sys_vm_remap(void *pointer, size_t size, size_t new_size, void **window);
 struct VmRemap {};
+struct VmRemapFlags {};
 // int sys_setsid(pid_t *sid);
 struct SetSid {};
 // int sys_tcgetattr(int fd, struct termios *attr);

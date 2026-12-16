@@ -123,7 +123,14 @@ struct ZenosSysdepTags :
 	Sigaltstack,
 	GetRlimit,
 	Utimensat,
-	Readlink
+	Readlink,
+	MemfdCreate,
+	EventfdCreate,
+	EpollCreate,
+	EpollCtl,
+	EpollPwait,
+	Madvise,
+	VmRemapFlags
 {};
 
 template<typename Tag>

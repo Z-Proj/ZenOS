@@ -357,6 +357,16 @@ typedef struct {
 #define SYSCALL_UTIME           121
 #define SYSCALL_UMASK           122
 #define SYSCALL_SIGPENDING      123
+#define SYSCALL_MMAP_FD         124
+#define SYSCALL_UNIX_SENDMSG    125
+#define SYSCALL_UNIX_RECVMSG    126
+#define SYSCALL_MEMFD_CREATE    127
+#define SYSCALL_EVENTFD         128
+#define SYSCALL_EPOLL_CREATE    129
+#define SYSCALL_EPOLL_CTL       130
+#define SYSCALL_EPOLL_WAIT      131
+#define SYSCALL_MADVISE         132
+#define SYSCALL_MREMAP          133
 
 void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);

@@ -33,16 +33,37 @@
 #define PAGE_USER       (1ULL << 2)
 #define PAGE_ACCESSED   (1ULL << 5)
 #define PAGE_DIRTY      (1ULL << 6)
+#define PAGE_SHARED     (1ULL << 9)
+#define PAGE_PROTNONE   (1ULL << 8)
+#define PAGE_LAZY       (1ULL << 10)
+#define PAGE_COW        (1ULL << 11)
+#define PTE_ADDR_MASK   0x000FFFFFFFFFF000ULL
 
 typedef struct {
     uint64_t entries[512];
 } __attribute__((aligned(4096))) page_table_t;
+
+void tlb_shootdown_init(void);
+void tlb_shootdown(void);
+uint64_t vm_get_pte(page_table_t *pml4, uint64_t virt);
+int vm_set_lazy(page_table_t *pml4, uint64_t virt, uint64_t flags);
+int vm_handle_fault(uint64_t addr, uint64_t err);
+uint64_t vm_user_phys(page_table_t *pml4, uint64_t virt, int write);
+void vm_unmap_range(page_table_t *pml4, uint64_t start, size_t pages);
+void vm_discard_range(page_table_t *pml4, uint64_t start, size_t pages);
+int vm_range_last_used(page_table_t *pml4, uint64_t start, size_t pages);
+int vm_range_all_mapped(page_table_t *pml4, uint64_t start, size_t pages);
+int vm_range_accessible(page_table_t *pml4, uint64_t start, size_t pages);
+int vm_protect_range(page_table_t *pml4, uint64_t start, size_t pages, int prot);
+int vm_move_page(page_table_t *pml4, uint64_t from, uint64_t to);
 
 void init_pmm(void);
 uint64_t alloc_page(void);
 uint64_t alloc_pages(size_t count);
 void free_page(uint64_t addr);
 void free_pages(uint64_t addr, size_t count);
+void page_ref(uint64_t phys);
+uint32_t page_refcount(uint64_t phys);
 uint64_t get_total_memory(void);
 uint64_t get_free_memory(void);
 void print_mem_info(int vis);

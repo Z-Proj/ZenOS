@@ -56,6 +56,7 @@ void enable_sse_and_fpu(void)
     cr0 &= ~(1ull << 2); /* EM = 0 */
     cr0 |= (1ull << 1);  /* MP = 1 */
     cr0 &= ~(1ull << 3); /* TS = 0 */
+    cr0 |= (1ull << 16);
     asm volatile("mov %0, %%cr0" ::"r"(cr0));
     asm volatile("clts");
     asm volatile("mov %%cr4, %0" : "=r"(cr4));

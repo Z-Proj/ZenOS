@@ -32,6 +32,7 @@ static spinlock_t mmio_lock;
 static uint64_t mmio_next = MMIO_WINDOW_BASE;
 
 static uint8_t *pmm_bitmap = NULL;
+static uint16_t *page_refs = NULL;
 static uint64_t total_pages = 0;
 static uint64_t used_pages = 0;
 static uint64_t managed_pages = 0;
@@ -254,11 +255,13 @@ void init_pmm(void)
     }
     total_pages = (memory_top - memory_base) / PAGE_SIZE;
     bitmap_size = (total_pages + 7) / 8;
+    uint64_t refs_offset = (bitmap_size + 7) & ~7ULL;
+    uint64_t meta_size = refs_offset + total_pages * sizeof(uint16_t);
     uint64_t bitmap_phys = 0;
     for (size_t i = 0; i < memmap->entry_count; i++)
     {
         struct limine_memmap_entry *entry = memmap->entries[i];
-        if (entry->type == LIMINE_MEMMAP_USABLE && entry->length >= bitmap_size)
+        if (entry->type == LIMINE_MEMMAP_USABLE && entry->length >= meta_size)
         {
             bitmap_phys = entry->base;
             break;
@@ -270,6 +273,11 @@ void init_pmm(void)
         return;
     }
     pmm_bitmap = (uint8_t *)(bitmap_phys + KERNEL_VIRT_OFFSET);
+    page_refs = (uint16_t *)(bitmap_phys + KERNEL_VIRT_OFFSET + refs_offset);
+    for (uint64_t i = 0; i < total_pages; i++)
+    {
+        page_refs[i] = 0;
+    }
     for (uint64_t i = 0; i < bitmap_size; i++)
     {
         pmm_bitmap[i] = 0xFF;
@@ -295,7 +303,7 @@ void init_pmm(void)
         }
     }
     uint64_t bitmap_start_page = (bitmap_phys - memory_base) / PAGE_SIZE;
-    uint64_t bitmap_pages = (bitmap_size + PAGE_SIZE - 1) / PAGE_SIZE;
+    uint64_t bitmap_pages = (meta_size + PAGE_SIZE - 1) / PAGE_SIZE;
 
     for (uint64_t i = 0; i < bitmap_pages; i++)
     {
@@ -342,6 +350,7 @@ uint64_t alloc_pages(size_t count)
     for (size_t i = 0; i < count; i++)
     {
         set_bit(page_idx + i);
+        page_refs[page_idx + i] = 1;
         used_pages++;
     }
     pmm_hint = page_idx + count;
@@ -370,6 +379,12 @@ void free_pages(uint64_t addr, size_t count)
     {
         if (page_idx + i < total_pages && test_bit(page_idx + i))
         {
+            if (page_refs[page_idx + i] > 1)
+            {
+                page_refs[page_idx + i]--;
+                continue;
+            }
+            page_refs[page_idx + i] = 0;
             clear_bit(page_idx + i);
             used_pages--;
         }
@@ -377,6 +392,28 @@ void free_pages(uint64_t addr, size_t count)
     if (page_idx < pmm_hint)
         pmm_hint = page_idx;
     spinlock_release(&pmm_lock);
+}
+
+void page_ref(uint64_t phys)
+{
+    if (!pmm_bitmap || phys < memory_base || phys >= memory_top)
+        return;
+    spinlock_acquire(&pmm_lock);
+    uint64_t idx = (phys - memory_base) / PAGE_SIZE;
+    if (idx < total_pages && test_bit(idx) && page_refs[idx] < 0xFFFF)
+        page_refs[idx]++;
+    spinlock_release(&pmm_lock);
+}
+
+uint32_t page_refcount(uint64_t phys)
+{
+    if (!pmm_bitmap || phys < memory_base || phys >= memory_top)
+        return 0;
+    spinlock_acquire(&pmm_lock);
+    uint64_t idx = (phys - memory_base) / PAGE_SIZE;
+    uint32_t r = (idx < total_pages && test_bit(idx)) ? page_refs[idx] : 0;
+    spinlock_release(&pmm_lock);
+    return r;
 }
 
 uint64_t get_total_memory(void)
@@ -650,7 +687,8 @@ int protect_page(page_table_t *pml4, uint64_t virt, uint64_t flags)
         return -1;
 
     uint64_t phys = pt->entries[pt_idx] & 0x000FFFFFFFFFF000;
-    pt->entries[pt_idx] = phys | (flags & 0x8000000000000FFF);
+    uint64_t keep = pt->entries[pt_idx] & PAGE_SHARED;
+    pt->entries[pt_idx] = phys | (flags & 0x8000000000000FFF) | keep;
     __asm__ volatile("invlpg (%0)" : : "r"(virt) : "memory");
     return 0;
 }
@@ -831,10 +869,10 @@ void free_user_pages(page_table_t *pml4)
                 for (int pt_idx = 0; pt_idx < 512; pt_idx++)
                 {
                     uint64_t pte = pt->entries[pt_idx];
-                    if (!(pte & PAGE_PRESENT) || !(pte & PAGE_USER))
+                    if (!(pte & PTE_ADDR_MASK) || !(pte & PAGE_USER))
                         continue;
 
-                    free_page(pte & 0xFFFFFFFFFFFFF000);
+                    free_page(pte & PTE_ADDR_MASK);
                     pt->entries[pt_idx] = 0;
                 }
             }

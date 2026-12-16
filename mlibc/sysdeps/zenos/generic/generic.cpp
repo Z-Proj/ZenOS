@@ -247,6 +247,21 @@ int Sysdeps<VmMap>::operator()(void *hint, size_t size, int prot, int flags, int
 		return 0;
 	}
 
+	if(fd >= 0) {
+		zenos_mmap_fd_args args = {
+			reinterpret_cast<unsigned long>(hint), size, prot, flags, fd, 0,
+			static_cast<unsigned long>(offset)
+		};
+		long ret = zenos_do_syscall1(ZENOS_SYSCALL_MMAP_FD, reinterpret_cast<long>(&args));
+		int e = sc_error(ret);
+		if(!e) {
+			*window = reinterpret_cast<void *>(ret);
+			return 0;
+		}
+		if(e != ENODEV)
+			return e;
+	}
+
 	if((flags & MAP_SHARED) && (prot & PROT_WRITE))
 		return ENOTSUP;
 
@@ -1009,6 +1024,62 @@ int Sysdeps<Pipe>::operator()(int *fds, int flags) {
 	return 0;
 }
 
+int Sysdeps<MemfdCreate>::operator()(const char *name, int flags, int *fd) {
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_MEMFD_CREATE, reinterpret_cast<long>(name), flags);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*fd = ret;
+	return 0;
+}
+
+int Sysdeps<EventfdCreate>::operator()(unsigned int initval, int flags, int *fd) {
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_EVENTFD, initval, flags);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*fd = ret;
+	return 0;
+}
+
+int Sysdeps<EpollCreate>::operator()(int flags, int *fd) {
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_EPOLL_CREATE, flags);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*fd = ret;
+	return 0;
+}
+
+int Sysdeps<EpollCtl>::operator()(int epfd, int mode, int fd, struct epoll_event *ev) {
+	long ret = zenos_do_syscall4(ZENOS_SYSCALL_EPOLL_CTL, epfd, mode, fd, reinterpret_cast<long>(ev));
+	return sc_error(ret);
+}
+
+int Sysdeps<EpollPwait>::operator()(int epfd, struct epoll_event *ev, int n, int timeout, const sigset_t *sigmask, int *raised) {
+	(void)sigmask;
+	long ret = zenos_do_syscall4(ZENOS_SYSCALL_EPOLL_WAIT, epfd, reinterpret_cast<long>(ev), n, timeout);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*raised = ret;
+	return 0;
+}
+
+int Sysdeps<Madvise>::operator()(void *addr, size_t length, int advice) {
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_MADVISE, reinterpret_cast<long>(addr), length, advice);
+	return sc_error(ret);
+}
+
+int Sysdeps<VmRemapFlags>::operator()(void *pointer, size_t size, size_t new_size, int flags, void *new_address, void **window) {
+	long ret = zenos_do_syscall5(ZENOS_SYSCALL_MREMAP, reinterpret_cast<long>(pointer), size, new_size, flags, reinterpret_cast<long>(new_address));
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*window = reinterpret_cast<void *>(ret);
+	return 0;
+}
+
 int Sysdeps<Fork>::operator()(pid_t *child) {
 	long ret = zenos_do_syscall0(ZENOS_SYSCALL_FORK);
 	int e = sc_error(ret);
@@ -1396,18 +1467,30 @@ int Sysdeps<MsgSend>::operator()(int fd, const struct msghdr *msg, int flags, ss
 		*bytes_written = total;
 		return 0;
 	}
-	(void)flags;
-	for (size_t i = 0; i < msg->msg_iovlen; i++) {
-		long ret = zenos_do_syscall4(ZENOS_SYSCALL_UNIX_SEND,
-				fd,
-				reinterpret_cast<long>(msg->msg_iov[i].iov_base),
-				msg->msg_iov[i].iov_len,
-				reinterpret_cast<long>(i == 0 ? msg->msg_name : nullptr));
-		int e = sc_error(ret);
-		if (e) return e;
-		total += ret;
+	int fds[16];
+	unsigned int nfds = 0;
+	for(struct cmsghdr *c = CMSG_FIRSTHDR(msg); c; c = CMSG_NXTHDR(msg, c)) {
+		if(c->cmsg_level != SOL_SOCKET || c->cmsg_type != SCM_RIGHTS)
+			return EINVAL;
+		size_t n = (c->cmsg_len - CMSG_LEN(0)) / sizeof(int);
+		for(size_t i = 0; i < n; i++) {
+			if(nfds == 16)
+				return EINVAL;
+			fds[nfds++] = reinterpret_cast<int *>(CMSG_DATA(c))[i];
+		}
 	}
-	*bytes_written = total;
+	zenos_unix_msg um = {};
+	um.iov = reinterpret_cast<unsigned long>(msg->msg_iov);
+	um.iovlen = msg->msg_iovlen;
+	um.fds = reinterpret_cast<unsigned long>(fds);
+	um.nfds = nfds;
+	um.flags = flags;
+	um.name = reinterpret_cast<unsigned long>(msg->msg_name);
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_UNIX_SENDMSG, fd, reinterpret_cast<long>(&um));
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	*bytes_written = ret;
 	return 0;
 }
 
@@ -1431,21 +1514,39 @@ int Sysdeps<MsgRecv>::operator()(int fd, struct msghdr *msg, int flags, ssize_t 
 		*bytes_read = total;
 		return 0;
 	}
-	(void)flags;
-	for (size_t i = 0; i < msg->msg_iovlen; i++) {
-		long ret = zenos_do_syscall5(ZENOS_SYSCALL_UNIX_RECV,
-				fd,
-				reinterpret_cast<long>(msg->msg_iov[i].iov_base),
-				msg->msg_iov[i].iov_len,
-				reinterpret_cast<long>(i == 0 ? msg->msg_name : nullptr),
-				reinterpret_cast<long>(i == 0 ? &msg->msg_namelen : nullptr));
-		int e = sc_error(ret);
-		if (e) return e;
-		total += ret;
-		if ((size_t)ret < msg->msg_iov[i].iov_len)
-			break;
+	int fds[16];
+	unsigned int cap = 0;
+	if(msg->msg_control && msg->msg_controllen >= CMSG_LEN(sizeof(int))) {
+		cap = (msg->msg_controllen - CMSG_LEN(0)) / sizeof(int);
+		if(cap > 16)
+			cap = 16;
 	}
-	*bytes_read = total;
+	zenos_unix_msg um = {};
+	um.iov = reinterpret_cast<unsigned long>(msg->msg_iov);
+	um.iovlen = msg->msg_iovlen;
+	um.fds = reinterpret_cast<unsigned long>(fds);
+	um.nfds = cap;
+	um.flags = flags;
+	um.name = reinterpret_cast<unsigned long>(msg->msg_name);
+	um.namelen = msg->msg_name ? msg->msg_namelen : 0;
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_UNIX_RECVMSG, fd, reinterpret_cast<long>(&um));
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	msg->msg_flags = um.flags & (MSG_TRUNC | MSG_CTRUNC);
+	if(msg->msg_name && um.namelen)
+		msg->msg_namelen = um.namelen;
+	if(um.nfds) {
+		struct cmsghdr *c = CMSG_FIRSTHDR(msg);
+		c->cmsg_level = SOL_SOCKET;
+		c->cmsg_type = SCM_RIGHTS;
+		c->cmsg_len = CMSG_LEN(um.nfds * sizeof(int));
+		memcpy(CMSG_DATA(c), fds, um.nfds * sizeof(int));
+		msg->msg_controllen = CMSG_SPACE(um.nfds * sizeof(int));
+	} else {
+		msg->msg_controllen = 0;
+	}
+	*bytes_read = ret;
 	return 0;
 }
 
