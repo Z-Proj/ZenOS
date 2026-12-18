@@ -55,8 +55,7 @@ $(APP).elf: $(OUT)/libmupdf.a zen/zen_main.c
 
 install: all
 	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import example.pdf example.pdf
+	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 
 clean:
 	rm -f zen/*.o $(APP).elf
