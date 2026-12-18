@@ -75,7 +75,7 @@ int winchoiceinput(pdfapp_t *a, int nopts, const char *opts[], int *nvals, const
 
 void winhelp(pdfapp_t *a)
 {
-    winwarn(a, "PgUp/PgDn page  +/- zoom  W/H fit  / search  t outline  L/R rotate  i invert  q quit");
+    winwarn(a, "Arrows/Space page  +/- zoom  w/h fit  a/d pan  r rotate  i invert  c gray  / search  q quit");
 }
 
 static char *ask(const char *prompt)
@@ -179,18 +179,34 @@ static void paint(void)
 
 static int translate(const harp_event_t *ev)
 {
+    int typing = app.issearching;
     switch (ev->code) {
-    case KEY_LEFT: return 'h';
-    case KEY_RIGHT: return 'l';
-    case KEY_UP: return 'k';
-    case KEY_DOWN: return 'j';
-    case KEY_PAGEUP: return ',';
-    case KEY_PAGEDOWN: return '.';
+    case KEY_LEFT:
+    case KEY_PAGEUP: return typing ? 0 : ',';
+    case KEY_RIGHT:
+    case KEY_PAGEDOWN: return typing ? 0 : '.';
+    case KEY_UP: return typing ? 0 : 'k';
+    case KEY_DOWN: return typing ? 0 : 'j';
     case KEY_ENTER: return '\r';
     case KEY_BACKSPACE: return '\b';
     case KEY_ESC: return 27;
     }
-    return ev->key > 0 && ev->key < 127 ? ev->key : 0;
+    if (ev->key <= 0 || ev->key >= 127)
+        return 0;
+    if (!typing) {
+        switch (ev->key) {
+        case ' ': return '.';
+        case 'r': return ']';
+        case 'R': return '[';
+        case 'i': return 'I';
+        case 'w': return 'W';
+        case 'H': return 'h';
+        case 'h': return 'H';
+        case 'a': return 'h';
+        case 'd': return 'l';
+        }
+    }
+    return ev->key;
 }
 
 static int pick(char *path, size_t cap)

@@ -62,7 +62,7 @@ KERNEL = $(BUILD_DIR)/kernel.bin
 
 ISO_IMAGE = ZenOS.iso
 
-all: deps userland/apps.conf fat disks $(ISO_IMAGE) mlibc init user
+all: deps apps fat disks $(ISO_IMAGE) mlibc init user
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@

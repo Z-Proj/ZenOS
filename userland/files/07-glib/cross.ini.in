@@ -1,0 +1,22 @@
+[binaries]
+c = ['@WRAP@']
+ar = 'llvm-ar'
+ranlib = 'llvm-ranlib'
+strip = 'llvm-strip'
+pkg-config = 'pkg-config'
+
+[host_machine]
+system = 'zenos'
+cpu_family = 'x86_64'
+cpu = 'x86_64'
+endian = 'little'
+
+[built-in options]
+c_args = ['-O2']
+c_link_args = ['-L@USR@/lib']
+default_library = 'static'
+libdir = 'lib'
+
+[properties]
+needs_exe_wrapper = true
+pkg_config_libdir = ['@USR@/lib/pkgconfig']

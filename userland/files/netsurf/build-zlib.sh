@@ -7,6 +7,12 @@ PREFIX="${NS_PREFIX:-$ROOT/userland/temp/nsprefix}"
 WORK="${NS_WORK:-$ROOT/userland/temp/nswork}"
 ZLIB_TAG="${ZLIB_TAG:-v1.3.1}"
 mkdir -p "$WORK" "$PREFIX/lib" "$PREFIX/include"
+if [ -f "$S/usr/lib/libz.a" ] && [ -f "$S/usr/include/zlib.h" ]; then
+    cp "$S/usr/lib/libz.a" "$PREFIX/lib/libz.a"
+    cp "$S/usr/include/zlib.h" "$S/usr/include/zconf.h" "$PREFIX/include/"
+    echo "done: $PREFIX/lib/libz.a (sysroot zlib)"
+    exit 0
+fi
 cd "$WORK"
 [ -d zlib ] || git clone -q --depth 1 --branch "$ZLIB_TAG" https://github.com/madler/zlib
 OBJ="$WORK/zlib-obj"

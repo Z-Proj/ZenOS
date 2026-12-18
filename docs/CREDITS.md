@@ -53,8 +53,9 @@
 - [MicroPython](https://micropython.org/) — A lean and efficient Python 3 implementation.
 - [QuickJS](https://bellard.org/quickjs/) — A small and embeddable JS engine.
 - [SQLite](https://sqlite.org/) — A self-contained, serverless, transactional SQL engine.
-- [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer (GPL).
-- [Lite](https://github.com/rxi/lite) — A lightweight, extensible text editor (MIT).
-- [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library (MIT).
+- [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer.
+- [Lite XL](https://github.com/lite-xl/lite-xl) — A lightweight, extensible text editor.
+- [SDL2](https://github.com/libsdl-org/SDL) — Windowing and input library used by Lite XL (zlib).
+- [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library.
 - [Simon Tatham's Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) — Collection of small one-player puzzle games.
 - [MuPDF](https://github.com/ArtifexSoftware/mupdf) — PDF, XPS, EBook etc. viewer.
