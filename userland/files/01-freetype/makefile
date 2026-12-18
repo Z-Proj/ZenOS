@@ -20,6 +20,7 @@ SRCS = \
 	$(FT)/src/base/ftbase.c \
 	$(FT)/src/base/ftbbox.c \
 	$(FT)/src/base/ftbitmap.c \
+	$(FT)/src/base/ftfstype.c \
 	$(FT)/src/base/ftgasp.c \
 	$(FT)/src/base/ftglyph.c \
 	$(FT)/src/base/ftlcdfil.c \
@@ -28,6 +29,8 @@ SRCS = \
 	$(FT)/src/cache/ftcache.c \
 	$(FT)/src/gzip/ftgzip.c \
 	$(FT)/src/truetype/truetype.c \
+	$(FT)/src/cff/cff.c \
+	$(FT)/src/type1/type1.c \
 	$(FT)/src/sfnt/sfnt.c \
 	$(FT)/src/autofit/autofit.c \
 	$(FT)/src/smooth/smooth.c \

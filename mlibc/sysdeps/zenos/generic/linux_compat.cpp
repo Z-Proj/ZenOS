@@ -1,4 +1,5 @@
 #include <ctype.h>
+#include <dirent.h>
 #include <sys/statvfs.h>
 #include <errno.h>
 #include <stdarg.h>
@@ -8,6 +9,7 @@
 #include <sys/prctl.h>
 #include <sys/statfs.h>
 #include <sys/sysinfo.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #include "syscall.h"
@@ -159,4 +161,50 @@ extern "C" int statvfs64(const char *path, struct statvfs *buf) {
 
 extern "C" int fstatvfs64(int fd, struct statvfs *buf) {
 	return fstatvfs(fd, buf);
+}
+
+extern "C" long syscall(long number, ...) {
+	va_list ap;
+	va_start(ap, number);
+	long ret;
+	switch(number) {
+		case SYS_getpid:
+			ret = zenos_do_syscall0(ZENOS_SYSCALL_GETPID);
+			break;
+		case SYS_gettid:
+			ret = zenos_do_syscall0(ZENOS_SYSCALL_GETTID);
+			break;
+		case SYS_sched_yield:
+			ret = zenos_do_syscall0(ZENOS_SYSCALL_YIELD);
+			break;
+		case SYS_kill: {
+			long pid = va_arg(ap, long);
+			long sig = va_arg(ap, long);
+			ret = zenos_do_syscall2(ZENOS_SYSCALL_KILL, pid, sig);
+			break;
+		}
+		case SYS_getdents64: {
+			int fd = va_arg(ap, int);
+			void *buf = va_arg(ap, void *);
+			size_t count = va_arg(ap, size_t);
+			va_end(ap);
+			return getdents64(fd, buf, count);
+		}
+		case SYS_tgkill: {
+			long tgid = va_arg(ap, long);
+			long tid = va_arg(ap, long);
+			long sig = va_arg(ap, long);
+			ret = zenos_do_syscall3(ZENOS_SYSCALL_TGKILL, tgid, tid, sig);
+			break;
+		}
+		default:
+			ret = -ENOSYS;
+			break;
+	}
+	va_end(ap);
+	if(ret < 0) {
+		errno = static_cast<int>(-ret);
+		return -1;
+	}
+	return ret;
 }

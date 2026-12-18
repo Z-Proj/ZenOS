@@ -89,6 +89,8 @@ static inline bool harp_online(void)
 
 static inline harp_window_t *harp_open(const char *title, int x, int y, int w, int h)
 {
+    wm_msg_t msg;
+    harp_window_t *gw;
     for (int retry = 0; retry < 3000; retry++)
     {
         if (socket_exists(WM_SOCK))
@@ -98,7 +100,7 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
             return NULL;
     }
 
-    harp_window_t *gw = (harp_window_t *)malloc(sizeof(harp_window_t));
+    gw = (harp_window_t *)malloc(sizeof(harp_window_t));
     if (!gw)
         return NULL;
     memset(gw, 0, sizeof(*gw));
@@ -153,7 +155,6 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
         }
     }
 
-    wm_msg_t msg;
     memset(&msg, 0, sizeof(msg));
     msg.type = WM_MSG_REGISTER;
     msg.pid = gw->pid;
@@ -169,11 +170,12 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
 
 static inline int harp_poll_event(harp_window_t *gw, harp_event_t *ev)
 {
+    uint32_t got;
     if (!gw || !gw->event_sock || !ev)
         return 0;
     if (socket_available(gw->event_sock) < sizeof(*ev))
         return 0;
-    uint32_t got = 0;
+    got = 0;
     if (socket_read(gw->event_sock, ev, sizeof(*ev), &got) < 0 || got < sizeof(*ev))
         return 0;
     if (ev->type == HARP_EVENT_FOCUS)
@@ -194,11 +196,11 @@ static inline void harp_flush(harp_window_t *gw)
 
 static inline void harp_flush_rect(harp_window_t *gw, int x, int y, int w, int h)
 {
+    wm_msg_t msg;
     if (!gw || !gw->sock)
         return;
     if (w <= 0 || h <= 0)
         return;
-    wm_msg_t msg;
     memset(&msg, 0, sizeof(msg));
     msg.type = WM_MSG_DIRTY;
     msg.pid = gw->pid;
@@ -212,9 +214,9 @@ static inline void harp_flush_rect(harp_window_t *gw, int x, int y, int w, int h
 
 static inline void harp_retitle(harp_window_t *gw, const char *title)
 {
+    wm_msg_t msg;
     if (!gw || !gw->sock)
         return;
-    wm_msg_t msg;
     memset(&msg, 0, sizeof(msg));
     msg.type = WM_MSG_RETITLE;
     msg.pid = gw->pid;
@@ -224,9 +226,9 @@ static inline void harp_retitle(harp_window_t *gw, const char *title)
 
 static inline void harp_reload_wallpaper(harp_window_t *gw)
 {
+    wm_msg_t msg;
     if (!gw || !gw->sock)
         return;
-    wm_msg_t msg;
     memset(&msg, 0, sizeof(msg));
     msg.type = WM_MSG_RELOAD_BG;
     msg.pid = gw->pid;
@@ -235,9 +237,9 @@ static inline void harp_reload_wallpaper(harp_window_t *gw)
 
 static inline void harp_reload_dock(harp_window_t *gw)
 {
+    wm_msg_t msg;
     if (!gw || !gw->sock)
         return;
-    wm_msg_t msg;
     memset(&msg, 0, sizeof(msg));
     msg.type = WM_MSG_RELOAD_DOCK;
     msg.pid = gw->pid;
@@ -246,9 +248,9 @@ static inline void harp_reload_dock(harp_window_t *gw)
 
 static inline void harp_set_mouse_capture(harp_window_t *gw, int captured)
 {
+    wm_msg_t msg;
     if (!gw || !gw->sock)
         return;
-    wm_msg_t msg;
     memset(&msg, 0, sizeof(msg));
     msg.type = WM_MSG_CAPTURE;
     msg.pid = gw->pid;

@@ -105,6 +105,8 @@ if not no_headers
 		'include/sys/prctl.h',
 		'include/sys/reboot.h',
 		'include/sys/statfs.h',
+		'include/sys/syscall.h',
+		'include/sys/vfs.h',
 		'include/sys/sysinfo.h',
 		'include/sys/sysmacros.h',
 		subdir: 'sys'

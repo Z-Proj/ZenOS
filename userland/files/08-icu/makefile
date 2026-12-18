@@ -12,7 +12,7 @@ JOBS := $(shell nproc 2>/dev/null || echo 4)
 BUILD_TRIPLE := x86_64-pc-linux-gnu
 HOST_TRIPLE := x86_64-unknown-linux-gnu
 
-all: $(WORK)/.cross
+all: $(USR)/lib/libicuuc.a
 
 $(SRC)/configure:
 	mkdir -p $(WORK)
@@ -38,8 +38,11 @@ $(WORK)/.cross: $(WORK)/.native
 		--disable-samples --disable-extras --disable-layoutex --disable-icuio \
 		--disable-dyload --with-data-packaging=static
 	$(MAKE) -C $(WORK)/cross -j$(JOBS)
-	$(MAKE) -C $(WORK)/cross install
 	touch $@
+
+$(USR)/lib/libicuuc.a: $(WORK)/.cross
+	$(MAKE) -C $(WORK)/cross install
+	$(TC)/pcfix.sh $(USR)/lib/pkgconfig/icu-*.pc
 
 install: all
 

@@ -5,7 +5,7 @@
 #include "../../events/SDL_keyboard_c.h"
 #include "../../events/SDL_mouse_c.h"
 #include "../../events/SDL_windowevents_c.h"
-#include "../../events/SDL_scancode_tables_c.h"
+#include "../../events/scancodes_linux.h"
 #include "SDL_nullvideo.h"
 #include "harp_api.h"
 
@@ -117,7 +117,7 @@ static void hv_fb_destroy(_THIS, SDL_Window *window)
 static void hv_key(const harp_event_t *ev)
 {
     int down = ev->value != 0;
-    SDL_Scancode sc = SDL_GetScancodeFromTable(SDL_SCANCODE_TABLE_LINUX, ev->code);
+    SDL_Scancode sc = ev->code < SDL_arraysize(linux_scancode_table) ? linux_scancode_table[ev->code] : SDL_SCANCODE_UNKNOWN;
     if (ev->code == KEY_LEFTCTRL || ev->code == KEY_RIGHTCTRL) {
         ctrl = down;
     } else if (ev->code == KEY_LEFTALT || ev->code == KEY_RIGHTALT) {

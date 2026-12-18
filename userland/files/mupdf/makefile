@@ -27,8 +27,17 @@ $(MU)/.fetched:
 $(SYSROOT)/usr/include/c++/v1/cassert:
 	@echo "mupdf needs libc++: build userland/files/06-libcxx install first" && false
 
-$(addprefix $(SYSROOT)/usr/lib/,libz.a libjpeg.a libbrotlidec.a libharfbuzz.a):
-	$(MAKE) -C ../09-webdeps install
+$(SYSROOT)/usr/lib/libz.a:
+	$(MAKE) -C ../07-glib zlib
+
+$(SYSROOT)/usr/lib/libjpeg.a:
+	$(MAKE) -C ../10-libjpeg install
+
+$(SYSROOT)/usr/lib/libbrotlidec.a:
+	$(MAKE) -C ../12-brotli install
+
+$(SYSROOT)/usr/lib/libharfbuzz.a:
+	$(MAKE) -C ../16-harfbuzz install
 
 $(OUT)/libmupdf.a: $(MU)/.fetched | $(SYSROOT)/usr/include/c++/v1/cassert $(addprefix $(SYSROOT)/usr/lib/,libz.a libjpeg.a libbrotlidec.a libharfbuzz.a)
 	PKG_CONFIG_LIBDIR=$(SYSPC) $(MAKE) -C $(MU) $(MU_SYS) build=release OUT=$(OUT) CC="$(CC) $(TARGET)" CXX="$(USERLAND)/toolchain/zenos-c++" \

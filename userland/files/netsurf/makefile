@@ -17,7 +17,7 @@ NSGB_STAMP := $(NS_WORK)/hosttools/bin/nsgenbind
 NS_JS ?= YES
 NS_REAL_IMG ?= YES
 export NS_REAL_IMG
-WEBDEPS_STAMP := $(SYSROOT)/usr/lib/libpng16.a
+WEBDEPS_STAMP := $(addprefix $(SYSROOT)/usr/lib/,libpng16.a libjpeg.a libwebp.a)
 NS_SVG ?= YES
 export NS_SVG
 export NS_DEPS_STAMP := $(DEPS_STAMP)
@@ -49,8 +49,14 @@ NS_OPTS := TARGET=framebuffer HOST=linux PREFIX=/netsurf DESTDIR=$(STAGE) \
 
 all: $(APP)
 
-$(WEBDEPS_STAMP) $(SYSROOT)/usr/lib/libjpeg.a $(SYSROOT)/usr/lib/libwebp.a:
-	$(MAKE) -C $(HERE)/../09-webdeps install
+$(SYSROOT)/usr/lib/libpng16.a:
+	$(MAKE) -C $(HERE)/../09-libpng install
+
+$(SYSROOT)/usr/lib/libjpeg.a:
+	$(MAKE) -C $(HERE)/../10-libjpeg install
+
+$(SYSROOT)/usr/lib/libwebp.a:
+	$(MAKE) -C $(HERE)/../11-libwebp install
 
 $(ZLIB_STAMP): $(if $(filter YES,$(NS_REAL_IMG)),$(WEBDEPS_STAMP))
 	$(HERE)/build-zlib.sh

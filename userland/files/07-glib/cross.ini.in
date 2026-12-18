@@ -6,7 +6,7 @@ strip = 'llvm-strip'
 pkg-config = 'pkg-config'
 
 [host_machine]
-system = 'zenos'
+system = 'linux'
 cpu_family = 'x86_64'
 cpu = 'x86_64'
 endian = 'little'

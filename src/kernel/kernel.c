@@ -180,8 +180,8 @@ void _start(void)
     task_create(net_daemon, "netd");
     task_create(audio_mixd0, "audiod0");
     task_create(audio_mixd1, "audiod1");
-    for(int i = 0; i < framebuffer_width; i++)
-        for(int j = 0; j < framebuffer_height; j++)
+    for(uint64_t i = 0; i < framebuffer_width; i++)
+        for(uint64_t j = 0; j < framebuffer_height; j++)
             put_pixel(i, j, 0x000000);
     sched_start(); // Hand off. Kernel success!
     for (;;)

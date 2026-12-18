@@ -15,7 +15,8 @@ ZLIB_URL := https://github.com/madler/zlib/releases/download/v$(ZLIB_VER)/zlib-$
 FFI_URL := https://github.com/libffi/libffi/releases/download/v$(FFI_VER)/libffi-$(FFI_VER).tar.gz
 PCRE2_URL := https://github.com/PCRE2Project/pcre2/releases/download/pcre2-$(PCRE2_VER)/pcre2-$(PCRE2_VER).tar.gz
 ICONV_URL := https://ftpmirror.gnu.org/libiconv/libiconv-$(ICONV_VER).tar.gz
-GLIB_URL := https://github.com/GNOME/glib/archive/refs/tags/$(GLIB_VER).tar.gz
+GLIB_SERIES := $(basename $(GLIB_VER))
+GLIB_URL := https://download.gnome.org/sources/glib/$(GLIB_SERIES)/glib-$(GLIB_VER).tar.xz
 
 JOBS := $(shell nproc 2>/dev/null || echo 4)
 
@@ -78,7 +79,7 @@ $(USR)/lib/libiconv.a: $(WORK)/libiconv-$(ICONV_VER)/configure
 
 $(WORK)/glib-$(GLIB_VER)/meson.build:
 	mkdir -p $(WORK)
-	curl -fsSL $(GLIB_URL) | tar -xz -C $(WORK)
+	curl -fsSL $(GLIB_URL) | tar -xJ -C $(WORK)
 
 $(WORK)/cross.ini: cross.ini.in makefile
 	mkdir -p $(WORK)
