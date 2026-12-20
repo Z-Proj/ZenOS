@@ -23,6 +23,19 @@
 - [Expat](https://libexpat.github.io/) — XML parser.
 - [Mozilla CA bundle](https://curl.se/docs/caextract.html) — Root certificates, as extracted by the curl project.
 - [libc++, libc++abi, libunwind](https://github.com/llvm/llvm-project) — LLVM C++ runtime libraries.
+- [GLib](https://gitlab.gnome.org/GNOME/glib) — Core application building blocks library.
+- [libffi](https://github.com/libffi/libffi) — Foreign function interface library.
+- [GNU libiconv](https://www.gnu.org/software/libiconv/) — Character set conversion library.
+- [PCRE2](https://github.com/PCRE2Project/pcre2) — Perl-compatible regular expressions.
+- [ICU](https://github.com/unicode-org/icu) — Unicode and globalization library.
+- [HarfBuzz](https://github.com/harfbuzz/harfbuzz) — Text shaping engine.
+- [libxml2](https://gitlab.gnome.org/GNOME/libxml2) — XML parsing and toolkit library.
+- [libxslt](https://gitlab.gnome.org/GNOME/libxslt) — XSLT processing library.
+- [libpng](https://github.com/pnggroup/libpng) — Reference PNG library.
+- [libjpeg-turbo](https://github.com/libjpeg-turbo/libjpeg-turbo) — SIMD-accelerated JPEG codec.
+- [libwebp](https://chromium.googlesource.com/webm/libwebp) — WebP image codec.
+- [Brotli](https://github.com/google/brotli) — General-purpose lossless compression.
+- [WOFF2](https://github.com/google/woff2) — Web Open Font Format 2 converter and decoder.
 
 ### Fonts, UI:
 

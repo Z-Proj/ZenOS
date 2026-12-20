@@ -59,8 +59,8 @@
 - [lwIP](https://www.nongnu.org/lwip/): TCP/IP, DHCP, DNS
 - [BearSSL](https://bearssl.org/): SSL/TLS Protocols
 - [NetSurf](https://www.netsurf-browser.org/): A small, fast web browser.
-- **zen**: a package manager that fetches and installs packages over HTTP
-- **wget** / **curl**: HTTP/1.1 and HTTPS clients (BearSSL TLS, redirects, chunked transfer, POST/PUT, basic auth)
+- **zen**: package manager over HTTPS
+- **wget** / **curl**: HTTP/1.1 and HTTPS clients
 
 #### Filesystem
 
@@ -81,7 +81,8 @@
 - **Compilers** - [Clang and LLD](https://github.com/llvm/llvm-project), [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
 - **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)
-- **Networking** - [NetSurf](https://www.netsurf-browser.org/), curl, wget, zen package manager, ping
+- **Networking** - [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via BearSSL), zen package manager, ping
+- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, libc++. Groundwork for the upcoming WPEWebKit port.
 - **System** - init, install_zen (disk installer)
 
 
