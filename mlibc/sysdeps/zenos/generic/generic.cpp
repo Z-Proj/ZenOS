@@ -26,6 +26,8 @@
 #include <frg/manual_box.hpp>
 #include <mlibc/all-sysdeps.hpp>
 #include <mlibc/debug.hpp>
+#include <mlibc/tcb.hpp>
+#include <mlibc/thread.hpp>
 #include <mlibc/fsfd_target.hpp>
 
 #include "syscall.h"
@@ -219,6 +221,57 @@ int Sysdeps<TcbSet>::operator()(void *pointer) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_ARCH_PRCTL,
 			ARCH_SET_FS, reinterpret_cast<long>(pointer));
 	return sc_error(ret);
+}
+
+int Sysdeps<ThreadSetname>::operator()(void *tcb, const char *name) {
+	if(reinterpret_cast<Tcb *>(tcb) != get_current_tcb())
+		return ENOSYS;
+	if(strlen(name) > 15)
+		return ERANGE;
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_PRCTL, 15, reinterpret_cast<long>(name));
+	return sc_error(ret);
+}
+
+int Sysdeps<ThreadGetname>::operator()(void *tcb, char *name, size_t size) {
+	if(reinterpret_cast<Tcb *>(tcb) != get_current_tcb())
+		return ENOSYS;
+	if(size < 16)
+		return ERANGE;
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_PRCTL, 16, reinterpret_cast<long>(name));
+	return sc_error(ret);
+}
+
+int Sysdeps<GetEntropy>::operator()(void *buffer, size_t length) {
+	int fd;
+	if(int e = sysdep<Open>("/dev/urandom", O_RDONLY, 0, &fd))
+		return e;
+	auto *p = static_cast<char *>(buffer);
+	size_t done = 0;
+	int err = 0;
+	while(done < length) {
+		ssize_t n;
+		if(int e = sysdep<Read>(fd, p + done, length - done, &n)) {
+			err = e;
+			break;
+		}
+		if(n <= 0) {
+			err = EIO;
+			break;
+		}
+		done += n;
+	}
+	sysdep<Close>(fd);
+	return err;
+}
+
+int Sysdeps<GetLoadavg>::operator()(double *samples) {
+	zenos_sysinfo zi{};
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_SYSINFO, reinterpret_cast<long>(&zi));
+	if(int e = sc_error(ret))
+		return e;
+	for(int i = 0; i < 3; i++)
+		samples[i] = static_cast<double>(zi.loads[i]) / 65536.0;
+	return 0;
 }
 
 int Sysdeps<FutexWait>::operator()(int *pointer, int expected, const struct timespec *time) {
@@ -556,13 +609,13 @@ int Sysdeps<Faccessat>::operator()(int dirfd, const char *pathname, int mode, in
 }
 
 int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int fd, const char *path, int flags, struct stat *statbuf) {
-	(void)flags;
 	zenos_stat zst{};
 	long ret = -1;
+	long stat_nr = (flags & AT_SYMLINK_NOFOLLOW) ? ZENOS_SYSCALL_LSTAT : ZENOS_SYSCALL_STAT;
 
 	switch(fsfdt) {
 		case fsfd_target::path:
-			ret = zenos_do_syscall2(ZENOS_SYSCALL_STAT, reinterpret_cast<long>(path), reinterpret_cast<long>(&zst));
+			ret = zenos_do_syscall2(stat_nr, reinterpret_cast<long>(path), reinterpret_cast<long>(&zst));
 			break;
 		case fsfd_target::fd:
 			ret = zenos_do_syscall2(ZENOS_SYSCALL_FSTAT, fd, reinterpret_cast<long>(&zst));
@@ -577,7 +630,7 @@ int Sysdeps<Stat>::operator()(fsfd_target fsfdt, int fd, const char *path, int f
 			int re = resolve_at(fd, path, rbuf, sizeof(rbuf), &rp);
 			if(re)
 				return re;
-			ret = zenos_do_syscall2(ZENOS_SYSCALL_STAT, reinterpret_cast<long>(rp), reinterpret_cast<long>(&zst));
+			ret = zenos_do_syscall2(stat_nr, reinterpret_cast<long>(rp), reinterpret_cast<long>(&zst));
 			break;
 		}
 		default:
@@ -1221,12 +1274,20 @@ int Sysdeps<Utimensat>::operator()(int dirfd, const char *pathname, const struct
 }
 
 int Sysdeps<Readlink>::operator()(const char *path, void *buffer, size_t max_size, ssize_t *length) {
-	(void)buffer;
-	(void)max_size;
-	(void)length;
-	struct stat st{};
-	int e = sysdep<Stat>(fsfd_target::path, -1, path, 0, &st);
-	return e ? e : EINVAL;
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_READLINK, reinterpret_cast<long>(path),
+			reinterpret_cast<long>(buffer), max_size);
+	if(int e = sc_error(ret))
+		return e;
+	*length = ret;
+	return 0;
+}
+
+int Sysdeps<Readlinkat>::operator()(int dirfd, const char *path, void *buffer, size_t max_size, ssize_t *length) {
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	if(int e = resolve_at(dirfd, path, rbuf, sizeof(rbuf), &rp))
+		return e;
+	return sysdep<Readlink>(rp, buffer, max_size, length);
 }
 
 int Sysdeps<Ftruncate>::operator()(int fd, size_t size) {

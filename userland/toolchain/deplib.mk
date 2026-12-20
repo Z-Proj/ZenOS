@@ -5,8 +5,8 @@ FILES := $(USERLAND_DIR)/files
 USR := $(USERLAND_DIR)/sysroot/usr
 WORK := $(USERLAND_DIR)/temp/$(NAME)
 GH := https://github.com
-PCFIX := $(TC)/pcfix.sh
 
+export PATH := $(TC)/bin:$(PATH)
 export PKG_CONFIG_LIBDIR := $(USR)/lib/pkgconfig
 export PKG_CONFIG_PATH :=
 

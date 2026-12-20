@@ -10,4 +10,3 @@ $(eval $(call fetch,google/brotli,v$(BROTLI_VER)))
 
 $(LIB): $(WORK)/.src
 	$(call cmake_build,-DBROTLI_DISABLE_TESTS=ON -DBROTLI_BUILD_TOOLS=OFF)
-	$(PCFIX) $(USR)/lib/pkgconfig/libbrotli*.pc

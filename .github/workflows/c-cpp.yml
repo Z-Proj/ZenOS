@@ -1,5 +1,8 @@
 name: ZenOS Build Check
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [ "main" ]
@@ -50,3 +53,17 @@ jobs:
         name: ZenOS.vhd
         path: ZenOS.vhd
         if-no-files-found: error
+
+    - name: Collecting package repository...
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      run: bash userland/gen_index.sh dist "$(git rev-parse --short=8 HEAD)"
+
+    - name: Publish packages to the rolling release
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release view packages >/dev/null 2>&1 || \
+          gh release create packages --title "ZenOS packages" --notes "Rolling package repository used by zen. Source: ${{ github.server_url }}/${{ github.repository }}" --prerelease
+        find dist -type f ! -name index.txt -print0 | xargs -0 -n 8 gh release upload packages --clobber
+        gh release upload packages dist/index.txt --clobber

@@ -1460,6 +1460,8 @@ int sched_proc_snapshot(uint64_t pid, proc_snap_t *out)
                 m = m->next;
             } while (m != task_list_head);
             strncpy(out->name, t->name, sizeof(out->name) - 1);
+            strncpy(out->exe, t->exe, sizeof(out->exe) - 1);
+            strncpy(out->cwd, t->cwd, sizeof(out->cwd) - 1);
             if (!t->is_kernel_task)
             {
                 out->vsize = USER_STACK_SIZE;
@@ -1912,6 +1914,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     strncpy(child->cwd, parent->cwd, sizeof(child->cwd) - 1);
     child->cwd[sizeof(child->cwd) - 1] = '\0';
 
+    strncpy(child->exe, parent->exe, sizeof(child->exe) - 1);
     strncpy(child->name, parent->name, 63);
     child->name[63] = '\0';
 
@@ -2062,6 +2065,7 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
     child->user_gs_base = current->user_gs_base;
     strncpy(child->cwd, current->cwd, sizeof(child->cwd) - 1);
     child->cwd[sizeof(child->cwd) - 1] = '\0';
+    strncpy(child->exe, current->exe, sizeof(child->exe) - 1);
     strncpy(child->name, current->name, 63);
     child->name[63] = '\0';
 

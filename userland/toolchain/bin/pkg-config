@@ -1,0 +1,4 @@
+#!/bin/sh
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+PATH=$(printf '%s' "$PATH" | awk -v RS=: -v ORS=: -v d="$here" '$0 != d' | sed 's/:$//')
+exec pkg-config --static "$@"

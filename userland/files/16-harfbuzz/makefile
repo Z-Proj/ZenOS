@@ -27,7 +27,6 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(FT_PC) $(USR)/lib/libicuuc.a
 		-Dbenchmark=disabled
 	ninja -C $(WORK)/build
 	ninja -C $(WORK)/build install
-	$(PCFIX) $(USR)/lib/pkgconfig/harfbuzz*.pc
 
 $(USR)/lib/libfreetype.a:
 	$(MAKE) -C $(FILES)/01-freetype install

@@ -899,7 +899,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;1;Ink\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
     fprintf(fp, "%s/bin/vault;0xA0522D;VLT;;Vault;0;Vault\n", drive_root);
-    fprintf(fp, "%s/bin/lite-xl /;0xD4A017;ED;;Lite XL;0;Lite XL\n", drive_root);
+    fprintf(fp, "%s/bin/lite-xl /;0xD4A017;ED;;LiteXL;0;Lite XL\n", drive_root);
     fprintf(fp, "%s/bin/puzzles;0x8A4FBF;PZL;;Puzzles;0;Puzzles\n", drive_root);
     fprintf(fp, "%s/bin/mupdf;0xB03060;PDF;;MuPDF;1;MuPDF\n", drive_root);
 }

@@ -42,7 +42,7 @@ $(WORK)/.cross: $(WORK)/.native
 
 $(USR)/lib/libicuuc.a: $(WORK)/.cross
 	$(MAKE) -C $(WORK)/cross install
-	$(TC)/pcfix.sh $(USR)/lib/pkgconfig/icu-*.pc
+	sed -i 's| -lstdc++| -lc++ -lc++abi|g' $(USR)/lib/pkgconfig/icu-*.pc
 
 install: all
 

@@ -677,6 +677,7 @@ int elf_exec(const char *filename, int argc, char **argv)
         return -1;
     }
 
+    vfs_resolve_abs(filename, task->exe, sizeof(task->exe));
     exec_lock_release();
     return 0;
 }
@@ -790,6 +791,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
     if (task->fd_table)
         fd_table_close_cloexec(task->fd_table);
 
+    vfs_resolve_abs(kfilename, task->exe, sizeof(task->exe));
     int pid = (int)task->pid;
     exec_lock_release();
     return pid;
@@ -936,6 +938,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
 
     strncpy(task->name, filename, sizeof(task->name) - 1);
     task->name[sizeof(task->name) - 1] = '\0';
+    vfs_resolve_abs(filename, task->exe, sizeof(task->exe));
 
     memset(&task->regs, 0, sizeof(task->regs));
     task->regs.rip = interp_loaded.entry ? interp_loaded.entry : loaded.entry;

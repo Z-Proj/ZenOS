@@ -1,6 +1,7 @@
 #include <stdarg.h>
 #include "procfs.h"
 #include "vfs_mount.h"
+#include "vfs.h"
 #include "../../libk/string.h"
 #include "../../libk/core/mem.h"
 #include "../../libk/core/fd.h"
@@ -45,11 +46,14 @@ enum
     PF_CMDLINE,
     PF_COMM,
     PF_STATM,
+    PF_EXE,
+    PF_CWD,
+    PF_ROOT,
     PF_COUNT
 };
 
 static const char *root_files[RF_COUNT] = {"uptime", "loadavg", "meminfo", "stat", "mounts", "cpuinfo", "version", "filesystems"};
-static const char *pid_files[PF_COUNT] = {"stat", "status", "cmdline", "comm", "statm"};
+static const char *pid_files[PF_COUNT] = {"stat", "status", "cmdline", "comm", "statm", "exe", "cwd", "root"};
 
 typedef struct
 {
@@ -419,6 +423,32 @@ static void gen_pid_status(out_t *o, const proc_snap_t *s)
         (unsigned long long)s->sig_pending, (unsigned long long)s->sig_mask);
 }
 
+static int pf_is_link(int file)
+{
+    return file == PF_EXE || file == PF_CWD || file == PF_ROOT;
+}
+
+static int proc_link_target(const pnode_t *node, char *buf, size_t cap)
+{
+    if (node->type != PN_PIDFILE || !pf_is_link(node->file))
+        return -1;
+    proc_snap_t snap;
+    if (sched_proc_snapshot(node->pid, &snap) != 0)
+        return -1;
+    const char *t = "/";
+    if (node->file == PF_EXE)
+        t = snap.exe;
+    else if (node->file == PF_CWD)
+        t = snap.cwd[0] ? snap.cwd : "/";
+    if (!*t || cap == 0)
+        return -1;
+    size_t n = strlen(t);
+    if (n > cap)
+        n = cap;
+    memcpy(buf, t, n);
+    return (int)n;
+}
+
 static int proc_fill(const pnode_t *node, char *buf, uint32_t cap)
 {
     out_t o = {buf, 0, cap};
@@ -495,6 +525,15 @@ static int procfs_open(void *fs_data, const char *path, int write, fd_entry_t *o
         return -1;
     if (node.type != PN_ROOTFILE && node.type != PN_PIDFILE)
         return -1;
+    if (node.type == PN_PIDFILE && pf_is_link(node.file))
+    {
+        char target[256];
+        int n = proc_link_target(&node, target, sizeof(target) - 1);
+        if (n < 0)
+            return -1;
+        target[n] = '\0';
+        return vfs_open_entry(target, write, out);
+    }
 
     pipe_buf_t *pb = (pipe_buf_t *)kmalloc(sizeof(pipe_buf_t));
     if (!pb)
@@ -564,6 +603,15 @@ static int procfs_opendir(void *fs_data, const char *path, fd_entry_t *out)
     pnode_t node;
     if (proc_parse(path, &node) != 0)
         return -1;
+    if (node.type == PN_PIDFILE && pf_is_link(node.file))
+    {
+        char target[256];
+        int n = proc_link_target(&node, target, sizeof(target) - 1);
+        if (n < 0)
+            return -1;
+        target[n] = '\0';
+        return vfs_opendir_entry(target, out);
+    }
     if (node.type != PN_ROOT && node.type != PN_PIDDIR)
         return -1;
 
@@ -603,6 +651,15 @@ static int procfs_statfs(void *fs_data, const char *path, vfs_statfs_t *out)
     return 0;
 }
 
+static int procfs_readlink(void *fs_data, const char *path, char *buf, size_t bufsz)
+{
+    (void)fs_data;
+    pnode_t node;
+    if (proc_parse(path, &node) != 0)
+        return -1;
+    return proc_link_target(&node, buf, bufsz);
+}
+
 static int procfs_readdir(void *fs_data, const char *path, char *buf, size_t bufsz)
 {
     (void)fs_data; (void)path; (void)buf; (void)bufsz;
@@ -625,6 +682,7 @@ static fs_ops_t procfs_ops = {
     .stat    = procfs_stat,
     .statfs  = procfs_statfs,
     .create  = procfs_notsup,
+    .readlink = procfs_readlink,
 };
 
 fs_ops_t *procfs_get_ops(void)

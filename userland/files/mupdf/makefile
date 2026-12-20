@@ -14,7 +14,8 @@ DEFS := -DTOFU -DTOFU_CJK -DFZ_ENABLE_JS=0
 MODS := jbig2dec openjpeg mujs gumbo-parser lcms2 extract
 SYSPC := $(SYSROOT)/usr/lib/pkgconfig
 MU_SYS := USE_SYSTEM_FREETYPE=yes USE_SYSTEM_HARFBUZZ=yes USE_SYSTEM_LIBJPEG=yes USE_SYSTEM_ZLIB=yes USE_SYSTEM_BROTLI=yes
-SYS_LIBS = $(shell PKG_CONFIG_LIBDIR=$(SYSPC) pkg-config --libs harfbuzz freetype2 libjpeg zlib libbrotlidec libbrotlienc)
+export PATH := $(USERLAND)/toolchain/bin:$(PATH)
+SYS_LIBS = $(filter-out -pthread,$(shell PKG_CONFIG_LIBDIR=$(SYSPC) $(USERLAND)/toolchain/bin/pkg-config --libs harfbuzz freetype2 libjpeg zlib libbrotlidec libbrotlienc))
 
 all: $(APP).elf
 

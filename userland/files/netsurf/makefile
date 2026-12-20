@@ -26,6 +26,7 @@ FONT_SANS := $(ROOT)/userland/files/harp/assets/fonts/default.ttf
 FONT_MONO := $(ROOT)/userland/files/console/monospace.ttf
 
 export SYSROOT NS_PREFIX NS_WORK
+export PATH := $(ROOT)/userland/toolchain/bin:$(PATH)
 export ZEN_USR := $(SYSROOT)/usr
 export ZEN_SYSROOT := $(SYSROOT)
 export ZEN_PREFIX := $(NS_PREFIX)

@@ -367,6 +367,8 @@ typedef struct {
 #define SYSCALL_EPOLL_WAIT      131
 #define SYSCALL_MADVISE         132
 #define SYSCALL_MREMAP          133
+#define SYSCALL_READLINK        134
+#define SYSCALL_LSTAT           135
 
 void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);

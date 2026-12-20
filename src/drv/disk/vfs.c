@@ -656,6 +656,22 @@ int vfs_stat(const char *path)
     return m->ops->stat(m->fs_data, rel);
 }
 
+int vfs_readlink(const char *path, char *buf, size_t size)
+{
+    if (!path || !buf) return -1;
+    char rpath[512];
+    resolve_path(path, rpath, sizeof(rpath));
+    const char *rel = NULL;
+    vfs_mount_t *m = vfs_mount_find(rpath, &rel);
+    if (!m || !m->ops->readlink) return -1;
+    return m->ops->readlink(m->fs_data, rel, buf, size);
+}
+
+void vfs_resolve_abs(const char *path, char *out, size_t size)
+{
+    resolve_path(path, out, size);
+}
+
 int vfs_statfs(const char *path, vfs_statfs_t *out)
 {
     if (!path || !out) return -1;

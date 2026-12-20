@@ -95,6 +95,7 @@ typedef struct task
     uint8_t stopped;
     const void *wait_chan;
     char cwd[256];
+    char exe[256];
     uint32_t umask;
     uint8_t fpu_state[FPU_STATE_SIZE] __attribute__((aligned(FPU_STATE_ALIGN)));
     uint64_t utime;
@@ -130,6 +131,8 @@ typedef struct proc_snap
     char name[64];
     int cmdlen;
     char cmdline[512];
+    char exe[256];
+    char cwd[256];
 } proc_snap_t;
 
 void sched_init(void);

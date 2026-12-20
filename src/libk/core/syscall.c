@@ -2316,6 +2316,38 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
     case SYSCALL_GETEGID:
         return 0;
 
+    case SYSCALL_READLINK:
+    {
+        const char *path = (const char *)arg1;
+        char *buf = (char *)arg2;
+        size_t size = (size_t)arg3;
+        if (!path || !buf)
+            return -22;
+        int n = vfs_readlink(path, buf, size);
+        if (n >= 0)
+            return n;
+        return vfs_stat(path) == 0 ? -22 : -2;
+    }
+
+    case SYSCALL_LSTAT:
+    {
+        const char *path = (const char *)arg1;
+        stat_t *st = (stat_t *)arg2;
+        if (!path || !st)
+            return -22;
+        char probe[256];
+        int n = vfs_readlink(path, probe, sizeof(probe));
+        if (n >= 0)
+        {
+            memset(st, 0, sizeof(*st));
+            st->st_mode = 0120777;
+            st->st_nlink = 1;
+            st->st_size = n;
+            st->st_blksize = 512;
+            return 0;
+        }
+    }
+    __attribute__((fallthrough));
     case SYSCALL_STAT:
     {
         const char *path = (const char *)arg1;

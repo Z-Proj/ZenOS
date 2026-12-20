@@ -24,6 +24,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 
 #include "src/drv/disk/fatfs/ff.h"
 #include "src/drv/disk/fatfs/diskio.h"
@@ -54,6 +55,7 @@ static uint32_t dyn_bitmap_sectors;
 static uint64_t dyn_virtual_size;
 static uint32_t *bat = NULL;
 static uint8_t saved_footer[512];
+static int g_rc;
 
 static inline uint32_t be32r(const uint8_t *p)
 {
@@ -136,6 +138,11 @@ static int open_image(const char *path)
     if (img_fd < 0)
     {
         perror(path);
+        return -1;
+    }
+    if (flock(img_fd, LOCK_EX) != 0)
+    {
+        perror("flock");
         return -1;
     }
 
@@ -398,7 +405,7 @@ static void cmd_info(void)
 
 static void cmd_list(const char *path)
 {
-    char fp[256];
+    char fp[1024];
     mkpath(path, fp, sizeof(fp));
     DIR dir;
     FRESULT fr = f_opendir(&dir, fp);
@@ -426,23 +433,53 @@ static void cmd_list(const char *path)
     printf("\n%d dirs, %d files\n\n", dirs, files);
 }
 
+static FRESULT ensure_dir(const char *fp)
+{
+    char tmp[1024];
+    size_t n = strlen(fp);
+    if (n >= sizeof(tmp))
+        return FR_INVALID_NAME;
+    memcpy(tmp, fp, n + 1);
+    for (size_t i = 3; i <= n; i++)
+    {
+        if (tmp[i] != '/' && tmp[i] != 0)
+            continue;
+        char c = tmp[i];
+        if (i > 3 && tmp[i - 1] != '/')
+        {
+            tmp[i] = 0;
+            FRESULT fr = f_mkdir(tmp);
+            if (fr == FR_EXIST)
+            {
+                FILINFO fi;
+                if (f_stat(tmp, &fi) != FR_OK || !(fi.fattrib & AM_DIR))
+                    return FR_DENIED;
+            }
+            else if (fr != FR_OK)
+                return fr;
+        }
+        tmp[i] = c;
+    }
+    return FR_OK;
+}
+
 static void cmd_mkdir(const char *path)
 {
-    char fp[256];
+    char fp[1024];
     mkpath(path, fp, sizeof(fp));
-    FRESULT fr = f_mkdir(fp);
-    if (fr == FR_EXIST)
+    FRESULT fr = ensure_dir(fp);
+    if (fr != FR_OK)
     {
-        printf("Already exists: %s\n", path);
+        fprintf(stderr, "mkdir %s: %s\n", path, fr_str(fr));
+        g_rc = 1;
         return;
     }
-    CHECKFR("f_mkdir", fr);
     printf("Created: %s\n", path);
 }
 
 static void cmd_rmdir(const char *path)
 {
-    char fp[256];
+    char fp[1024];
     mkpath(path, fp, sizeof(fp));
     FRESULT fr = f_unlink(fp);
     CHECKFR("f_unlink", fr);
@@ -455,39 +492,71 @@ static void cmd_import(const char *host, const char *dst)
     if (!src)
     {
         perror(host);
+        g_rc = 1;
         return;
     }
-    char fp[256];
+    char fp[1024];
     mkpath(dst, fp, sizeof(fp));
+    FILINFO fi;
+    if (f_stat(fp, &fi) == FR_OK && (fi.fattrib & AM_RDO))
+        f_chmod(fp, 0, AM_RDO);
+    char *slash = strrchr(fp, '/');
+    if (slash && slash > fp + 2)
+    {
+        *slash = 0;
+        FRESULT dr = ensure_dir(fp);
+        *slash = '/';
+        if (dr != FR_OK)
+        {
+            fprintf(stderr, "import %s: cannot create directory: %s\n", dst, fr_str(dr));
+            fclose(src);
+            g_rc = 1;
+            return;
+        }
+    }
     FIL fil;
     FRESULT fr = f_open(&fil, fp, FA_CREATE_ALWAYS | FA_WRITE);
     if (fr != FR_OK)
     {
-        fprintf(stderr, "f_open: %s\n", fr_str(fr));
+        fprintf(stderr, "import %s: f_open: %s\n", dst, fr_str(fr));
         fclose(src);
+        g_rc = 1;
         return;
     }
     uint8_t buf[4096];
     size_t total = 0, n;
+    int failed = 0;
     while ((n = fread(buf, 1, sizeof(buf), src)) > 0)
     {
         UINT bw;
         fr = f_write(&fil, buf, (UINT)n, &bw);
         if (fr != FR_OK || bw != n)
         {
-            fprintf(stderr, "f_write: %s\n", fr_str(fr));
+            fprintf(stderr, "import %s: %s\n", dst, fr == FR_OK ? "short write, volume full" : fr_str(fr));
+            failed = 1;
             break;
         }
         total += n;
     }
+    if (ferror(src))
+    {
+        fprintf(stderr, "import %s: read error on %s\n", dst, host);
+        failed = 1;
+    }
     f_close(&fil);
     fclose(src);
+    if (failed)
+    {
+        f_unlink(fp);
+        g_rc = 1;
+        return;
+    }
     printf("Imported: %s -> %s (%zu bytes)\n", host, dst, total);
 }
 
 static void cmd_export(const char *src, const char *host)
 {
-    char fp[256];
+    char fp[1024];
     mkpath(src, fp, sizeof(fp));
     FIL fil;
     FRESULT fr = f_open(&fil, fp, FA_OPEN_EXISTING | FA_READ);
@@ -518,11 +587,57 @@ static void cmd_export(const char *src, const char *host)
 
 static void cmd_delete(const char *path)
 {
-    char fp[256];
+    char fp[1024];
     mkpath(path, fp, sizeof(fp));
     FRESULT fr = f_unlink(fp);
     CHECKFR("f_unlink", fr);
     printf("Deleted: %s\n", path);
+}
+
+static FRESULT rm_tree(const char *fp, int recursive)
+{
+    FILINFO fno;
+    FRESULT fr = f_stat(fp, &fno);
+    if (fr != FR_OK)
+        return fr;
+    if (fno.fattrib & AM_RDO)
+        f_chmod(fp, 0, AM_RDO);
+    if ((fno.fattrib & AM_DIR) && recursive)
+    {
+        DIR dir;
+        fr = f_opendir(&dir, fp);
+        if (fr != FR_OK)
+            return fr;
+        for (;;)
+        {
+            FILINFO e;
+            fr = f_readdir(&dir, &e);
+            if (fr != FR_OK || !e.fname[0])
+                break;
+            char child[1024];
+            snprintf(child, sizeof(child), "%s/%s", fp, e.fname);
+            fr = rm_tree(child, 1);
+            if (fr != FR_OK)
+                break;
+        }
+        f_closedir(&dir);
+        if (fr != FR_OK)
+            return fr;
+    }
+    return f_unlink(fp);
+}
+
+static void cmd_rm(const char *path, int recursive, int force)
+{
+    char fp[1024];
+    mkpath(path, fp, sizeof(fp));
+    FRESULT fr = rm_tree(fp, recursive);
+    if (fr == FR_OK)
+        return;
+    if (force && (fr == FR_NO_FILE || fr == FR_NO_PATH))
+        return;
+    fprintf(stderr, "rm %s: %s\n", path, fr_str(fr));
+    g_rc = 1;
 }
 
 static void show_help(void)
@@ -538,7 +653,8 @@ static void show_help(void)
     printf("  rmdir <path>               Remove directory\n");
     printf("  import <host_file> <path>  Copy file from host into image\n");
     printf("  export <path> <host_file>  Copy file from image to host\n");
-    printf("  delete <path>              Delete file\n\n");
+    printf("  delete <path>              Delete file\n");
+    printf("  rm [-r] [-f] <path>        Delete file or (with -r) directory tree\n\n");
     printf("Examples:\n");
     printf("  fat_man ZenOS.vhd format\n");
     printf("  fat_man ZenOS.vhd import build/init /init\n");
@@ -608,6 +724,21 @@ int main(int argc, char **argv)
             else
                 cmd_export(argv[3], argv[4]);
         }
+        else if (!strcmp(cmd, "rm"))
+        {
+            int r = 0, f = 0, i = 3;
+            for (; i < argc && argv[i][0] == '-'; i++)
+            {
+                if (strchr(argv[i], 'r'))
+                    r = 1;
+                if (strchr(argv[i], 'f'))
+                    f = 1;
+            }
+            if (i != argc - 1)
+                fputs("Usage: rm [-r] [-f] <path>\n", stderr);
+            else
+                cmd_rm(argv[i], r, f);
+        }
         else if (!strcmp(cmd, "delete"))
         {
             if (argc != 4)
@@ -624,5 +755,5 @@ int main(int argc, char **argv)
 
     free(bat);
     close(img_fd);
-    return 0;
+    return g_rc;
 }
