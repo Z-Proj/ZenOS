@@ -58,6 +58,22 @@ typedef struct {
     br_sha256_context sha;
 } dl_t;
 
+#define CACHE_MAGIC "# zen-index 2"
+#define MAX_JOBS 128
+
+static int opt_yes, opt_quiet, opt_verbose;
+
+static const char *zen_version(void)
+{
+    static utsname_t u;
+    static int got;
+    if (!got) {
+        got = 1;
+        if (uname(&u) < 0 || !u.release[0]) snprintf(u.release, sizeof u.release, "unknown");
+    }
+    return u.release;
+}
+
 static void ensure_dirs(void)
 {
     mkdir("/etc", 0755);
@@ -107,6 +123,17 @@ static int valid_name(const char *s)
 static int is_url(const char *s)
 {
     return !strncmp(s, "http://", 7) || !strncmp(s, "https://", 8);
+}
+
+static int valid_dir(const char *d)
+{
+    size_t n = strlen(d);
+    if (n < 1 || n > 120 || d[0] != '/' || (n > 1 && d[n - 1] == '/')) return 0;
+    for (const char *s = d; *s; s++) {
+        if ((unsigned char)*s <= ' ') return 0;
+        if (s[0] == '/' && s[1] == '.' && s[2] == '.' && (s[3] == '/' || !s[3])) return 0;
+    }
+    return 1;
 }
 
 static int head_ok(void *c, const zh_res *r)
@@ -170,37 +197,51 @@ static int file_sink(void *c, const void *b, size_t n)
 static int report(int e, int status, const zh_res *r, const char *url)
 {
     if (e == ZH_E_ABORT) {
-        if (status > 0) fprintf(stderr, "zen: HTTP %d for %s\n", status, url);
-        else fprintf(stderr, "zen: cannot write local file\n");
-    } else if (e) fprintf(stderr, "zen: %s (%s)\n", r->err, url);
+        if (status > 0) fprintf(stderr, "E: Failed to fetch %s  HTTP %d\n", url, status);
+        else fprintf(stderr, "E: Cannot write local file\n");
+    } else if (e) fprintf(stderr, "E: Failed to fetch %s\n   %s\n", url, r->err);
     return e ? -1 : 0;
+}
+
+static int retriable(int e)
+{
+    return e == ZH_E_CONN || e == ZH_E_DNS || e == ZH_E_RECV || e == ZH_E_SEND;
 }
 
 static int fetch_mem(const char *url, mem_t *m)
 {
-    dl_t d;
-    zh_req q;
-    zh_res r;
-    memset(&d, 0, sizeof d);
-    memset(&q, 0, sizeof q);
-    memset(m, 0, sizeof *m);
-    d.fd = -1;
-    q.url = url;
-    q.follow = 1;
-    q.maxredir = 10;
-    q.ua = "zen/2";
-    q.sink = mem_sink;
-    q.sink_ctx = m;
-    q.on_head = head_ok;
-    q.head_ctx = &d;
-    int e = zh_fetch(&q, &r);
-    if (report(e, d.status, &r, url)) {
-        free(m->buf);
+    for (int att = 1;; att++) {
+        dl_t d;
+        zh_req q;
+        zh_res r;
+        memset(&d, 0, sizeof d);
+        memset(&q, 0, sizeof q);
         memset(m, 0, sizeof *m);
-        return -1;
+        d.fd = -1;
+        q.url = url;
+        q.follow = 1;
+        q.maxredir = 10;
+        q.ua = "zen/2";
+        q.verbose = opt_verbose;
+        q.sink = mem_sink;
+        q.sink_ctx = m;
+        q.on_head = head_ok;
+        q.head_ctx = &d;
+        int e = zh_fetch(&q, &r);
+        if (e && retriable(e) && att < 4) {
+            free(m->buf);
+            fprintf(stderr, "W: %s, retrying (%d/3)\n", r.err, att);
+            sleep((unsigned)att * 2);
+            continue;
+        }
+        if (report(e, d.status, &r, url)) {
+            free(m->buf);
+            memset(m, 0, sizeof *m);
+            return -1;
+        }
+        if (!m->buf) mem_sink(m, "", 0);
+        return 0;
     }
-    if (!m->buf) mem_sink(m, "", 0);
-    return 0;
 }
 
 static int fetch_file(const char *url, const char *dest, const char *want_sha, long want_size, int quiet, const char *label, char *got_sha)
@@ -210,27 +251,38 @@ static int fetch_file(const char *url, const char *dest, const char *want_sha, l
     dl_t d;
     zh_req q;
     zh_res r;
+    int e, att = 0;
     snprintf(part, sizeof part, "%s.part", dest);
-    memset(&d, 0, sizeof d);
-    memset(&q, 0, sizeof q);
-    d.fd = -1;
-    d.pct = -1;
-    d.quiet = quiet;
-    d.total = want_size;
-    d.path = part;
-    d.label = label;
-    br_sha256_init(&d.sha);
-    q.url = url;
-    q.follow = 1;
-    q.maxredir = 10;
-    q.ua = "zen/2";
-    q.sink = file_sink;
-    q.sink_ctx = &d;
-    q.on_head = head_ok;
-    q.head_ctx = &d;
-    int e = zh_fetch(&q, &r);
-    if (d.fd >= 0) close(d.fd);
-    if (!quiet && d.pct >= 0) printf("\n");
+    for (;;) {
+        memset(&d, 0, sizeof d);
+        memset(&q, 0, sizeof q);
+        d.fd = -1;
+        d.pct = -1;
+        d.quiet = quiet;
+        d.total = want_size;
+        d.path = part;
+        d.label = label;
+        br_sha256_init(&d.sha);
+        q.url = url;
+        q.follow = 1;
+        q.maxredir = 10;
+        q.ua = "zen/2";
+        q.verbose = opt_verbose;
+        q.sink = file_sink;
+        q.sink_ctx = &d;
+        q.on_head = head_ok;
+        q.head_ctx = &d;
+        e = zh_fetch(&q, &r);
+        if (d.fd >= 0) close(d.fd);
+        if (!quiet && d.pct >= 0) printf("\n");
+        if (e && retriable(e) && ++att < 4) {
+            unlink(part);
+            fprintf(stderr, "W: %s, retrying (%d/3)\n", r.err, att);
+            sleep((unsigned)att * 2);
+            continue;
+        }
+        break;
+    }
     if (report(e, d.status, &r, url)) {
         unlink(part);
         return -1;
@@ -238,18 +290,18 @@ static int fetch_file(const char *url, const char *dest, const char *want_sha, l
     br_sha256_out(&d.sha, dig);
     for (int i = 0; i < 32; i++) sprintf(got_sha + 2 * i, "%02x", dig[i]);
     if (want_size > 0 && d.got != want_size) {
-        fprintf(stderr, "zen: size mismatch (%ld/%ld bytes)\n", d.got, want_size);
+        fprintf(stderr, "E: Size mismatch (%ld/%ld bytes)\n", d.got, want_size);
         unlink(part);
         return -1;
     }
     if (want_sha && strcmp(want_sha, got_sha)) {
-        fprintf(stderr, "zen: sha256 mismatch, refusing to install\n");
+        fprintf(stderr, "E: SHA256 mismatch, refusing to install\n");
         unlink(part);
         return -1;
     }
     unlink(dest);
     if (rename(part, dest) < 0) {
-        fprintf(stderr, "zen: cannot move into place: %s\n", dest);
+        fprintf(stderr, "E: Cannot move into place: %s\n", dest);
         unlink(part);
         return -1;
     }
@@ -260,7 +312,7 @@ static int parse_index_line(const char *line, pkg_t *p)
 {
     memset(p, 0, sizeof *p);
     int n = sscanf(line, "%63s %31s %ld %64s %255s %127s %159[^\n]", p->name, p->ver, &p->size, p->sha, p->base, p->dir, p->desc);
-    return n >= 6 && p->name[0] != '#';
+    return n >= 6 && p->name[0] != '#' && is_url(p->base);
 }
 
 static int each_line(char *text, int (*cb)(const char *line, void *ctx), void *ctx)
@@ -315,8 +367,7 @@ static int find_pkg(const char *name, pkg_t *p)
 static char *load_sources(void)
 {
     char *s = slurp0(SRC_FILE, NULL);
-    if (s && strchr(s, 'h')) return s;
-    free(s);
+    if (s) return s;
     s = malloc(sizeof DEFAULT_SOURCE + 2);
     if (s) snprintf(s, sizeof DEFAULT_SOURCE + 2, "%s\n", DEFAULT_SOURCE);
     return s;
@@ -337,9 +388,32 @@ static int upd_cb(const char *line, void *c)
     memset(&p, 0, sizeof p);
     int n = sscanf(line, "%63s %31s %ld %64s %127s %159[^\n]", p.name, p.ver, &p.size, p.sha, p.dir, p.desc);
     if (n < 5 || !valid_name(p.name)) return 0;
+    if (strlen(p.sha) != 64 || strspn(p.sha, "0123456789abcdefABCDEF") != 64) return 0;
+    for (char *c = p.sha; *c; c++)
+        if (*c >= 'A' && *c <= 'F') *c += 32;
+    if (strcmp(p.dir, "-") && !valid_dir(p.dir)) return 0;
     int l = snprintf(row, sizeof row, "%s %s %ld %s %s %s %s\n", p.name, p.ver, p.size, p.sha, u->base, p.dir, p.desc);
     if (l > 0 && (size_t)l < sizeof row) mem_sink(&u->out, row, (size_t)l);
     u->count++;
+    return 0;
+}
+
+typedef struct {
+    upd_t *u;
+    const char *failed;
+} carry_t;
+
+static int carry_cb(const char *line, void *c)
+{
+    carry_t *k = c;
+    pkg_t p;
+    char needle[300];
+    if (!parse_index_line(line, &p)) return 0;
+    snprintf(needle, sizeof needle, "\n%s\n", p.base);
+    if (!strstr(k->failed, needle)) return 0;
+    mem_sink(&k->u->out, line, strlen(line));
+    mem_sink(&k->u->out, "\n", 1);
+    k->u->count++;
     return 0;
 }
 
@@ -349,8 +423,11 @@ static int cmd_update(void)
     if (!src) return 1;
     upd_t u;
     memset(&u, 0, sizeof u);
+    mem_sink(&u.out, CACHE_MAGIC "\n", sizeof CACHE_MAGIC);
     char *s = src;
-    int ok = 0;
+    int ok = 0, bad = 0, idx = 0;
+    mem_t failed;
+    memset(&failed, 0, sizeof failed);
     while (*s) {
         char *nl = strchr(s, '\n');
         if (nl) *nl = 0;
@@ -358,29 +435,46 @@ static int cmd_update(void)
         while (*b == ' ' || *b == '\t' || *b == '\r') b++;
         size_t bl = strlen(b);
         while (bl && (b[bl - 1] == '/' || b[bl - 1] == ' ' || b[bl - 1] == '\r')) b[--bl] = 0;
-        if (is_url(b) && bl < 256) {
+        if (is_url(b) && bl < 256 && !strpbrk(b, " \t")) {
             char url[300];
             mem_t m;
             snprintf(url, sizeof url, "%s/index.txt", b);
-            printf("zen: fetching %s\n", url);
+            idx++;
+            if (!opt_quiet) printf("Get:%d %s\n", idx, url);
             if (!fetch_mem(url, &m)) {
                 u.base = b;
                 int before = u.count;
                 each_line(m.buf, upd_cb, &u);
-                printf("zen:   %d packages\n", u.count - before);
+                if (!opt_quiet) printf("Fetched %d packages\n", u.count - before);
                 ok++;
                 free(m.buf);
+            } else {
+                bad++;
+                mem_sink(&failed, "\n", 1);
+                mem_sink(&failed, b, strlen(b));
             }
-        }
+        } else if (*b && *b != '#') fprintf(stderr, "W: Ignoring invalid source '%s'\n", b);
         if (!nl) break;
         s = nl + 1;
     }
     int rc = 1;
-    if (ok) {
-        if (!u.out.buf) mem_sink(&u.out, "", 0);
+    if (failed.buf) {
+        mem_sink(&failed, "\n", 1);
+        char *old = slurp0(CACHE_FILE, NULL);
+        carry_t k = {&u, failed.buf};
+        if (old) each_line(old, carry_cb, &k);
+        free(old);
+    }
+    if (ok && u.count) {
         rc = write_file(CACHE_FILE, u.out.buf, u.out.len) ? 1 : 0;
-        if (!rc) printf("zen: %d packages indexed\n", u.count);
-    } else fprintf(stderr, "zen: no source reachable, cache unchanged\n");
+        if (!rc) {
+            printf("Reading package lists... Done\n%d packages available.\n", u.count);
+            if (bad) fprintf(stderr, "W: Some sources failed to download and were ignored\n");
+        } else fprintf(stderr, "E: Cannot write package lists\n");
+    } else if (ok) fprintf(stderr, "E: Sources contained no packages, package lists unchanged\n");
+    else if (!idx) fprintf(stderr, "E: No package sources configured. Add one with: zen source add <url>\n");
+    else fprintf(stderr, "E: No package source could be reached, package lists unchanged\n");
+    free(failed.buf);
     free(u.out.buf);
     free(src);
     return rc;
@@ -388,10 +482,12 @@ static int cmd_update(void)
 
 static int ensure_cache(void)
 {
-    char *c;
-    if (!load_cache(&c)) { free(c); return 0; }
-    return cmd_update();
+    char *c = slurp0(CACHE_FILE, NULL);
+    int ok = c && !strncmp(c, CACHE_MAGIC, sizeof CACHE_MAGIC - 1);
+    free(c);
+    return ok ? 0 : cmd_update();
 }
+
 
 typedef struct {
     char name[64], ver[32], sha[65], path[200];
@@ -463,6 +559,33 @@ static int db_update(const char *name, const rec_t *add)
     return rc;
 }
 
+static int rec_present(const rec_t *r)
+{
+    struct stat st;
+    return stat(r->path, &st) == 0;
+}
+
+static int db_installed(const char *name, rec_t *r)
+{
+    return db_get(name, r) && rec_present(r);
+}
+
+static int file_sha(const char *path, char *out)
+{
+    unsigned char buf[4096], dig[32];
+    br_sha256_context c;
+    ssize_t n;
+    int fd = open(path, O_RDONLY, 0);
+    if (fd < 0) return -1;
+    br_sha256_init(&c);
+    while ((n = read(fd, buf, sizeof buf)) > 0) br_sha256_update(&c, buf, (size_t)n);
+    close(fd);
+    if (n < 0) return -1;
+    br_sha256_out(&c, dig);
+    for (int i = 0; i < 32; i++) sprintf(out + 2 * i, "%02x", dig[i]);
+    return 0;
+}
+
 static void mkdir_p(const char *path)
 {
     char t[300];
@@ -476,74 +599,203 @@ static void mkdir_p(const char *path)
     mkdir(t, 0755);
 }
 
+static void fmt_size(long n, char *o, size_t c)
+{
+    if (n <= 0) snprintf(o, c, "unknown size");
+    else if (n < 1024) snprintf(o, c, "%ld B", n);
+    else if (n < 1048576) snprintf(o, c, "%ld.%ld kB", n / 1024, n * 10 / 1024 % 10);
+    else snprintf(o, c, "%ld.%ld MB", n / 1048576, n * 10 / 1048576 % 10);
+}
+
+static int confirm(void)
+{
+    if (opt_yes) return 1;
+    printf("Do you want to continue? [Y/n] ");
+    fflush(stdout);
+    int c = getchar(), first = c;
+    while (c != '\n' && c != EOF) c = getchar();
+    return first == '\n' || first == 'y' || first == 'Y';
+}
+
 static int install_url(const char *url, const char *name, const char *destdir, const char *ver, const char *want_sha, long size)
 {
     char dest[300], got[65];
     snprintf(dest, sizeof dest, "%s/%s", destdir, name);
-    printf("zen: installing %s -> %s\n", name, dest);
     mkdir_p(destdir);
-    if (fetch_file(url, dest, want_sha, size, 0, name, got)) return 1;
+    if (fetch_file(url, dest, want_sha, size, opt_quiet, name, got)) return 1;
     rec_t r;
     memset(&r, 0, sizeof r);
     snprintf(r.name, sizeof r.name, "%s", name);
     snprintf(r.ver, sizeof r.ver, "%s", ver);
     snprintf(r.sha, sizeof r.sha, "%s", got);
     snprintf(r.path, sizeof r.path, "%s", dest);
-    if (db_update(name, &r)) fprintf(stderr, "zen: warning: cannot record install\n");
-    printf("zen: installed %s %s\n", name, ver);
+    if (db_update(name, &r)) fprintf(stderr, "W: Cannot record installation of %s\n", name);
+    printf("Setting up %s (%s) ...\n", name, ver);
     return 0;
 }
 
-static int install_one(const char *arg, const char *destdir)
-{
-    if (is_url(arg)) {
-        char name[64];
-        zh_basename(arg, name, sizeof name);
-        if (!valid_name(name)) { fprintf(stderr, "zen: cannot derive a package name from %s\n", arg); return 1; }
-        fprintf(stderr, "zen: warning: %s is not in a signed index, installing unverified\n", arg);
-        return install_url(arg, name, destdir ? destdir : INSTALL_DIR, "url", NULL, 0);
-    }
-    if (!valid_name(arg)) { fprintf(stderr, "zen: invalid package name '%s'\n", arg); return 1; }
-    if (ensure_cache()) return 1;
+typedef struct {
     pkg_t p;
-    if (!find_pkg(arg, &p)) { fprintf(stderr, "zen: package '%s' not found (try: zen update)\n", arg); return 1; }
-    char url[600];
-    snprintf(url, sizeof url, "%s/%s", p.base, p.name);
-    const char *dir = destdir ? destdir : (strcmp(p.dir, "-") ? p.dir : INSTALL_DIR);
-    return install_url(url, p.name, dir, p.ver, p.sha, p.size);
+    char dir[200], url[600];
+    int upg;
+} job_t;
+
+static void list_jobs(const job_t *j, int n, int upg, const char *title)
+{
+    int c = 0;
+    for (int i = 0; i < n; i++) c += j[i].upg == upg;
+    if (!c) return;
+    printf("%s\n ", title);
+    for (int i = 0; i < n; i++)
+        if (j[i].upg == upg) printf(" %s", j[i].p.name);
+    putchar('\n');
+}
+
+static int run_jobs(job_t *j, int n)
+{
+    int nu = 0, rc = 0;
+    long total = 0;
+    char sz[32];
+    for (int i = 0; i < n; i++) {
+        nu += j[i].upg;
+        total += j[i].p.size;
+    }
+    list_jobs(j, n, 0, "The following NEW packages will be installed:");
+    list_jobs(j, n, 1, "The following packages will be upgraded:");
+    printf("%d upgraded, %d newly installed, 0 to remove.\n", nu, n - nu);
+    if (total > 0) {
+        fmt_size(total, sz, sizeof sz);
+        printf("Need to get %s of archives.\n", sz);
+    }
+    if (!confirm()) {
+        puts("Abort.");
+        return 1;
+    }
+    for (int i = 0; i < n; i++) {
+        fmt_size(j[i].p.size, sz, sizeof sz);
+        printf("Get:%d %s %s [%s]\n", i + 1, j[i].url, j[i].p.ver, sz);
+        rc |= install_url(j[i].url, j[i].p.name, j[i].dir, j[i].p.ver, j[i].p.sha[0] ? j[i].p.sha : NULL, j[i].p.size);
+    }
+    return rc;
+}
+
+static int add_job(job_t *j, int *n, const char *arg, const char *destdir)
+{
+    job_t *t = &j[*n];
+    rec_t r;
+    if (*n >= MAX_JOBS) {
+        fprintf(stderr, "E: Too many packages requested\n");
+        return 1;
+    }
+    memset(t, 0, sizeof *t);
+    if (is_url(arg)) {
+        zh_basename(arg, t->p.name, sizeof t->p.name);
+        if (!valid_name(t->p.name)) {
+            fprintf(stderr, "E: Cannot derive a package name from %s\n", arg);
+            return 1;
+        }
+        fprintf(stderr, "W: %s is not in a signed index, it will be installed unverified\n", arg);
+        snprintf(t->p.ver, sizeof t->p.ver, "url");
+        snprintf(t->url, sizeof t->url, "%s", arg);
+        snprintf(t->dir, sizeof t->dir, "%s", destdir ? destdir : INSTALL_DIR);
+        t->upg = db_installed(t->p.name, &r);
+        (*n)++;
+        return 0;
+    }
+    if (!valid_name(arg)) {
+        fprintf(stderr, "E: Invalid package name '%s'\n", arg);
+        return 1;
+    }
+    if (ensure_cache()) return 1;
+    if (!find_pkg(arg, &t->p)) {
+        fprintf(stderr, "E: Unable to locate package %s\n", arg);
+        return 1;
+    }
+    snprintf(t->url, sizeof t->url, "%s/%s", t->p.base, t->p.name);
+    snprintf(t->dir, sizeof t->dir, "%s", destdir ? destdir : (strcmp(t->p.dir, "-") ? t->p.dir : INSTALL_DIR));
+    char cur[65], dest[300];
+    snprintf(dest, sizeof dest, "%s/%s", t->dir, arg);
+    for (int i = 0; i < *n; i++)
+        if (!strcmp(j[i].p.name, arg) && !strcmp(j[i].dir, t->dir)) return 0;
+    if (db_installed(arg, &r) && !strcmp(r.path, dest)) {
+        if (!file_sha(r.path, cur) && !strcmp(cur, t->p.sha)) {
+            printf("%s is already the newest version (%s).\n", arg, t->p.ver);
+            return 0;
+        }
+        t->upg = 1;
+    } else if (!access(dest, F_OK)) fprintf(stderr, "W: %s exists and is not managed by zen, it will be overwritten\n", dest);
+    (*n)++;
+    return 0;
 }
 
 static int cmd_install(int argc, char **argv)
 {
     const char *dir = NULL;
-    int rc = 0, n = 0;
+    int rc = 0, n = 0, seen = 0;
+    job_t *j = calloc(MAX_JOBS, sizeof *j);
+    if (!j) return 1;
     for (int i = 0; i < argc; i++) {
-        if (!strcmp(argv[i], "-d") && i + 1 < argc) { dir = argv[++i]; continue; }
-        n++;
-        rc |= install_one(argv[i], dir);
+        if (!strcmp(argv[i], "-d") && i + 1 < argc) {
+            dir = argv[++i];
+            if (!valid_dir(dir)) {
+                fprintf(stderr, "E: Invalid install directory '%s' (absolute path, no spaces, no trailing slash)\n", dir);
+                free(j);
+                return 1;
+            }
+            continue;
+        }
+        seen++;
+        rc |= add_job(j, &n, argv[i], dir);
     }
-    if (!n) { fprintf(stderr, "zen: install needs a package name or URL\n"); return 1; }
+    if (!seen) {
+        fprintf(stderr, "E: No packages specified. Usage: zen install <package|url>...\n");
+        rc = 1;
+    } else if (n) rc |= run_jobs(j, n);
+    free(j);
     return rc;
 }
 
 static int cmd_remove(int argc, char **argv)
 {
-    int rc = 0;
-    if (argc < 1) { fprintf(stderr, "zen: remove needs a package name\n"); return 1; }
-    for (int i = 0; i < argc; i++) {
-        rec_t r;
-        if (!db_get(argv[i], &r)) { fprintf(stderr, "zen: %s is not installed by zen\n", argv[i]); rc = 1; continue; }
-        if (unlink(r.path) < 0) printf("zen: %s already gone\n", r.path);
-        db_update(argv[i], NULL);
-        printf("zen: removed %s\n", argv[i]);
+    int rc = 0, n = 0;
+    if (argc < 1) {
+        fprintf(stderr, "E: No packages specified. Usage: zen remove <package>...\n");
+        return 1;
     }
+    rec_t *r = calloc((size_t)argc, sizeof *r);
+    if (!r) return 1;
+    for (int i = 0; i < argc; i++) {
+        int dup = 0;
+        for (int k = 0; k < n; k++) dup |= !strcmp(r[k].name, argv[i]);
+        if (dup) continue;
+        if (db_get(argv[i], &r[n])) n++;
+        else {
+            fprintf(stderr, "E: Package '%s' is not installed\n", argv[i]);
+            rc = 1;
+        }
+    }
+    if (n) {
+        printf("The following packages will be REMOVED:\n ");
+        for (int i = 0; i < n; i++) printf(" %s", r[i].name);
+        printf("\n0 upgraded, 0 newly installed, %d to remove.\n", n);
+        if (!confirm()) {
+            puts("Abort.");
+            rc = 1;
+        } else {
+            for (int i = 0; i < n; i++) {
+                printf("Removing %s (%s) ...\n", r[i].name, r[i].ver);
+                if (unlink(r[i].path) < 0) fprintf(stderr, "W: %s was already gone\n", r[i].path);
+                db_update(r[i].name, NULL);
+            }
+        }
+    }
+    free(r);
     return rc;
 }
 
 typedef struct {
-    int mode;
+    int mode, n;
     const char *term;
-    int n;
 } list_t;
 
 static int list_cb(const char *line, void *c)
@@ -553,40 +805,55 @@ static int list_cb(const char *line, void *c)
     rec_t r;
     if (!parse_index_line(line, &p)) return 0;
     if (l->term && !ci_contains(p.name, l->term) && !ci_contains(p.desc, l->term)) return 0;
-    int inst = db_get(p.name, &r);
-    printf("%-18s %-12s %s%s\n", p.name, p.ver, inst ? (strcmp(r.sha, p.sha) ? "[upgrade] " : "[installed] ") : "", p.desc);
+    int inst = db_installed(p.name, &r), upg = inst && strcmp(r.sha, p.sha);
+    if (l->mode == 2 && !upg) return 0;
+    printf("%-20s %-10s%s\n", p.name, p.ver, inst ? (upg ? " [installed,upgradable]" : " [installed]") : "");
+    if (l->mode == 3 && p.desc[0]) printf("  %s\n\n", p.desc);
     l->n++;
-    return 0;
-}
-
-static int cmd_list(const char *term)
-{
-    if (ensure_cache()) return 1;
-    char *c;
-    if (load_cache(&c)) return 1;
-    list_t l = {0, term, 0};
-    each_line(c, list_cb, &l);
-    free(c);
-    if (!l.n) puts("zen: no matching packages");
     return 0;
 }
 
 static int cmd_installed(void)
 {
     char *t = slurp0(DB_FILE, NULL);
-    if (!t) { puts("zen: nothing installed"); return 0; }
-    char *s = t;
     int n = 0;
-    while (*s) {
-        char *nl = strchr(s, '\n');
-        if (nl) *nl = 0;
-        rec_t r;
-        if (rec_parse(s, &r)) { printf("%-18s %-12s %s\n", r.name, r.ver, r.path); n++; }
-        if (!nl) break;
-        s = nl + 1;
+    if (t) {
+        char *s = t;
+        while (*s) {
+            char *nl = strchr(s, '\n');
+            if (nl) *nl = 0;
+            rec_t r;
+            if (rec_parse(s, &r)) {
+                printf("%-20s %-10s %s %s\n", r.name, r.ver, rec_present(&r) ? "[installed]" : "[missing]", r.path);
+                n++;
+            }
+            if (!nl) break;
+            s = nl + 1;
+        }
+        free(t);
     }
-    if (!n) puts("zen: nothing installed");
-    free(t);
+    if (!n) puts("No packages installed.");
+    return 0;
+}
+
+static int cmd_list(int argc, char **argv, int search)
+{
+    list_t l = {search ? 3 : 0, 0, NULL};
+    for (int i = 0; i < argc; i++) {
+        if (!strcmp(argv[i], "--installed")) return cmd_installed();
+        if (!strcmp(argv[i], "--upgradable")) l.mode = 2;
+        else l.term = argv[i];
+    }
+    if (search && !l.term) {
+        fprintf(stderr, "E: No search term specified. Usage: zen search <term>\n");
+        return 1;
+    }
+    if (ensure_cache()) return 1;
+    char *c;
+    if (load_cache(&c)) return 1;
+    each_line(c, list_cb, &l);
+    free(c);
+    if (!l.n) puts("No matching packages found.");
     return 0;
 }
 
@@ -594,54 +861,73 @@ static int cmd_info(const char *name)
 {
     if (ensure_cache()) return 1;
     pkg_t p;
-    if (!find_pkg(name, &p)) { fprintf(stderr, "zen: package '%s' not found\n", name); return 1; }
+    if (!find_pkg(name, &p)) {
+        fprintf(stderr, "E: Unable to locate package %s\n", name);
+        return 1;
+    }
     rec_t r;
-    int inst = db_get(name, &r);
-    printf("name:    %s\nversion: %s\nsize:    %ld bytes\nsha256:  %s\nsource:  %s\ninfo:    %s\nstatus:  %s\n",
-           p.name, p.ver, p.size, p.sha, p.base, p.desc,
+    char sz[32];
+    int inst = db_installed(name, &r);
+    fmt_size(p.size, sz, sizeof sz);
+    printf("Package: %s\nVersion: %s\nSize: %s\nSHA256: %s\nSource: %s\nDescription: %s\nStatus: %s\n",
+           p.name, p.ver, sz, p.sha, p.base, p.desc,
            inst ? (strcmp(r.sha, p.sha) ? "installed, upgrade available" : "installed, up to date") : "not installed");
+    if (inst) printf("Installed-Path: %s\n", r.path);
+    return 0;
+}
+
+typedef struct {
+    job_t *j;
+    int n, argc;
+    char **argv;
+} up_t;
+
+static int up_cb(const char *line, void *c)
+{
+    up_t *u = c;
+    rec_t r;
+    int want = u->argc == 0;
+    if (u->n >= MAX_JOBS || !rec_parse(line, &r) || !strcmp(r.ver, "url") || !rec_present(&r)) return 0;
+    for (int i = 0; i < u->argc; i++)
+        if (!strcmp(r.name, u->argv[i])) want = 1;
+    if (!want) return 0;
+    job_t *t = &u->j[u->n];
+    memset(t, 0, sizeof *t);
+    if (!find_pkg(r.name, &t->p) || !strcmp(t->p.sha, r.sha)) return 0;
+    snprintf(t->url, sizeof t->url, "%s/%s", t->p.base, t->p.name);
+    snprintf(t->dir, sizeof t->dir, "%s", r.path);
+    char *slash = strrchr(t->dir, '/');
+    if (slash && slash != t->dir) *slash = 0;
+    else snprintf(t->dir, sizeof t->dir, "/");
+    t->upg = 1;
+    u->n++;
     return 0;
 }
 
 static int cmd_upgrade(int argc, char **argv)
 {
+    int rc = 0;
     if (cmd_update()) return 1;
     char *t = slurp0(DB_FILE, NULL);
-    if (!t) { puts("zen: nothing installed"); return 0; }
-    int rc = 0, n = 0;
-    char *s = t;
-    while (*s) {
-        char *nl = strchr(s, '\n');
-        if (nl) *nl = 0;
-        rec_t r;
-        pkg_t p;
-        int want = argc == 0;
-        for (int i = 0; i < argc; i++) if (rec_parse(s, &r) && !strcmp(r.name, argv[i])) want = 1;
-        if (want && rec_parse(s, &r) && strcmp(r.ver, "url") && find_pkg(r.name, &p) && strcmp(p.sha, r.sha)) {
-            char url[600], dir[200];
-            snprintf(url, sizeof url, "%s/%s", p.base, p.name);
-            snprintf(dir, sizeof dir, "%s", r.path);
-            char *slash = strrchr(dir, '/');
-            if (slash && slash != dir) *slash = 0; else snprintf(dir, sizeof dir, "/");
-            rc |= install_url(url, p.name, dir, p.ver, p.sha, p.size);
-            n++;
-        }
-        if (!nl) break;
-        s = nl + 1;
-    }
-    if (!n) puts("zen: everything is up to date");
+    job_t *j = calloc(MAX_JOBS, sizeof *j);
+    up_t u = {j, 0, argc, argv};
+    if (t && j) each_line(t, up_cb, &u);
     free(t);
+    if (!j) return 1;
+    if (!u.n) puts("0 upgraded, 0 newly installed, 0 to remove.");
+    else rc = run_jobs(j, u.n);
+    free(j);
     return rc;
 }
 
 static int cmd_fetch(int argc, char **argv)
 {
-    if (argc < 1) { fprintf(stderr, "zen: fetch needs a URL\n"); return 1; }
+    if (argc < 1) { fprintf(stderr, "E: fetch needs a URL\n"); return 1; }
     char name[300], got[65];
     if (argc >= 2) snprintf(name, sizeof name, "%s", argv[1]);
     else zh_basename(argv[0], name, sizeof name);
     if (fetch_file(argv[0], name, NULL, 0, 0, name, got)) return 1;
-    printf("zen: saved %s\nzen: sha256 %s\n", name, got);
+    printf("Saved %s\nSHA256: %s\n", name, got);
     return 0;
 }
 
@@ -655,7 +941,7 @@ static int cmd_source(int argc, char **argv)
         return 0;
     }
     if (argc < 2 || !is_url(argv[1])) {
-        fprintf(stderr, "zen: usage: zen source add|rm <http(s) url>\n");
+        fprintf(stderr, "E: usage: zen source add|rm <http(s) url>\n");
         free(s);
         return 1;
     }
@@ -678,51 +964,67 @@ static int cmd_source(int argc, char **argv)
         p = nl + 1;
     }
     if (add && !seen) { mem_sink(&out, want, strlen(want)); mem_sink(&out, "\n", 1); }
-    if (!add && !seen) fprintf(stderr, "zen: source not found\n");
+    if (!add && !seen) fprintf(stderr, "E: source not found\n");
     if (!out.buf) mem_sink(&out, "", 0);
     int rc = write_file(SRC_FILE, out.buf, out.len);
     free(out.buf);
     free(s);
-    if (!rc) puts(add ? "zen: source added, run: zen update" : "zen: source removed");
+    if (!rc) puts(add ? "Source added. Run 'zen update' to refresh the package lists." : "Source removed.");
     return rc ? 1 : 0;
 }
 
 static void usage(void)
 {
-    puts("Zen - ZenOS Package Manager");
-    puts("  zen update                  refresh package index from all sources");
-    puts("  zen list [term]             list packages");
-    puts("  zen search <term>           search names and descriptions");
-    puts("  zen info <pkg>              show package details");
-    puts("  zen install [-d dir] <pkg|url>...");
-    puts("  zen remove <pkg>...");
-    puts("  zen upgrade [pkg]...        upgrade installed packages");
-    puts("  zen installed               show installed packages");
-    puts("  zen fetch <url> [file]      download any http(s) URL");
-    puts("  zen source [list|add|rm <url>]");
+    printf("zen %s - ZenOS package manager\n\n", zen_version());
+    puts("Usage: zen [options] command [arguments]\n");
+    puts("Commands:");
+    puts("  update                       Retrieve new lists of packages");
+    puts("  upgrade [package...]         Upgrade installed packages");
+    puts("  install [-d dir] pkg|url...  Install packages");
+    puts("  remove package...            Remove packages");
+    puts("  search term                  Search package names and descriptions");
+    puts("  show package                 Show package details");
+    puts("  list [--installed|--upgradable] [term]");
+    puts("                               List packages");
+    puts("  fetch url [file]             Download a file over http(s)");
+    puts("  source [list|add|rm url]     Manage package sources\n");
+    puts("Options:");
+    puts("  -y, --yes                    Assume yes to all prompts");
+    puts("  -q, --quiet                  Hide progress output");
+    puts("  -v, --verbose                Show HTTP request details");
+    puts("  -h, --help                   Show this help");
+    puts("      --version                Show version");
 }
 
 int main(int argc, char **argv)
 {
-    if (argc < 2) { usage(); return 0; }
-    const char *c = argv[1];
-    if (!strcmp(c, "update")) return cmd_update();
-    if (!strcmp(c, "list")) return cmd_list(argc >= 3 ? argv[2] : NULL);
-    if (!strcmp(c, "search")) {
-        if (argc < 3) { fprintf(stderr, "zen: search needs a term\n"); return 1; }
-        return cmd_list(argv[2]);
+    int n = 0;
+    char **av = malloc((size_t)argc * sizeof *av);
+    if (!av) return 1;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "-y") || !strcmp(a, "--yes") || !strcmp(a, "--assume-yes")) opt_yes = 1;
+        else if (!strcmp(a, "-q") || !strcmp(a, "--quiet")) opt_quiet = 1;
+        else if (!strcmp(a, "-v") || !strcmp(a, "--verbose")) opt_verbose = 1;
+        else if (!strcmp(a, "--version")) { printf("zen %s\n", zen_version()); return 0; }
+        else av[n++] = argv[i];
     }
-    if (!strcmp(c, "info")) {
-        if (argc < 3) { fprintf(stderr, "zen: info needs a package name\n"); return 1; }
-        return cmd_info(argv[2]);
+    if (n < 1) { usage(); return 0; }
+    const char *c = av[0];
+    if (!strcmp(c, "update") || !strcmp(c, "makecache")) return cmd_update();
+    if (!strcmp(c, "list")) return cmd_list(n - 1, av + 1, 0);
+    if (!strcmp(c, "search")) return cmd_list(n - 1, av + 1, 1);
+    if (!strcmp(c, "show") || !strcmp(c, "info")) {
+        if (n < 2) { fprintf(stderr, "E: No package specified. Usage: zen show <package>\n"); return 1; }
+        return cmd_info(av[1]);
     }
-    if (!strcmp(c, "install")) return cmd_install(argc - 2, argv + 2);
-    if (!strcmp(c, "remove")) return cmd_remove(argc - 2, argv + 2);
-    if (!strcmp(c, "upgrade")) return cmd_upgrade(argc - 2, argv + 2);
+    if (!strcmp(c, "install")) return cmd_install(n - 1, av + 1);
+    if (!strcmp(c, "remove") || !strcmp(c, "erase") || !strcmp(c, "uninstall")) return cmd_remove(n - 1, av + 1);
+    if (!strcmp(c, "upgrade") || !strcmp(c, "full-upgrade")) return cmd_upgrade(n - 1, av + 1);
     if (!strcmp(c, "installed")) return cmd_installed();
-    if (!strcmp(c, "fetch")) return cmd_fetch(argc - 2, argv + 2);
-    if (!strcmp(c, "source")) return cmd_source(argc - 2, argv + 2);
-    if (!strcmp(c, "help") || !strcmp(c, "--help")) { usage(); return 0; }
-    fprintf(stderr, "zen: unknown command '%s'\n", c);
+    if (!strcmp(c, "fetch") || !strcmp(c, "download")) return cmd_fetch(n - 1, av + 1);
+    if (!strcmp(c, "source") || !strcmp(c, "sources")) return cmd_source(n - 1, av + 1);
+    if (!strcmp(c, "help") || !strcmp(c, "--help") || !strcmp(c, "-h")) { usage(); return 0; }
+    fprintf(stderr, "E: Invalid operation %s\n", c);
     return 1;
 }

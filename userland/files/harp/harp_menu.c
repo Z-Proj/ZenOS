@@ -271,13 +271,13 @@ int menu_step(uint32_t now)
             s_cur += d * 0.28f;
             layout_t L;
             build_layout(&L, 0);
-            damage_rect(L.gx - 4, L.gy - 4, L.gw + 8, L.gh + 8);
+            damage_rect(L.gx - 8, L.gy - 4, L.gw + 16, L.gh + 8);
             active = 1;
         } else if (d != 0.0f) {
             s_cur = s_tgt;
             layout_t L;
             build_layout(&L, 0);
-            damage_rect(L.gx - 4, L.gy - 4, L.gw + 8, L.gh + 8);
+            damage_rect(L.gx - 8, L.gy - 4, L.gw + 16, L.gh + 8);
         }
     }
     return active;
