@@ -32,6 +32,24 @@ define cmake_build
 	ninja -C $(WORK)/build install
 endef
 
+JOBS ?= $(shell nproc 2>/dev/null || echo 4)
+CROSS_ENV := CC="$(TC)/zenos-cc" CXX="$(TC)/zenos-c++" AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip
+
+define fetch_tar
+$(WORK)/.src:
+	mkdir -p $(WORK)
+	curl -fsSL $(1) | tar -x$(2) -C $(WORK) --strip-components=1
+	touch $$@
+endef
+
+define autotools_build
+	cd $(WORK) && $(CROSS_ENV) CFLAGS="-O2 -fPIC" ./configure --build=x86_64-pc-linux-gnu \
+		--host=x86_64-unknown-linux-gnu --prefix=$(USR) --libdir=$(USR)/lib \
+		--disable-shared --enable-static $(1)
+	$(MAKE) -C $(WORK) -j$(JOBS)
+	$(MAKE) -C $(WORK) install
+endef
+
 install: all
 
 clean:
