@@ -206,12 +206,17 @@ static void draw_cell(int row, int col, const cell_t *c)
 {
     int x = col * cell_w;
     int y = row * cell_h;
-    buf_fill_rect(x, y, cell_w, cell_h, c->bg);
+    uint32_t tile[cell_w * cell_h];
+    for (int i = 0; i < cell_w * cell_h; i++)
+        tile[i] = c->bg | 0xFF000000;
     if ((unsigned char)c->ch >= 32 && (unsigned char)c->ch < 127) {
-        font_draw_codepoint(font, win->buf, win_w, win_h,
-                            x + glyph_pad_x, y + cell_baseline, FONT_SIZE,
+        font_draw_codepoint(font, tile, cell_w, cell_h,
+                            glyph_pad_x, cell_baseline, FONT_SIZE,
                             c->fg, c->bg, (uint32_t)(unsigned char)c->ch);
     }
+    for (int r = 0; r < cell_h; r++)
+        memcpy(win->buf + (y + r) * win_w + x, tile + r * cell_w,
+               (size_t)cell_w * sizeof(uint32_t));
     mark_dirty_cell(row, col);
 }
 
@@ -227,8 +232,11 @@ static void cursor_show(int vis)
     cursor_vis = vis;
     int x = cur_col * cell_w;
     int y = cur_row * cell_h + cell_h - 3;
-    uint32_t c = vis ? C_CURSOR : cell_at(cur_row, cur_col)->bg;
-    buf_fill_rect(x, y, cell_w, 3, c);
+    if (!vis && cur_col < term_cols) {
+        render_cell(cur_row, cur_col);
+        return;
+    }
+    buf_fill_rect(x, y, cell_w, 3, vis ? C_CURSOR : C_BG);
     mark_dirty_rect(x, y, cell_w, 3);
 }
 
@@ -919,11 +927,11 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    cell_w = metrics.max_advance - 1;
+    cell_w = metrics.max_advance + 1;
     if (cell_w < 8) cell_w = 8;
     cell_h = metrics.line_height + 2;
     if (cell_h < FONT_SIZE + 1) cell_h = FONT_SIZE + 1;
-    glyph_pad_x = 1;
+    glyph_pad_x = 0;
     cell_baseline = 1 + metrics.ascent;
     term_cols = win_w / cell_w;
     term_rows = win_h / cell_h;

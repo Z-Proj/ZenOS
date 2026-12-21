@@ -83,7 +83,7 @@
 - **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)
 - **Networking** - [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via BearSSL), zen package manager, ping
 - **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, libc++. Groundwork for the upcoming WPEWebKit port.
-- **System** - init, install_zen (disk installer)
+- **System** - init, poweroff / reboot, install_zen (disk installer)
 
 
 **The `ZenOS.vhd` in the repository usually already has these compiled and ready.**

@@ -24,6 +24,7 @@ int AcpiRemapIrq(int irq);
 bool AcpiGetIrqOverride(int irq, int *gsi, uint16_t *flags);
 void AcpiShutdown();
 void AcpiReboot();
+void AcpiEnablePowerButton(void);
 bool AcpiIsEnabled();
 
 #define ACPI_POWER_BATTERY  0x1u

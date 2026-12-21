@@ -63,6 +63,7 @@
 #include "../drv/net/pci.h"
 #include "../drv/net/net.h"
 #include "../cpu/uACPI/acpi.h"
+#include "../libk/core/power.h"
 #include "../drv/speaker.h"
 #include "../drv/audio/audio.h"
 #include "../libk/core/elf.h"
@@ -173,10 +174,15 @@ void _start(void)
         log("\nZenOS only supports 32bpp displays right now.\n", -1, 1);
     ft_run(true);
     char *init_argv[] = {"kernel"};
-    if (elf_exec("/bin/init", 1, init_argv) < 0)
+    int init_pid = elf_exec("/bin/init", 1, init_argv);
+    if (init_pid < 0)
         log("No init program found.", 0, 1);
+    else
+        power_set_init((uint64_t)init_pid);
+    AcpiEnablePowerButton();
     extern void tty_daemon(void);
     task_create(tty_daemon, "ttyd");
+    task_create(power_task, "powerd");
     task_create(net_daemon, "netd");
     task_create(audio_mixd0, "audiod0");
     task_create(audio_mixd1, "audiod1");

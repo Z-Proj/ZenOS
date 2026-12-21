@@ -1,3 +1,4 @@
+#include <signal.h>
 #include "../../userlib.h"
 
 #define MAX_LINE 512
@@ -106,12 +107,43 @@ static void _handle_sleep(const char *arg)
     zen_sleep_ms((uint32_t)(secs * 1000));
 }
 
+static volatile sig_atomic_t _power_sig;
+
+static void _on_power(int sig) { _power_sig = sig; }
+
+static void _reap(void)
+{
+    int st = 0;
+    while ((int)_sc_ret(_syscall3(48, (uint64_t)(unsigned)-1, (uint64_t)&st, 1)) > 0)
+        ;
+}
+
+static void _power_down(int restart)
+{
+    MSG("Init: stopping processes\n");
+    kill(-1, SIGTERM);
+    for (int i = 0; i < 50 && kill(-1, 0) == 0; i++) {
+        _reap();
+        zen_sleep_ms(100);
+    }
+    kill(-1, SIGKILL);
+    zen_sleep_ms(100);
+    _reap();
+    if (restart)
+        zen_reboot();
+    else
+        zen_shutdown();
+}
+
 int main(int argc, char *argv[])
 {
     if (argc != 1 || _strcmp(argv[0], "kernel") != 0) {
         MSG("\x1b[38;2;255;50;50mInit: kernel-only. Err: INVALID_SIGN\x1b[0m\n");
         _exit_proc(1);
     }
+
+    signal(SIGTERM, _on_power);
+    signal(SIGUSR2, _on_power);
 
     _bfd = (int)_sc_ret(_syscall3(10, (uint64_t)"/sys/init.run", 0, 0));
     if (_bfd < 0) {
@@ -120,7 +152,6 @@ int main(int argc, char *argv[])
     }
 
     char line[MAX_LINE];
-    int launched = 0;
 
     while (_readline(line, MAX_LINE) >= 0) {
         char *p = line;
@@ -155,22 +186,15 @@ int main(int argc, char *argv[])
         }
 
         zen_set_focus(pid);
-        launched++;
     }
 
     _syscall1(13, (uint64_t)(unsigned)_bfd);
 
-    while (launched > 0) {
-        int st = 0;
-        int dead = (int)_sc_ret(_syscall3(48, (uint64_t)(unsigned)-1, (uint64_t)&st, 0));
-        if (dead < 0) break;
-        launched--;
+    while (!_power_sig) {
+        _reap();
+        zen_sleep_ms(100);
     }
-
-    for (;;) {
-        int st = 0;
-        if ((int)_sc_ret(_syscall3(48, (uint64_t)(unsigned)-1, (uint64_t)&st, 0)) < 0) break;
-    }
+    _power_down(_power_sig == SIGTERM);
 
     _exit_proc(0);
     return 0;

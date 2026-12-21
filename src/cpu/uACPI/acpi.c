@@ -18,6 +18,9 @@
 #include "include/uacpi/acpi.h"
 #include "include/uacpi/tables.h"
 #include "include/uacpi/sleep.h"
+#include "include/uacpi/event.h"
+#include "../isr.h"
+#include "../../libk/core/power.h"
 #include "include/uacpi/utilities.h"
 #include "include/uacpi/namespace.h"
 #include "include/uacpi/kernel_api.h"
@@ -308,11 +311,22 @@ uacpi_status uacpi_kernel_handle_firmware_request(uacpi_firmware_request *req)
     return UACPI_STATUS_OK;
 }
 
+static uacpi_interrupt_handler s_sci_handler;
+static uacpi_handle s_sci_ctx;
+static uint32_t s_sci_irq;
+
+static void AcpiSciIsr(registers_t *regs)
+{
+    (void)regs;
+    if (s_sci_handler)
+        s_sci_handler(s_sci_ctx);
+}
+
 uacpi_status uacpi_kernel_install_interrupt_handler(uacpi_u32 irq, uacpi_interrupt_handler handler, uacpi_handle ctx, uacpi_handle *out_irq_handle)
 {
-    (void)irq;
-    (void)handler;
-    (void)ctx;
+    s_sci_irq = irq;
+    s_sci_ctx = ctx;
+    s_sci_handler = handler;
     *out_irq_handle = (uacpi_handle)1;
     return UACPI_STATUS_OK;
 }
@@ -321,6 +335,7 @@ uacpi_status uacpi_kernel_uninstall_interrupt_handler(uacpi_interrupt_handler ha
 {
     (void)handler;
     (void)irq_handle;
+    s_sci_handler = NULL;
     return UACPI_STATUS_OK;
 }
 
@@ -522,6 +537,23 @@ void AcpiShutdown(void)
     outportw(0x4004, 0x3400);
     for (;;)
         __asm__ volatile("cli; hlt");
+}
+
+static uacpi_interrupt_ret AcpiPowerButton(uacpi_handle ctx)
+{
+    (void)ctx;
+    power_button_press();
+    return UACPI_INTERRUPT_HANDLED;
+}
+
+void AcpiEnablePowerButton(void)
+{
+    if (!s_early_ready || !AcpiEnsureLevel(2) || !s_sci_handler)
+        return;
+    if (uacpi_unlikely_error(uacpi_install_fixed_event_handler(UACPI_FIXED_EVENT_POWER_BUTTON, AcpiPowerButton, NULL)))
+        return;
+    register_interrupt_handler(IRQ9, AcpiSciIsr, "ACPI SCI");
+    IoApicSetIrqPci((int)s_sci_irq, IRQ9);
 }
 
 void AcpiReboot(void)

@@ -1303,6 +1303,9 @@ static void fade_out_and_power(int restart)
         present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, (int)((1.0f - 0.1f * e) * 256.0f), (int)((1.0f - e) * 256.0f));
     }
     present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, 230, 0);
+    if (zen_power(restart) == 0)
+        for (;;)
+            zen_sleep_ms(1000);
     if (restart)
         zen_reboot();
     else

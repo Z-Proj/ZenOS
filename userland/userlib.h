@@ -254,6 +254,7 @@ typedef struct
     uint32_t reserved[2];
 } zen_powerinfo_t;
 static inline int zen_powerinfo(zen_powerinfo_t *pi) { return (int)_sc_ret(_syscall1(116, (uint64_t)pi)); }
+static inline long zen_power(int reboot_) { return (long)_sc_ret(_syscall1(136, (uint64_t)reboot_)); }
 static inline void zen_shutdown(void) { _syscall0(41); }
 static inline void zen_reboot(void) { _syscall0(42); }
 static inline void zen_halt(void) { _syscall0(50); }

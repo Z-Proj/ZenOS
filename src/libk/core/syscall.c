@@ -14,6 +14,7 @@
  */
 
 #include "syscall.h"
+#include "power.h"
 #include "elf.h"
 #include "../debug/log.h"
 #include "../../drv/net/net.h"
@@ -3148,6 +3149,9 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         return 0;
     }
 
+    case SYSCALL_POWER:
+        return (uint64_t)(int64_t)power_request((int)arg1);
+
     case SYSCALL_SHUTDOWN:
     {
         shutdown();
@@ -3159,7 +3163,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     case SYSCALL_REBOOT:
     {
-        AcpiReboot();
+        reboot();
         for (;;)
         {
             __asm__ __volatile__("cli; hlt");

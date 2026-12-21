@@ -136,11 +136,11 @@ void log_internal(const char *file, int line, const char *fmt, int level, int vi
     }
 }
 
-__attribute__((noreturn)) void shutdown(void)
+static void quiesce(void)
 {
 
     __asm__ __volatile__("cli" ::: "memory");
-    log("Shutting down...", 4, 1);
+    log("Stopping system...", 4, 1);
     ft_run(false);
     log("4...", 2, 0);
     task_t *tlist = sched_get_task_list();
@@ -169,9 +169,23 @@ __attribute__((noreturn)) void shutdown(void)
     extern uint8_t *g_ioApicAddr;
     for (int i = 0; i < 24; i++)
         IoApicSetEntry(g_ioApicAddr, i, 1 << 16);
+}
 
+__attribute__((noreturn)) void shutdown(void)
+{
+    quiesce();
     log("Powering off...", 4, 1);
     AcpiShutdown();
+
+    for (;;)
+        __asm__ __volatile__("hlt");
+}
+
+__attribute__((noreturn)) void reboot(void)
+{
+    quiesce();
+    log("Rebooting...", 4, 1);
+    AcpiReboot();
 
     for (;;)
         __asm__ __volatile__("hlt");
