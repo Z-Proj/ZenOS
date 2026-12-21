@@ -4159,6 +4159,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         uint64_t phys = alloc_pages(pages);
         if (!phys)
             return -1;
+        memset((void *)(phys + KERNEL_VIRT_OFFSET), 0, pages * PAGE_SIZE);
 
         task_t *current = sched_current_task();
         if (!current || !current->pml4)

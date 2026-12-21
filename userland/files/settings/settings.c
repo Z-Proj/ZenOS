@@ -1084,6 +1084,7 @@ int main(int argc, char **argv)
                                  "/lib/fonts/default.ttf");
     if (!nh)
         return 1;
+    nk_harp_set_resizable(nh, 560, 400);
 
     while (!nh->close_req)
     {
@@ -1104,11 +1105,11 @@ int main(int argc, char **argv)
         }
 
         if (nk_begin(&nh->ctx, "Settings",
-                     nk_rect(0, 0, WIN_W, WIN_H),
+                     nk_rect(0, 0, nh->win->w, nh->win->h),
                      NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR))
         {
 
-            nk_layout_row_template_begin(&nh->ctx, WIN_H - 16);
+            nk_layout_row_template_begin(&nh->ctx, nh->win->h - 16);
             nk_layout_row_template_push_static(&nh->ctx, NAV_W);
             nk_layout_row_template_push_dynamic(&nh->ctx);
             nk_layout_row_template_end(&nh->ctx);

@@ -97,6 +97,7 @@ void draw_zicon(const char *name, int x, int y, int size, uint32_t rgb, uint32_t
 void draw_window_t(const window_t *w, int focused);
 void draw_dash(void);
 void present_scaled(uint32_t *fb_addr, uint32_t pitch, int scale_q8, int alpha);
+extern int cursor_kind;
 void push_to_fb(uint32_t *fb_addr, uint32_t ptr_x, uint32_t ptr_y, uint32_t pitch);
 void draw_set_other_icons(img_t *power, img_t *restart, img_t *network, img_t *start);
 img_t *draw_icon_power(void);

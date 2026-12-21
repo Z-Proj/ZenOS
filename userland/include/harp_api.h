@@ -19,6 +19,7 @@
 #define WM_MSG_CAPTURE 6
 #define WM_MSG_RELOAD_BG 7
 #define WM_MSG_RELOAD_DOCK 8
+#define WM_MSG_SET_FLAGS   9
 
 #define HARP_EVENT_FOCUS 1
 #define HARP_EVENT_BLUR 2
@@ -70,6 +71,7 @@ typedef struct
     socket_file_t *sock;
     socket_file_t *event_sock;
     int focused;
+    int shm_gen;
 } harp_window_t;
 
 static inline void harp_flush_rect(harp_window_t *gw, int x, int y, int w, int h);
@@ -210,6 +212,63 @@ static inline void harp_flush_rect(harp_window_t *gw, int x, int y, int w, int h
     msg.h = h;
     msg.buf_index = (uint8_t)gw->cur_index;
     socket_write(gw->sock, &msg, sizeof(msg));
+}
+
+static inline void harp_set_resizable(harp_window_t *gw, int min_w, int min_h)
+{
+    wm_msg_t msg;
+    if (!gw || !gw->sock)
+        return;
+    memset(&msg, 0, sizeof(msg));
+    msg.type = WM_MSG_SET_FLAGS;
+    msg.pid = gw->pid;
+    msg.x = min_w;
+    msg.y = min_h;
+    msg.buf_index = 1;
+    socket_write(gw->sock, &msg, sizeof(msg));
+}
+
+static inline int harp_resize(harp_window_t *gw, int w, int h)
+{
+    if (!gw || !gw->sock || w <= 0 || h <= 0)
+        return -1;
+    if (w == gw->w && h == gw->h)
+        return 0;
+    int gen = gw->shm_gen % 255 + 1;
+    char nm[32];
+    snprintf(nm, sizeof(nm), "wm:shm_%u_%u", gw->pid, (unsigned)gen);
+    size_t half = (size_t)w * (size_t)h;
+    shm_info_t si;
+    if (zen_shm_create(nm, half * 4 * 2, &si) < 0)
+        return -1;
+    uint32_t *nb = (uint32_t *)si.addr;
+    memset(nb, 0, half * 4 * 2);
+    int cw = gw->w < w ? gw->w : w;
+    int ch = gw->h < h ? gw->h : h;
+    const uint32_t *front = gw->buf_base + (size_t)(gw->cur_index ^ 1) * (size_t)gw->w * (size_t)gw->h;
+    for (int y = 0; y < ch; y++)
+    {
+        memcpy(nb + (size_t)y * w, front + (size_t)y * gw->w, (size_t)cw * 4);
+        memcpy(nb + half + (size_t)y * w, front + (size_t)y * gw->w, (size_t)cw * 4);
+    }
+    wm_msg_t msg;
+    memset(&msg, 0, sizeof(msg));
+    msg.type = WM_MSG_RESIZE_REQ;
+    msg.pid = gw->pid;
+    msg.w = w;
+    msg.h = h;
+    msg.buf_index = (uint8_t)gen;
+    socket_write(gw->sock, &msg, sizeof(msg));
+    zen_shm_close(gw->shmname);
+    strncpy(gw->shmname, nm, sizeof(gw->shmname) - 1);
+    gw->shmname[sizeof(gw->shmname) - 1] = 0;
+    gw->shm_gen = gen;
+    gw->buf_base = nb;
+    gw->w = w;
+    gw->h = h;
+    gw->cur_index = 1;
+    gw->buf = nb + half;
+    return 0;
 }
 
 static inline void harp_retitle(harp_window_t *gw, const char *title)

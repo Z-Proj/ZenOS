@@ -43,6 +43,7 @@
 #define WM_MSG_CAPTURE    6
 #define WM_MSG_RELOAD_BG   7
 #define WM_MSG_RELOAD_DOCK 8
+#define WM_MSG_SET_FLAGS   9
 
 #define HARP_EVENT_FOCUS         1
 #define HARP_EVENT_BLUR          2

@@ -13,6 +13,9 @@
 #define STAT_H 40
 #define COLS 4
 
+static int cur_w = WIN_W;
+static int cur_h = WIN_H;
+
 #define BG 0xFFF5F5F7u
 #define SURFACE 0xFFF7F7F7u
 #define SURFACE_HOVER 0xFFEAF2FFu
@@ -439,7 +442,7 @@ static const struct drawing_api api = {
 
 static int game_at(int x, int y)
 {
-    if (x < 16 || x >= WIN_W - 16 || y < 86)
+    if (x < 16 || x >= cur_w - 16 || y < 86)
         return -1;
 
     int col = (x - 16) / 184;
@@ -468,11 +471,11 @@ static void present(frontend *fe)
     int cw = fe->cw, ch = fe->ch;
 
     fe->canvas = fe->win->buf;
-    fe->cw = WIN_W;
-    fe->ch = WIN_H;
+    fe->cw = cur_w;
+    fe->ch = cur_h;
     d_unclip(fe);
 
-    fill(fe, 0, 0, WIN_W, WIN_H, BG);
+    fill(fe, 0, 0, cur_w, cur_h, BG);
 
     if (!fe->me) {
         text(fe, 20, 32, 27, 0, TEXT, "Puzzles");
@@ -482,7 +485,7 @@ static void present(frontend *fe)
             int x = 16 + i % COLS * 184;
             int y = 86 + i / COLS * 62;
 
-            if (y + 54 > WIN_H - 12)
+            if (y + 54 > cur_h - 12)
                 break;
 
             panel(fe, x, y, 176, 54, 14);
@@ -506,19 +509,19 @@ static void present(frontend *fe)
                  i == fe->hover ? ACCENT : TEXT, buttons[i]);
         }
 
-        text(fe, WIN_W - 18, 32, 15,
+        text(fe, cur_w - 18, 32, 15,
              ALIGN_HRIGHT | ALIGN_VCENTRE,
              midend_status(fe->me) > 0 ? ACCENT : SECONDARY,
              midend_status(fe->me) > 0 ? "Solved" : fe->g->name);
 
-        panel(fe, 16, BAR_H, WIN_W - 32, WIN_H - BAR_H - STAT_H - 8, 20);
+        panel(fe, 16, BAR_H, cur_w - 32, cur_h - BAR_H - STAT_H - 8, 20);
 
         if (saved && cw > 0 && ch > 0)
             for (int y = 0; y < ch; y++)
-                memcpy(fe->win->buf + (fe->oy + y) * WIN_W + fe->ox,
+                memcpy(fe->win->buf + (fe->oy + y) * cur_w + fe->ox,
                        saved + y * cw, (size_t)cw * sizeof(uint32_t));
 
-        text(fe, 20, WIN_H - 19, 15,
+        text(fe, 20, cur_h - 19, 15,
              ALIGN_VCENTRE, SECONDARY, fe->status);
     }
 
@@ -532,16 +535,16 @@ static void present(frontend *fe)
 
 static void layout(frontend *fe)
 {
-    int max_w = WIN_W - 64;
-    int max_h = WIN_H - BAR_H - STAT_H - 40;
+    int max_w = cur_w - 64;
+    int max_h = cur_h - BAR_H - STAT_H - 40;
     int w = max_w, h = max_h;
 
     midend_size(fe->me, &w, &h, TRUE);
 
     fe->cw = min(w, max_w);
     fe->ch = min(h, max_h);
-    fe->ox = (WIN_W - fe->cw) / 2;
-    fe->oy = BAR_H + (WIN_H - BAR_H - STAT_H - 8 - fe->ch) / 2;
+    fe->ox = (cur_w - fe->cw) / 2;
+    fe->oy = BAR_H + (cur_h - BAR_H - STAT_H - 8 - fe->ch) / 2;
     fe->canvas = sresize(fe->canvas, fe->cw * fe->ch, uint32_t);
 
     d_unclip(fe);
@@ -757,6 +760,7 @@ int main(void)
     if (!fe.win)
         fatal("puzzles: cannot open window");
 
+    harp_set_resizable(fe.win, 480, 420);
     fe.sel = -1;
     fe.hover = -1;
     fe.dirty = 1;
@@ -774,7 +778,15 @@ int main(void)
                 return 0;
             }
 
-            if (ev.type == HARP_EVENT_FOCUS || ev.type == HARP_EVENT_EXPOSE)
+            if (ev.type == HARP_EVENT_RESIZE) {
+                if (harp_resize(fe.win, ev.w, ev.h) == 0) {
+                    cur_w = fe.win->w;
+                    cur_h = fe.win->h;
+                    if (fe.me)
+                        layout(&fe);
+                    fe.dirty = 1;
+                }
+            } else if (ev.type == HARP_EVENT_FOCUS || ev.type == HARP_EVENT_EXPOSE)
                 fe.dirty = 1;
             else if (ev.type == HARP_EVENT_KEY)
                 on_key(&fe, &ev);

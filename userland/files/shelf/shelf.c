@@ -1250,7 +1250,7 @@ static void draw_browser(int h)
     nk_layout_row_push(c, 30);
     if (zicon_nk_button_tip(c, "arrow-up", ZICON_NK_SMALL, "Up one folder"))
         go_up();
-    nk_layout_row_push(c, WIN_W - 30 - 30 - 30 - 30 - 24 - 160 - 60);
+    nk_layout_row_push(c, nh->win->w - 30 - 30 - 30 - 30 - 24 - 160 - 60);
     int go = text_field(location);
     nk_layout_row_push(c, 30);
     if (zicon_nk_button_tip(c, "arrow-right-circle", ZICON_NK_SMALL, "Go") || go)
@@ -1281,7 +1281,7 @@ static void draw_browser(int h)
     nk_layout_row_begin(c, NK_STATIC, height, 2);
     nk_layout_row_push(c, SIDE_W);
     draw_sidebar();
-    nk_layout_row_push(c, WIN_W - SIDE_W - 24);
+    nk_layout_row_push(c, nh->win->w - SIDE_W - 24);
     draw_list(height);
     nk_layout_row_end(c);
 
@@ -1298,7 +1298,7 @@ static void draw_browser(int h)
             accept_save();
     }
     nk_layout_row_begin(c, NK_STATIC, 28, 3);
-    nk_layout_row_push(c, WIN_W - 100 - 100 - 34);
+    nk_layout_row_push(c, nh->win->w - 100 - 100 - 34);
     nk_label(c, status, NK_TEXT_LEFT);
     nk_layout_row_push(c, 100);
     if (zicon_nk_button_label(c, "x", ZICON_NK_SMALL, "Cancel", NK_TEXT_CENTERED))
@@ -1356,6 +1356,8 @@ int main(int argc, char **argv)
     nh = nk_harp_init(opt_title, 60, 40, w, h, "/lib/fonts/default.ttf");
     if (!nh)
         return 1;
+    if (!simple)
+        nk_harp_set_resizable(nh, 560, 380);
     if (!simple && load_dir(start))
         load_dir("/");
 
@@ -1371,7 +1373,7 @@ int main(int argc, char **argv)
         static int last_dialog;
         int closed = last_dialog && !dialog;
         last_dialog = dialog;
-        if (nk_begin(&nh->ctx, opt_title, nk_rect(0, 0, w, h), NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR))
+        if (nk_begin(&nh->ctx, opt_title, nk_rect(0, 0, nh->win->w, nh->win->h), NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR))
         {
             if (closed)
                 nk_edit_unfocus(&nh->ctx);
@@ -1380,7 +1382,7 @@ int main(int argc, char **argv)
             else if (simple)
                 draw_simple();
             else
-                draw_browser(h);
+                draw_browser(nh->win->h);
         }
         nk_end(&nh->ctx);
         nk_harp_render(nh);

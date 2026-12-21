@@ -14,7 +14,9 @@
 #define CANVAS_W  620
 #define CANVAS_H  440
 
-static uint32_t canvas[CANVAS_H][CANVAS_W];
+static uint32_t *canvas;
+static int canvas_w = CANVAS_W;
+static int canvas_h = CANVAS_H;
 static uint32_t cur_color = 0xFFFFFF;
 static float    brush = 4.0f;
 
@@ -42,15 +44,15 @@ static void paint_dab(float cx, float cy)
     int ix0 = (int)(cx - edge1) - 1, ix1 = (int)(cx + edge1) + 1;
     int iy0 = (int)(cy - edge1) - 1, iy1 = (int)(cy + edge1) + 1;
     for (int y = iy0; y <= iy1; y++) {
-        if (y < 0 || y >= CANVAS_H) continue;
+        if (y < 0 || y >= canvas_h) continue;
         for (int x = ix0; x <= ix1; x++) {
-            if (x < 0 || x >= CANVAS_W) continue;
+            if (x < 0 || x >= canvas_w) continue;
             float dx = (float)x + 0.5f - cx, dy = (float)y + 0.5f - cy;
             float d = sqrtf(dx * dx + dy * dy);
             if (d >= edge1) continue;
             float t = d <= edge0 ? 1.0f : 1.0f - (d - edge0) / (edge1 - edge0);
             t = t * t * (3.0f - 2.0f * t);
-            canvas[y][x] = blend_rgb(canvas[y][x], cur_color, (int)(t * 255.0f));
+            canvas[y * canvas_w + x] = blend_rgb(canvas[y * canvas_w + x], cur_color, (int)(t * 255.0f));
         }
     }
 }
@@ -82,16 +84,38 @@ int main(int argc, char **argv)
                                   "/lib/fonts/default.ttf");
     if (!nh) return 1;
 
+    nk_harp_set_resizable(nh, 320, 220);
     bg_col = nk_color_to_u32(nh->ctx.style.window.background);
-    for (int y = 0; y < CANVAS_H; y++)
-        for (int x = 0; x < CANVAS_W; x++)
-            canvas[y][x] = bg_col;
+    canvas = (uint32_t *)malloc((size_t)canvas_w * canvas_h * sizeof(uint32_t));
+    if (!canvas) return 1;
+    for (int i = 0; i < canvas_w * canvas_h; i++)
+        canvas[i] = bg_col;
 
     while (!nh->close_req) {
         nk_harp_feed_events(nh);
 
+        int want_w = nh->win->w - 2 * CANVAS_X;
+        int want_h = nh->win->h - CANVAS_Y - 10;
+        if (want_w < 1) want_w = 1;
+        if (want_h < 1) want_h = 1;
+        if (want_w != canvas_w || want_h != canvas_h) {
+            uint32_t *nc = (uint32_t *)malloc((size_t)want_w * want_h * sizeof(uint32_t));
+            if (nc) {
+                for (int i = 0; i < want_w * want_h; i++)
+                    nc[i] = bg_col;
+                int cw = want_w < canvas_w ? want_w : canvas_w;
+                int ch = want_h < canvas_h ? want_h : canvas_h;
+                for (int y = 0; y < ch; y++)
+                    memcpy(nc + (size_t)y * want_w, canvas + (size_t)y * canvas_w, (size_t)cw * sizeof(uint32_t));
+                free(canvas);
+                canvas = nc;
+                canvas_w = want_w;
+                canvas_h = want_h;
+            }
+        }
+
         if (nk_begin(&nh->ctx, "Ink",
-            nk_rect(0, 0, WIN_W, WIN_H),
+            nk_rect(0, 0, nh->win->w, nh->win->h),
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 
             nk_layout_row_begin(&nh->ctx, NK_STATIC, 26, 9);
@@ -107,9 +131,8 @@ int main(int argc, char **argv)
             }
             nk_layout_row_push(&nh->ctx, 36);
             if (zicon_nk_button_tip(&nh->ctx, "trash", ZICON_NK_SMALL, "Clear canvas")) {
-                for (int y = 0; y < CANVAS_H; y++)
-                    for (int x = 0; x < CANVAS_W; x++)
-                        canvas[y][x] = bg_col;
+                for (int i = 0; i < canvas_w * canvas_h; i++)
+                    canvas[i] = bg_col;
             }
             nk_layout_row_end(&nh->ctx);
 
@@ -121,7 +144,7 @@ int main(int argc, char **argv)
             nk_layout_row_dynamic(&nh->ctx, 4, 1);
             nk_spacing(&nh->ctx, 1);
 
-            nk_layout_row_static(&nh->ctx, CANVAS_H, CANVAS_W, 1);
+            nk_layout_row_static(&nh->ctx, canvas_h, canvas_w, 1);
             nk_spacing(&nh->ctx, 1);
         }
         nk_end(&nh->ctx);
@@ -129,7 +152,7 @@ int main(int argc, char **argv)
         if (nk_input_is_mouse_down(&nh->ctx.input, NK_BUTTON_LEFT)) {
             float mx = nh->ctx.input.mouse.pos.x - CANVAS_X;
             float my = nh->ctx.input.mouse.pos.y - CANVAS_Y;
-            if (mx >= -brush && my >= -brush && mx < CANVAS_W + brush && my < CANVAS_H + brush) {
+            if (mx >= -brush && my >= -brush && mx < canvas_w + brush && my < canvas_h + brush) {
                 if (was_down)
                     paint_stroke(prev_x, prev_y, mx, my);
                 else
@@ -145,9 +168,9 @@ int main(int argc, char **argv)
 
         nk_harp_render(nh);
 
-        for (int y = 0; y < CANVAS_H; y++) {
+        for (int y = 0; y < canvas_h; y++) {
             uint32_t *dst = nh->win->buf + (CANVAS_Y + y) * nh->win->w + CANVAS_X;
-            memcpy(dst, canvas[y], CANVAS_W * sizeof(uint32_t));
+            memcpy(dst, canvas + (size_t)y * canvas_w, (size_t)canvas_w * sizeof(uint32_t));
         }
 
         nk_harp_flush(nh);

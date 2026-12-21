@@ -46,6 +46,10 @@ int      drag_win    = -1;
 int      drag_start_x, drag_start_y;
 int      drag_base_x, drag_base_y;
 int      dragging    = 0;
+int      resize_win  = -1;
+int      resize_edges = 0;
+int      resize_start_x, resize_start_y;
+int      resize_base_w, resize_base_h;
 int      dock_idx[MAX_LAUNCH_APPS];
 int      dock_count  = 0;
 launcher_app_t launcher_apps[MAX_LAUNCH_APPS];
@@ -203,6 +207,20 @@ int client_window_at(int x, int y)
         return idx;
     }
     return -1;
+}
+
+int resize_edges_at(int idx, int x, int y)
+{
+    window_t *w = &windows[idx];
+    if (!w->active || w->minimized || !w->resizable) return 0;
+    int fh = w->h + TITLEBAR_H;
+    if (x < w->x || x >= w->x + w->w || y < w->y || y >= w->y + fh) return 0;
+    int e = 0;
+    if (x < w->x + RESIZE_GRAB) e |= RESIZE_L;
+    if (x >= w->x + w->w - RESIZE_GRAB) e |= RESIZE_R;
+    if (y < w->y + 3) e |= RESIZE_T;
+    if (y >= w->y + fh - RESIZE_GRAB) e |= RESIZE_B;
+    return e;
 }
 
 int titlebar_at(int idx, int x, int y)

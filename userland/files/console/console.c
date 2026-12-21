@@ -37,13 +37,17 @@
 #include <unistd.h>
 #include <sys/wait.h>
 #include <termios.h>
+#include <getopt.h>
+#include <errno.h>
 #include <time.h>
 
 #include "../../include/harp_api.h"
 #include "libfont.h"
 
-#define WIN_W     600
-#define WIN_H     400
+#define DEF_WIN_W 600
+#define DEF_WIN_H 400
+#define MIN_WIN_DIM 64
+#define MAX_WIN_DIM 4096
 #define FONT_SIZE 14
 
 #define C_BG     0xFF0D1117
@@ -93,6 +97,8 @@ static int            hist_head;
 static int            hist_count;
 static int            view_off;
 
+static int win_w = DEF_WIN_W;
+static int win_h = DEF_WIN_H;
 static int term_cols;
 static int term_rows;
 static int cell_w;
@@ -151,8 +157,8 @@ static inline void mark_dirty_rect(int x, int y, int w, int h)
         return;
     int x0 = x < 0 ? 0 : x;
     int y0 = y < 0 ? 0 : y;
-    int x1 = x + w > WIN_W ? WIN_W : x + w;
-    int y1 = y + h > WIN_H ? WIN_H : y + h;
+    int x1 = x + w > win_w ? win_w : x + w;
+    int y1 = y + h > win_h ? win_h : y + h;
     if (x0 >= x1 || y0 >= y1)
         return;
     if (!dirty_valid) {
@@ -186,11 +192,11 @@ static inline void buf_fill_rect(int x, int y, int w, int h, uint32_t c)
 {
     int x1 = x < 0 ? 0 : x;
     int y1 = y < 0 ? 0 : y;
-    int x2 = x + w > WIN_W ? WIN_W : x + w;
-    int y2 = y + h > WIN_H ? WIN_H : y + h;
+    int x2 = x + w > win_w ? win_w : x + w;
+    int y2 = y + h > win_h ? win_h : y + h;
     uint32_t px = c | 0xFF000000;
     for (int row = y1; row < y2; row++) {
-        uint32_t *line = win->buf + row * WIN_W;
+        uint32_t *line = win->buf + row * win_w;
         for (int col = x1; col < x2; col++)
             line[col] = px;
     }
@@ -202,7 +208,7 @@ static void draw_cell(int row, int col, const cell_t *c)
     int y = row * cell_h;
     buf_fill_rect(x, y, cell_w, cell_h, c->bg);
     if ((unsigned char)c->ch >= 32 && (unsigned char)c->ch < 127) {
-        font_draw_codepoint(font, win->buf, WIN_W, WIN_H,
+        font_draw_codepoint(font, win->buf, win_w, win_h,
                             x + glyph_pad_x, y + cell_baseline, FONT_SIZE,
                             c->fg, c->bg, (uint32_t)(unsigned char)c->ch);
     }
@@ -236,7 +242,7 @@ static void set_view(int off)
         return;
     cursor_show(0);
     view_off = off;
-    buf_fill_rect(0, 0, WIN_W, WIN_H, C_BG);
+    buf_fill_rect(0, 0, win_w, win_h, C_BG);
     for (int r = 0; r < term_rows; r++) {
         int line = hist_count - view_off + r;
         const cell_t *src = line < hist_count
@@ -245,7 +251,7 @@ static void set_view(int off)
         for (int c = 0; c < term_cols; c++)
             draw_cell(r, c, &src[c]);
     }
-    mark_dirty_rect(0, 0, WIN_W, WIN_H);
+    mark_dirty_rect(0, 0, win_w, win_h);
     if (!view_off)
         cursor_show(1);
 }
@@ -265,26 +271,26 @@ static void push_history(void)
 static void scroll_up(void)
 {
     push_history();
-    size_t scroll_px = (size_t)cell_h * (size_t)WIN_W;
+    size_t scroll_px = (size_t)cell_h * (size_t)win_w;
     memmove(win->buf, win->buf + scroll_px,
-            (WIN_H - cell_h) * WIN_W * sizeof(uint32_t));
-    buf_fill_rect(0, WIN_H - cell_h, WIN_W, cell_h, C_BG);
+            (win_h - cell_h) * win_w * sizeof(uint32_t));
+    buf_fill_rect(0, win_h - cell_h, win_w, cell_h, C_BG);
     memmove(screen, screen + term_cols,
             (size_t)(term_rows - 1) * (size_t)term_cols * sizeof(*screen));
     for (int c = 0; c < term_cols; c++)
         *cell_at(term_rows - 1, c) = (cell_t){' ', cur_fg, C_BG};
-    mark_dirty_rect(0, 0, WIN_W, WIN_H);
+    mark_dirty_rect(0, 0, win_w, win_h);
 }
 
 static void clear_screen(void)
 {
-    buf_fill_rect(0, 0, WIN_W, WIN_H, C_BG);
+    buf_fill_rect(0, 0, win_w, win_h, C_BG);
     for (int r = 0; r < term_rows; r++)
         for (int c = 0; c < term_cols; c++)
             *cell_at(r, c) = (cell_t){' ', C_FG, C_BG};
     cur_row = 0;
     cur_col = 0;
-    mark_dirty_rect(0, 0, WIN_W, WIN_H);
+    mark_dirty_rect(0, 0, win_w, win_h);
 }
 
 static void clear_eol(void)
@@ -709,6 +715,82 @@ static void send_key_event(const harp_event_t *ev)
     }
 }
 
+static void apply_resize(int nw, int nh)
+{
+    if (nw == win_w && nh == win_h)
+        return;
+    int ncols = nw / cell_w, nrows = nh / cell_h;
+    if (ncols <= 0 || nrows <= 0)
+        return;
+    cell_t *nscreen = (cell_t *)calloc((size_t)nrows * (size_t)ncols, sizeof(*nscreen));
+    cell_t *nhist = (cell_t *)calloc((size_t)HIST_LINES * (size_t)ncols, sizeof(*nhist));
+    if (!nscreen || !nhist) {
+        free(nscreen);
+        free(nhist);
+        return;
+    }
+    cursor_show(0);
+    if (harp_resize(win, nw, nh) < 0) {
+        free(nscreen);
+        free(nhist);
+        cursor_show(1);
+        return;
+    }
+    int shift = cur_row - nrows + 1;
+    if (shift < 0)
+        shift = 0;
+    for (int i = 0; i < shift; i++) {
+        push_history();
+        memmove(screen, screen + term_cols,
+                (size_t)(term_rows - 1) * (size_t)term_cols * sizeof(*screen));
+        cur_row--;
+    }
+    cell_t blank = {' ', C_FG, C_BG};
+    for (int i = 0; i < nrows * ncols; i++)
+        nscreen[i] = blank;
+    int keep_rows = term_rows - shift < nrows ? term_rows - shift : nrows;
+    int keep_cols = term_cols < ncols ? term_cols : ncols;
+    for (int r = 0; r < keep_rows; r++)
+        memcpy(&nscreen[r * ncols], &screen[r * term_cols], (size_t)keep_cols * sizeof(*screen));
+    if (history) {
+        for (int i = 0; i < hist_count; i++) {
+            cell_t *dst = &nhist[i * ncols];
+            const cell_t *src = &history[((hist_head + i) % HIST_LINES) * term_cols];
+            for (int c = 0; c < ncols; c++)
+                dst[c] = c < term_cols ? src[c] : blank;
+        }
+    }
+    free(screen);
+    free(history);
+    screen = nscreen;
+    history = nhist;
+    hist_head = 0;
+    view_off = 0;
+    win_w = nw;
+    win_h = nh;
+    term_cols = ncols;
+    term_rows = nrows;
+    if (cur_row >= term_rows)
+        cur_row = term_rows - 1;
+    if (cur_col >= term_cols)
+        cur_col = term_cols - 1;
+    buf_fill_rect(0, 0, win_w, win_h, C_BG);
+    for (int r = 0; r < term_rows; r++)
+        for (int c = 0; c < term_cols; c++)
+            draw_cell(r, c, cell_at(r, c));
+    mark_dirty_rect(0, 0, win_w, win_h);
+    cursor_show(1);
+    flush_dirty();
+    zen_winsize_t ws = {
+        (uint16_t)term_rows, (uint16_t)term_cols,
+        (uint16_t)win_w,     (uint16_t)win_h
+    };
+    if (master_fd >= 0)
+        zen_ioctl(master_fd, ZEN_TIOCSWINSZ, &ws);
+    if (shell_pid > 0)
+        zen_kill(shell_pid, 28);
+}
+
 static int pump_window_events(void)
 {
     int handled = 0;
@@ -721,6 +803,8 @@ static int pump_window_events(void)
             set_view(view_off + ev.value * SCROLL_STEP);
             flush_dirty();
         }
+        else if (ev.type == HARP_EVENT_RESIZE)
+            apply_resize(ev.w, ev.h);
         else if (ev.type == HARP_EVENT_CLOSE_REQ)
             close_requested = 1;
     }
@@ -743,14 +827,72 @@ static void cleanup_terminal(void)
     }
 }
 
+static int parse_dim(const char *s, int *out)
+{
+    char *end;
+    errno = 0;
+    long v = strtol(s, &end, 10);
+    if (errno || end == s || *end || v < MIN_WIN_DIM || v > MAX_WIN_DIM)
+        return -1;
+    *out = (int)v;
+    return 0;
+}
+
+static void usage(const char *prog)
+{
+    fprintf(stderr,
+        "usage: %s [--width N] [--height N]\n"
+        "  -w, --width N    window width in pixels (%d-%d, default %d)\n"
+        "  -h, --height N   window height in pixels (%d-%d, default %d)\n"
+        "      --help       show this message\n",
+        prog, MIN_WIN_DIM, MAX_WIN_DIM, DEF_WIN_W,
+        MIN_WIN_DIM, MAX_WIN_DIM, DEF_WIN_H);
+}
+
+static int parse_args(int argc, char **argv)
+{
+    static const struct option longopts[] = {
+        {"width",  required_argument, 0, 'w'},
+        {"height", required_argument, 0, 'h'},
+        {"help",   no_argument,       0, 1},
+        {0, 0, 0, 0}
+    };
+    int c;
+    optind = 1;
+    while ((c = getopt_long(argc, argv, "w:h:", longopts, 0)) != -1) {
+        switch (c) {
+        case 'w':
+            if (parse_dim(optarg, &win_w) < 0) {
+                fprintf(stderr, "%s: invalid width '%s'\n", argv[0], optarg);
+                return -1;
+            }
+            break;
+        case 'h':
+            if (parse_dim(optarg, &win_h) < 0) {
+                fprintf(stderr, "%s: invalid height '%s'\n", argv[0], optarg);
+                return -1;
+            }
+            break;
+        case 1:
+            usage(argv[0]);
+            return 1;
+        default:
+            usage(argv[0]);
+            return -1;
+        }
+    }
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    int pa = parse_args(argc, argv);
+    if (pa) return pa < 0 ? 2 : 0;
 	if (!harp_online()) {
         fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
 		return -1;
 	}
-    win = harp_open("Console", 60, 60, WIN_W, WIN_H);
+    win = harp_open("Console", 60, 60, win_w, win_h);
     if (!win) {
         return 1;
     }
@@ -783,13 +925,15 @@ int main(int argc, char **argv)
     if (cell_h < FONT_SIZE + 1) cell_h = FONT_SIZE + 1;
     glyph_pad_x = 1;
     cell_baseline = 1 + metrics.ascent;
-    term_cols = WIN_W / cell_w;
-    term_rows = WIN_H / cell_h;
+    term_cols = win_w / cell_w;
+    term_rows = win_h / cell_h;
     if (term_cols <= 0 || term_rows <= 0) {
         zen_log("console: invalid grid metrics", 2, 1);
         cleanup_terminal();
         return 1;
     }
+
+    harp_set_resizable(win, cell_w * 20 + 2, cell_h * 5 + 2);
 
     screen = (cell_t *)calloc((size_t)term_rows * (size_t)term_cols, sizeof(*screen));
     if (!screen) {
@@ -825,7 +969,7 @@ int main(int argc, char **argv)
 
     zen_winsize_t ws = {
         (uint16_t)term_rows, (uint16_t)term_cols,
-        (uint16_t)WIN_W,     (uint16_t)WIN_H
+        (uint16_t)win_w,     (uint16_t)win_h
     };
     zen_ioctl(master_fd, ZEN_TIOCSWINSZ, &ws);
     zen_ioctl(slave_fd,  ZEN_TIOCSWINSZ, &ws);

@@ -74,12 +74,13 @@ int main(int argc, char **argv)
                                   "/lib/fonts/default.ttf");
     if (!nh) return 1;
     nh->ctx.style.edit.line_cursor = 1;
+    nk_harp_set_resizable(nh, 260, 200);
 
     while (!nh->close_req) {
         nk_harp_feed_events(nh);
 
         if (nk_begin(&nh->ctx, "Typer",
-            nk_rect(0, 0, WIN_W, WIN_H),
+            nk_rect(0, 0, nh->win->w, nh->win->h),
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 
             nk_layout_row_begin(&nh->ctx, NK_STATIC, 26, 4);
@@ -89,7 +90,7 @@ int main(int argc, char **argv)
                 truncated = 0;
                 snprintf(status, sizeof(status), "New file opened.");
             }
-            nk_layout_row_push(&nh->ctx, WIN_W - 36 - 36 - 36 - 40);
+            nk_layout_row_push(&nh->ctx, nh->win->w - 36 - 36 - 36 - 40);
             nk_edit_string(&nh->ctx, NK_EDIT_FIELD, path, &path_len,
                            PATH_CAP - 1, nk_filter_default);
             nk_layout_row_push(&nh->ctx, 36);
@@ -104,7 +105,7 @@ int main(int argc, char **argv)
             nk_layout_row_dynamic(&nh->ctx, 4, 1);
             nk_spacing(&nh->ctx, 1);
 
-            nk_layout_row_dynamic(&nh->ctx, WIN_H - 130, 1);
+            nk_layout_row_dynamic(&nh->ctx, nh->win->h - 130 > 40 ? nh->win->h - 130 : 40, 1);
             nk_edit_string(&nh->ctx, NK_EDIT_BOX, text, &text_len,
                            BUF_CAP - 1, nk_filter_default);
         }

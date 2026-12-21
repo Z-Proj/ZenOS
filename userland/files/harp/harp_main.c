@@ -810,6 +810,67 @@ static void poll_ipc(void)
                 break;
             }
         }
+        else if (msg.type == WM_MSG_SET_FLAGS)
+        {
+            for (int i = 0; i < MAX_WINDOWS; i++)
+            {
+                if (!windows[i].active || windows[i].pid != msg.pid)
+                    continue;
+                windows[i].resizable = msg.buf_index & 1;
+                windows[i].min_w = msg.x > 0 ? msg.x : 0;
+                windows[i].min_h = msg.y > 0 ? msg.y : 0;
+                break;
+            }
+        }
+        else if (msg.type == WM_MSG_RESIZE_REQ)
+        {
+            for (int i = 0; i < MAX_WINDOWS; i++)
+            {
+                if (!windows[i].active || windows[i].pid != msg.pid)
+                    continue;
+                window_t *w = &windows[i];
+                int nw = msg.w, nh = msg.h;
+                if (nw <= 0 || nh <= 0 || nw > (int)SCR_W || nh > (int)SCR_H)
+                    break;
+                char nm[32];
+                if (msg.buf_index == 0)
+                    snprintf(nm, sizeof(nm), "wm:shm_%u", msg.pid);
+                else
+                    snprintf(nm, sizeof(nm), "wm:shm_%u_%u", msg.pid, (unsigned)msg.buf_index);
+                if (strcmp(nm, w->shmname) == 0)
+                    break;
+                shm_info_t si;
+                if (zen_shm_open(nm, &si) != 0 || !si.addr)
+                    break;
+                if (si.size < (uint64_t)nw * (uint64_t)nh * 8)
+                {
+                    zen_shm_close(nm);
+                    break;
+                }
+                char old[32];
+                strncpy(old, w->shmname, sizeof(old) - 1);
+                old[sizeof(old) - 1] = 0;
+                damage_window_idx(i);
+                if (resize_win == i)
+                {
+                    if (resize_edges & RESIZE_L)
+                        w->x += w->w - nw;
+                    if (resize_edges & RESIZE_T)
+                        w->y += w->h - nh;
+                }
+                w->shmbuf = (uint8_t *)si.addr;
+                strncpy(w->shmname, nm, sizeof(w->shmname) - 1);
+                w->shmname[sizeof(w->shmname) - 1] = 0;
+                w->w = nw;
+                w->h = nh;
+                w->read_index = 0;
+                w->rq_w = 0;
+                zen_shm_close(old);
+                clamp_window(w);
+                damage_window_idx(i);
+                break;
+            }
+        }
         else if (msg.type == WM_MSG_RETITLE)
         {
             for (int i = 0; i < MAX_WINDOWS; i++)
@@ -862,6 +923,45 @@ static void poll_ipc(void)
             damage_all();
         }
     }
+}
+
+static void update_resize(int mx, int my)
+{
+    if (resize_win < 0 || !windows[resize_win].active)
+    {
+        resize_win = -1;
+        resize_edges = 0;
+        return;
+    }
+    window_t *w = &windows[resize_win];
+    int dx = mx - resize_start_x, dy = my - resize_start_y;
+    int nw = resize_base_w, nh = resize_base_h;
+    if (resize_edges & RESIZE_R) nw += dx;
+    if (resize_edges & RESIZE_L) nw -= dx;
+    if (resize_edges & RESIZE_B) nh += dy;
+    if (resize_edges & RESIZE_T) nh -= dy;
+    int mnw = w->min_w > 0 ? w->min_w : 64;
+    int mnh = w->min_h > 0 ? w->min_h : 64;
+    int maxw = (int)SCR_W;
+    int maxh = (int)SCR_H - TITLEBAR_H;
+    if (nw < mnw) nw = mnw;
+    if (nh < mnh) nh = mnh;
+    if (nw > maxw) nw = maxw;
+    if (nh > maxh) nh = maxh;
+    if (nw == w->w && nh == w->h)
+        return;
+    uint32_t now = anim_now();
+    if (w->rq_w && now - w->rq_t < 300)
+        return;
+    harp_event_t ev;
+    memset(&ev, 0, sizeof(ev));
+    ev.type = HARP_EVENT_RESIZE;
+    ev.w = nw;
+    ev.h = nh;
+    send_window_event(w, &ev);
+    w->rq_w = nw;
+    w->rq_h = nh;
+    w->rq_t = now;
 }
 
 static int task_alive(uint32_t pid)
@@ -1348,6 +1448,24 @@ int main(int argc, char *argv[])
         input_pump_mouse();
         uint32_t mx = input_ptr_x();
         uint32_t my = input_ptr_y();
+        {
+            int ed = 0;
+            if (resize_win >= 0)
+                ed = resize_edges;
+            else if (!dragging && !menu_is_visible())
+            {
+                int hw = win_at((int)mx, (int)my);
+                if (hw >= 0 && hw == focused_win)
+                    ed = resize_edges_at(hw, (int)mx, (int)my);
+            }
+            int lr = ed & (RESIZE_L | RESIZE_R), tb = ed & (RESIZE_T | RESIZE_B);
+            if (!ed)
+                cursor_kind = 0;
+            else if (lr && tb)
+                cursor_kind = ((lr == RESIZE_L) == (tb == RESIZE_T)) ? 3 : 4;
+            else
+                cursor_kind = lr ? 1 : 2;
+        }
         uint8_t btn = input_ptr_btn();
         uint32_t mods = input_modifiers();
         int moved = ((int)mx != prev_mx || (int)my != prev_my);
@@ -1493,6 +1611,17 @@ int main(int argc, char *argv[])
                     {
                         minimize_window(clicked);
                     }
+                    else if (already && resize_edges_at(clicked, (int)mx, (int)my))
+                    {
+                        resize_win = clicked;
+                        resize_edges = resize_edges_at(clicked, (int)mx, (int)my);
+                        resize_start_x = (int)mx;
+                        resize_start_y = (int)my;
+                        resize_base_w = windows[clicked].w;
+                        resize_base_h = windows[clicked].h;
+                        windows[clicked].rq_w = 0;
+                        dragging = 1;
+                    }
                     else if (titlebar_at(clicked, (int)mx, (int)my) && already)
                     {
                         drag_win = clicked;
@@ -1519,8 +1648,17 @@ int main(int argc, char *argv[])
             damage_window_idx(drag_win);
             dragging = 1;
         }
+        if ((btn & 1) && resize_win >= 0)
+            update_resize((int)mx, (int)my);
         if (!(btn & 1) && (prev_btn & 1))
         {
+            if (resize_win >= 0)
+            {
+                windows[resize_win].rq_w = 0;
+                update_resize((int)mx, (int)my);
+                resize_win = -1;
+                resize_edges = 0;
+            }
             if (drag_win >= 0)
             {
                 damage_window_idx(drag_win);

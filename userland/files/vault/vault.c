@@ -14,7 +14,6 @@
 
 #define WIN_W 740
 #define WIN_H 540
-#define LIST_H 330
 
 enum { DLG_NONE, DLG_OPEN, DLG_NEW_DIR, DLG_NEW_SAVE, DLG_EXTRACT_SEL, DLG_EXTRACT_ALL };
 enum { JOB_NONE, JOB_EXTRACT, JOB_ZIP };
@@ -425,6 +424,7 @@ int main(int argc, char **argv)
     if (!nh)
         return 1;
     ctx = &nh->ctx;
+    nk_harp_set_resizable(nh, 520, 360);
     if (argc > 1)
         open_archive(argv[1]);
 
@@ -440,8 +440,11 @@ int main(int argc, char **argv)
         if (arch.kind != VA_NONE && (vis_dirty || strcmp(filter, last_filter)))
             rebuild_vis();
 
-        if (nk_begin(ctx, "Vault", nk_rect(0, 0, WIN_W, WIN_H), NK_WINDOW_NO_SCROLLBAR))
+        if (nk_begin(ctx, "Vault", nk_rect(0, 0, nh->win->w, nh->win->h), NK_WINDOW_NO_SCROLLBAR))
         {
+            int list_h = nh->win->h - 210;
+            if (list_h < 80)
+                list_h = 80;
             nk_layout_row_dynamic(ctx, 28, 6);
             if (tool_button(ctx, "folder-open", "Open") && job == JOB_NONE)
                 start_dialog(DLG_OPEN);
@@ -492,7 +495,7 @@ int main(int argc, char **argv)
             nk_label(ctx, "Packed", NK_TEXT_RIGHT);
             nk_label(ctx, "Ratio", NK_TEXT_RIGHT);
 
-            nk_layout_row_dynamic(ctx, LIST_H, 1);
+            nk_layout_row_dynamic(ctx, list_h, 1);
             {
                 struct nk_list_view view;
                 if (nk_list_view_begin(ctx, &view, "entries", NK_WINDOW_BORDER, 22,

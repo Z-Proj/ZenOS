@@ -43,12 +43,13 @@ int main(int argc, char **argv)
     nk_harp_t *nh = nk_harp_init("System Info", 140, 90, WIN_W, WIN_H,
                                   "/lib/fonts/default.ttf");
     if (!nh) return 1;
+    nk_harp_set_resizable(nh, 200, 160);
 
     while (!nh->close_req) {
         nk_harp_feed_events(nh);
 
         if (nk_begin(&nh->ctx, "System Info",
-            nk_rect(0, 0, WIN_W, WIN_H),
+            nk_rect(0, 0, nh->win->w, nh->win->h),
             NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
 
             info_row(&nh->ctx, "gears", "System", u.sysname);

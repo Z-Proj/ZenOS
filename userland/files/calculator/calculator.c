@@ -7,8 +7,6 @@
 
 #define WIN_W 260
 #define WIN_H 356
-#define CELL_W 56
-#define CELL_H 46
 
 typedef struct
 {
@@ -160,6 +158,7 @@ int main(int argc, char **argv)
     nk_harp_t *nh = nk_harp_init("Calculator", 160, 90, WIN_W, WIN_H, "/lib/fonts/default.ttf");
     if (!nh)
         return 1;
+    nk_harp_set_resizable(nh, 200, 280);
 
     struct nk_context *c = &nh->ctx;
     struct nk_user_font big = nh->nk_font;
@@ -188,7 +187,11 @@ int main(int argc, char **argv)
             press('\b');
 
         int clicked = 0;
-        if (nk_begin(c, "Calculator", nk_rect(0, 0, WIN_W, WIN_H), NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR))
+        int cell_w = (nh->win->w - 36) / 4;
+        int cell_h = (nh->win->h - 126) / 5;
+        if (cell_w < 20) cell_w = 20;
+        if (cell_h < 20) cell_h = 20;
+        if (nk_begin(c, "Calculator", nk_rect(0, 0, nh->win->w, nh->win->h), NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR))
         {
             nk_style_push_font(c, &big);
             nk_layout_row_dynamic(c, 56, 1);
@@ -198,14 +201,14 @@ int main(int argc, char **argv)
             for (int i = 0; i < 19; i++)
             {
                 if (i < 16 && i % 4 == 0)
-                    nk_layout_row_static(c, CELL_H, CELL_W, 4);
+                    nk_layout_row_static(c, cell_h, cell_w, 4);
                 if (i == 16)
                 {
-                    nk_layout_row_begin(c, NK_STATIC, CELL_H, 3);
-                    nk_layout_row_push(c, CELL_W * 2 + 6);
+                    nk_layout_row_begin(c, NK_STATIC, cell_h, 3);
+                    nk_layout_row_push(c, cell_w * 2 + 6);
                 }
                 else if (i > 16)
-                    nk_layout_row_push(c, CELL_W);
+                    nk_layout_row_push(c, cell_w);
                 int is_op = (i < 16 && i % 4 == 3) || i == 18;
                 if (nk_button_label_styled(c, is_op ? &accent : &plain, labels[i]))
                 {

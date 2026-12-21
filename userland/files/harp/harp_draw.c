@@ -975,17 +975,83 @@ static const uint8_t cursor_shape[CUR_H][CUR_W] = {
     {1,1,0,0,0,0,1,2,2,1,0,0},{1,0,0,0,0,0,1,2,2,1,0,0},{0,0,0,0,0,0,0,1,2,1,0,0},
     {0,0,0,0,0,0,0,0,1,1,0,0},
 };
-static int prev_cur_x = -1, prev_cur_y = -1;
+int cursor_kind = 0;
 
-static void cursor_stamp(uint32_t *fb_addr, int mx, int my, uint32_t pitch)
+typedef struct { int w, h, hx, hy; const uint8_t *px; } cursor_t;
+static uint8_t cur_px[4][17 * 17];
+static cursor_t cursors[5];
+static int cursors_ready = 0;
+static int prev_cur_x = -1000000, prev_cur_y = -1000000, prev_cur_w = CUR_W, prev_cur_h = CUR_H, prev_kind = 0;
+
+static int cursor_inside(int kind, int x, int y, int w)
 {
-    for (int cy = 0; cy < CUR_H; cy++) {
-        int fy = my + cy;
+    int c = w / 2;
+    if (kind == 1 || kind == 2) {
+        int dx = x - c;
+        int dy = y - 5;
+        if (dx < 0) dx = -dx;
+        if (dy < 0) dy = -dy;
+        if (dx >= 4) return dy <= c - dx;
+        return dy <= 1;
+    }
+    if (kind == 4) x = w - 1 - x;
+    int a = (x - c) + (y - c), b = (x - c) - (y - c);
+    if (a < 0) a = -a;
+    if (b < 0) b = -b;
+    if (a >= 8) return b <= 2 * c - a;
+    return b <= 2;
+}
+
+static void cursors_init(void)
+{
+    if (cursors_ready) return;
+    cursors_ready = 1;
+    static uint8_t arrow[CUR_W * CUR_H];
+    for (int y = 0; y < CUR_H; y++)
+        for (int x = 0; x < CUR_W; x++)
+            arrow[y * CUR_W + x] = cursor_shape[y][x];
+    cursors[0] = (cursor_t){CUR_W, CUR_H, 0, 0, arrow};
+    for (int k = 1; k <= 4; k++) {
+        int w = (k == 1 || k == 2) ? 17 : 15;
+        int h = k == 1 ? 11 : (k == 2 ? 17 : 15);
+        if (k == 1) w = 17;
+        if (k == 2) { w = 11; h = 17; }
+        uint8_t *dst = cur_px[k - 1];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int in = 0;
+                if (k == 1) in = cursor_inside(1, x, y, 17);
+                else if (k == 2) in = cursor_inside(2, y, x, 17);
+                else in = cursor_inside(k, x, y, 15);
+                dst[y * w + x] = in ? 2 : 0;
+            }
+        }
+        uint8_t out[17 * 17];
+        memcpy(out, dst, sizeof(out));
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                if (dst[y * w + x]) continue;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx >= 0 && ny >= 0 && nx < w && ny < h && dst[ny * w + nx] == 2)
+                            out[y * w + x] = 1;
+                    }
+            }
+        memcpy(dst, out, sizeof(out));
+        cursors[k] = (cursor_t){w, h, w / 2, h / 2, dst};
+    }
+}
+
+static void cursor_stamp(uint32_t *fb_addr, int ox, int oy, const cursor_t *c, uint32_t pitch)
+{
+    for (int cy = 0; cy < c->h; cy++) {
+        int fy = oy + cy;
         if (fy < 0 || (uint32_t)fy >= SCR_H) continue;
-        for (int cx = 0; cx < CUR_W; cx++) {
-            int fx = mx + cx;
+        for (int cx = 0; cx < c->w; cx++) {
+            int fx = ox + cx;
             if (fx < 0 || (uint32_t)fx >= SCR_W) continue;
-            uint8_t s = cursor_shape[cy][cx];
+            uint8_t s = c->px[cy * c->w + cx];
             if (!s) continue;
             *((uint32_t *)((uint8_t *)fb_addr + fy * pitch) + fx) = (s == 1) ? 0xFF000000u : 0xFFFFFFFFu;
         }
@@ -1020,19 +1086,23 @@ static int dirty_overlaps_rect(int x, int y, int w, int h)
 
 void push_to_fb(uint32_t *fb_addr, uint32_t ptr_x, uint32_t ptr_y, uint32_t pitch)
 {
-    int ncx = (int)ptr_x, ncy = (int)ptr_y;
-    int moved = (prev_cur_x != ncx || prev_cur_y != ncy);
-    int cursor_hit = dirty_overlaps_rect(ncx, ncy, CUR_W, CUR_H);
+    cursors_init();
+    int kind = cursor_kind;
+    if (kind < 0 || kind > 4) kind = 0;
+    const cursor_t *cu = &cursors[kind];
+    int ncx = (int)ptr_x - cu->hx, ncy = (int)ptr_y - cu->hy;
+    int moved = (prev_cur_x != ncx || prev_cur_y != ncy || prev_kind != kind);
+    int cursor_hit = dirty_overlaps_rect(ncx, ncy, cu->w, cu->h);
     if (dirty_full) {
         for (int y = 0; y < (int)SCR_H; y++)
             memcpy((uint8_t *)fb_addr + y * pitch, s_backbuf + y * SCR_W, (size_t)SCR_W * 4);
         dirty_full = 0;
         memset(dirty, 0, sizeof(dirty));
-        prev_cur_x = ncx; prev_cur_y = ncy;
-        cursor_stamp(fb_addr, ncx, ncy, pitch);
+        prev_cur_x = ncx; prev_cur_y = ncy; prev_cur_w = cu->w; prev_cur_h = cu->h; prev_kind = kind;
+        cursor_stamp(fb_addr, ncx, ncy, cu, pitch);
         return;
     }
-    if (moved && prev_cur_x >= 0) blit_region(fb_addr, pitch, prev_cur_x, prev_cur_y, CUR_W, CUR_H);
+    if (moved && prev_cur_x != -1000000) blit_region(fb_addr, pitch, prev_cur_x, prev_cur_y, prev_cur_w, prev_cur_h);
     for (int ty = 0; ty < dty_count; ty++) {
         for (int tx = 0; tx < dtx_count; tx++) {
             if (!dirty[ty][tx]) continue;
@@ -1046,8 +1116,8 @@ void push_to_fb(uint32_t *fb_addr, uint32_t ptr_x, uint32_t ptr_y, uint32_t pitc
             }
         }
     }
-    if (moved || prev_cur_x < 0 || cursor_hit) cursor_stamp(fb_addr, ncx, ncy, pitch);
-    prev_cur_x = ncx; prev_cur_y = ncy;
+    if (moved || prev_cur_x == -1000000 || cursor_hit) cursor_stamp(fb_addr, ncx, ncy, cu, pitch);
+    prev_cur_x = ncx; prev_cur_y = ncy; prev_cur_w = cu->w; prev_cur_h = cu->h; prev_kind = kind;
 }
 
 void present_scaled(uint32_t *fb_addr, uint32_t pitch, int scale_q8, int alpha)

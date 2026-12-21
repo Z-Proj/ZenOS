@@ -798,6 +798,36 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     return nh;
 }
 
+static inline void nk_harp_set_resizable(nk_harp_t *nh, int min_w, int min_h)
+{
+    if (nh && nh->win)
+        harp_set_resizable(nh->win, min_w, min_h);
+}
+
+static void nk_harp_apply_resize(nk_harp_t *nh, int w, int h)
+{
+    if (w <= 0 || h <= 0 || (w == nh->win->w && h == nh->win->h))
+        return;
+    uint32_t *nb = (uint32_t *)calloc((size_t)w * h, sizeof(uint32_t));
+    if (!nb)
+        return;
+    if (harp_resize(nh->win, w, h) < 0)
+    {
+        free(nb);
+        return;
+    }
+    free(nh->backbuf);
+    nh->backbuf = nb;
+    nh->backbuf_cleared = 0;
+    nh->scx = 0;
+    nh->scy = 0;
+    nh->scw = w;
+    nh->sch = h;
+    nh->force_redraw = 1;
+    nh->sync_countdown = 2;
+    nh->need_flush = 1;
+}
+
 static void nk_harp_feed_events(nk_harp_t *nh)
 {
     nk_input_begin(&nh->ctx);
@@ -809,6 +839,10 @@ static void nk_harp_feed_events(nk_harp_t *nh)
         if (ev.type == HARP_EVENT_CLOSE_REQ)
         {
             nh->close_req = 1;
+        }
+        else if (ev.type == HARP_EVENT_RESIZE)
+        {
+            nk_harp_apply_resize(nh, ev.w, ev.h);
         }
         else if (ev.type == HARP_EVENT_MOUSE_MOVE)
         {

@@ -64,6 +64,10 @@ typedef struct {
     uint32_t pid;
     int32_t  x, y, w, h;
     int32_t  dirty_x, dirty_y, dirty_w, dirty_h;
+    int      resizable;
+    int      min_w, min_h;
+    int      rq_w, rq_h;
+    uint32_t rq_t;
     int      read_index;  /* which shm half (0/1) currently holds the ready frame */
     char     title[64];
     char     shmname[32];
@@ -81,6 +85,16 @@ extern int      drag_win;
 extern int      drag_start_x, drag_start_y;
 extern int      drag_base_x, drag_base_y;
 extern int      dragging;
+extern int      resize_win;
+extern int      resize_edges;
+extern int      resize_start_x, resize_start_y;
+extern int      resize_base_w, resize_base_h;
+#define RESIZE_L 1
+#define RESIZE_R 2
+#define RESIZE_T 4
+#define RESIZE_B 8
+#define RESIZE_GRAB 6
+int  resize_edges_at(int idx, int x, int y);
 extern uint32_t SCR_W, SCR_H;
 extern launcher_app_t launcher_apps[MAX_LAUNCH_APPS];
 extern int launcher_app_count;
