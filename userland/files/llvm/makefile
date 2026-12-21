@@ -49,8 +49,13 @@ install: all
 		$(FATMAN) $(VHD) delete $${p#*:} || true; \
 		$(FATMAN) $(VHD) import $${p%%:*} $${p#*:} || exit 1; \
 	done
-	cd $(BUILD)/lib/clang/$(VER)/include && find . -type d -exec $(FATMAN) $(VHD) mkdir /lib/clang/$(VER)/include/{} \; >/dev/null 2>&1; \
-		find . -type f -exec $(FATMAN) $(VHD) import {} /lib/clang/$(VER)/include/{} \; >/dev/null
+	cd $(BUILD)/lib/clang/$(VER)/include && \
+		find . -mindepth 1 -type d | sed 's|^\./||' | while read -r d; do \
+			$(FATMAN) $(VHD) mkdir "/lib/clang/$(VER)/include/$$d" >/dev/null 2>&1 || true; \
+		done; \
+		find . -type f | sed 's|^\./||' | while read -r f; do \
+			$(FATMAN) $(VHD) import "$$f" "/lib/clang/$(VER)/include/$$f" >/dev/null || echo "failed: $$f"; \
+		done
 
 clean:
 	rm -rf $(BUILD) $(STUB_ELFS)

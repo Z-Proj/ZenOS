@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <time.h>
 #include <linux/input.h>
 
@@ -71,6 +72,47 @@ static void addRawKeyToQueue(int pressed, unsigned char doomKey)
     s_KeyQueueWriteIndex = (s_KeyQueueWriteIndex + 1) % KEYQUEUE_SIZE;
 }
 
+static int *s_xmap;
+static int s_xmap_n;
+
+static void scaleBlit(uint32_t *dst, int dw, int dh, const uint32_t *src, int sw, int sh)
+{
+    int ow, oh;
+    if ((long)dw * sh <= (long)dh * sw) {
+        ow = dw;
+        oh = (int)((long)dw * sh / sw);
+    } else {
+        oh = dh;
+        ow = (int)((long)dh * sw / sh);
+    }
+    if (ow < 1) ow = 1;
+    if (oh < 1) oh = 1;
+    int ox = (dw - ow) / 2, oy = (dh - oh) / 2;
+    if (s_xmap_n < ow) {
+        free(s_xmap);
+        s_xmap = (int *)malloc((size_t)ow * sizeof(int));
+        s_xmap_n = s_xmap ? ow : 0;
+        if (!s_xmap) return;
+    }
+    for (int x = 0; x < ow; x++)
+        s_xmap[x] = x * sw / ow;
+    for (int y = 0; y < dh; y++) {
+        uint32_t *row = dst + (size_t)y * dw;
+        if (y < oy || y >= oy + oh) {
+            for (int x = 0; x < dw; x++)
+                row[x] = 0xFF000000u;
+            continue;
+        }
+        const uint32_t *srow = src + (size_t)((y - oy) * sh / oh) * sw;
+        for (int x = 0; x < ox; x++)
+            row[x] = 0xFF000000u;
+        for (int x = 0; x < ow; x++)
+            row[ox + x] = 0xFF000000u | srow[s_xmap[x]];
+        for (int x = ox + ow; x < dw; x++)
+            row[x] = 0xFF000000u;
+    }
+}
+
 static void pumpEvents(void)
 {
     harp_event_t ev;
@@ -78,6 +120,8 @@ static void pumpEvents(void)
         if (ev.type == HARP_EVENT_CLOSE_REQ) {
             harp_close(s_win);
             _exit(0);
+        } else if (ev.type == HARP_EVENT_RESIZE) {
+            harp_resize(s_win, ev.w, ev.h);
         } else if (ev.type == HARP_EVENT_KEY && ev.code != 0) {
             int pressed = (ev.value != 0);
             int hk = ev.key;
@@ -172,24 +216,16 @@ void DG_Init()
         _exit(1);
     }
     memset(s_win->buf, 0, (size_t)(DOOMGENERIC_RESX * DOOMGENERIC_RESY * 4));
+    harp_set_resizable(s_win, 320, 200);
 }
 
 void DG_DrawFrame()
 {
     if (!s_win) return;
 
-    uint32_t *src = DG_ScreenBuffer;
-    uint32_t *dst = s_win->buf;
-    int n = DOOMGENERIC_RESX * DOOMGENERIC_RESY;
-    for (int i = 0; i < n; i++) {
-        uint32_t p = src[i];
-        uint8_t r = (p >> 16) & 0xFF;
-        uint8_t g = (p >>  8) & 0xFF;
-        uint8_t b =  p        & 0xFF;
-        dst[i] = 0xFF000000 | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
-    }
-
     pumpEvents();
+
+    scaleBlit(s_win->buf, s_win->w, s_win->h, DG_ScreenBuffer, DOOMGENERIC_RESX, DOOMGENERIC_RESY);
 
     harp_flush(s_win);
 }

@@ -122,6 +122,7 @@ static void DoCreateWindow(int width, int height, cc_bool is3d) {
 	win = harp_open("ClassiCube", 40, 30, width, height);
 	if (!win) Process_Abort("Failed to open Harp window");
 	Window_Main.Handle.ptr = win;
+	harp_set_resizable(win, 320, 240);
 	Window_Main.Width = width;
 	Window_Main.Height = height;
 	Window_Main.Exists = true;
@@ -277,6 +278,16 @@ void Window_ProcessEvents(float delta) {
 			break;
 		case HARP_EVENT_KEY:
 			HandleKey(&ev);
+			break;
+		case HARP_EVENT_RESIZE:
+			if (harp_resize(win, ev.w, ev.h) == 0) {
+				Window_Main.Width  = win->w;
+				Window_Main.Height = win->h;
+				Window_Alt = Window_Main;
+				mouseX = ClampInt(mouseX, 0, win->w - 1);
+				mouseY = ClampInt(mouseY, 0, win->h - 1);
+				Event_RaiseVoid(&WindowEvents.Resized);
+			}
 			break;
 		case HARP_EVENT_CLOSE_REQ:
 			pendingClose = true;

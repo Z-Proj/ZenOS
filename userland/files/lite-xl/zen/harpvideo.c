@@ -51,6 +51,7 @@ static int hv_create(_THIS, SDL_Window *window)
         SDL_free(z);
         return SDL_SetError("Cannot open a Harp window");
     }
+    harp_set_resizable(z->hw, 320, 240);
     window->driverdata = z;
     current = window;
     SDL_SetKeyboardFocus(window);
@@ -138,6 +139,17 @@ static void hv_pump(_THIS)
         case HARP_EVENT_CLOSE_REQ:
             SDL_SendWindowEvent(current, SDL_WINDOWEVENT_CLOSE, 0, 0);
             break;
+        case HARP_EVENT_RESIZE: {
+            hv_window *z = current->driverdata;
+            if (harp_resize(z->hw, ev.w, ev.h) == 0) {
+                z->w = z->hw->w;
+                z->h = z->hw->h;
+                SDL_free(z->pix);
+                z->pix = NULL;
+                SDL_SendWindowEvent(current, SDL_WINDOWEVENT_RESIZED, z->w, z->h);
+            }
+            break;
+        }
         case HARP_EVENT_FOCUS:
             SDL_SetKeyboardFocus(current);
             SDL_SendWindowEvent(current, SDL_WINDOWEVENT_EXPOSED, 0, 0);

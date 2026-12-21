@@ -1,4 +1,4 @@
-APP = cc
+APP = tcc
 SRCS = tcc.c
 
 CLANG_RES := $(shell clang -print-resource-dir 2>/dev/null)/include

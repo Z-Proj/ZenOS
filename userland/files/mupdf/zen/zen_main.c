@@ -122,8 +122,8 @@ static int next_event(harp_event_t *ev)
 static void label(const char *s)
 {
     fz_context *ctx = app.ctx;
-    fz_pixmap *pix = fz_new_pixmap_with_data(ctx, fz_device_bgr(ctx), WIN_W, BAR_H, NULL, 1,
-                                             WIN_W * 4, (unsigned char *)win->buf);
+    fz_pixmap *pix = fz_new_pixmap_with_data(ctx, fz_device_bgr(ctx), win->w, BAR_H, NULL, 1,
+                                             win->w * 4, (unsigned char *)win->buf);
     fz_device *dev = fz_new_draw_device(ctx, fz_identity, pix);
     fz_font *font = fz_new_base14_font(ctx, "Helvetica");
     fz_text *text = fz_new_text(ctx);
@@ -141,7 +141,7 @@ static void label(const char *s)
 static void paint(void)
 {
     char line[700];
-    for (int i = 0; i < WIN_W * WIN_H; i++)
+    for (int i = 0; i < win->w * win->h; i++)
         win->buf[i] = 0xFF2A2036;
     if (app.image) {
         int w = fz_pixmap_width(app.ctx, app.image);
@@ -151,21 +151,21 @@ static void paint(void)
         pdfapp_inverthit(&app);
         for (int y = 0; y < h; y++) {
             int dy = y + app.pany + BAR_H;
-            if (dy < BAR_H || dy >= WIN_H)
+            if (dy < BAR_H || dy >= win->h)
                 continue;
             for (int x = 0; x < w; x++) {
                 int dx = x + app.panx;
                 unsigned char *p = s + ((size_t)y * w + x) * n;
-                if (dx < 0 || dx >= WIN_W)
+                if (dx < 0 || dx >= win->w)
                     continue;
-                win->buf[dy * WIN_W + dx] = n >= 3
+                win->buf[dy * win->w + dx] = n >= 3
                     ? 0xFF000000u | p[2] << 16 | p[1] << 8 | p[0]
                     : 0xFF000000u | p[0] * 0x010101u;
             }
         }
         pdfapp_inverthit(&app);
     }
-    for (int i = 0; i < WIN_W * BAR_H; i++)
+    for (int i = 0; i < win->w * BAR_H; i++)
         win->buf[i] = 0xFF012622;
     if (app.issearching)
         snprintf(line, sizeof(line), "Search: %s", app.search);
@@ -238,8 +238,8 @@ static int load(char *path)
         pdfapp_close(&app);
     pdfapp_init(ctx, &app);
     app.colorspace = fz_device_bgr(ctx);
-    app.scrw = app.winw = WIN_W;
-    app.scrh = app.winh = WIN_H - BAR_H;
+    app.scrw = app.winw = win->w;
+    app.scrh = app.winh = win->h - BAR_H;
     status[0] = 0;
     pdfapp_open(&app, path, 0);
     pdfapp_onkey(&app, 'W', 0);
@@ -259,6 +259,7 @@ int main(int argc, char **argv)
         return 0;
     if (!harp_online() || !(win = harp_open("MuPDF", 40, 30, WIN_W, WIN_H)))
         return 1;
+    harp_set_resizable(win, 320, 240);
     pdfapp_init(ctx, &app);
     if (!load(path)) {
         fprintf(stderr, "mupdf: %s\n", status);
@@ -272,6 +273,14 @@ int main(int argc, char **argv)
             switch (ev.type) {
             case HARP_EVENT_CLOSE_REQ:
                 quit = 1;
+                break;
+            case HARP_EVENT_RESIZE:
+                if (harp_resize(win, ev.w, ev.h) == 0) {
+                    app.scrw = win->w;
+                    app.scrh = win->h - BAR_H;
+                    pdfapp_onresize(&app, win->w, win->h - BAR_H);
+                }
+                dirty = 1;
                 break;
             case HARP_EVENT_FOCUS:
             case HARP_EVENT_EXPOSE:

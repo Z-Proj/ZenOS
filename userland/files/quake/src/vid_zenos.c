@@ -105,6 +105,9 @@ void ZEN_PumpEvents(void)
         case HARP_EVENT_CLOSE_REQ:
             Sys_Quit();
             break;
+        case HARP_EVENT_RESIZE:
+            harp_resize(s_win, ev.w, ev.h);
+            break;
         case HARP_EVENT_FOCUS:
             s_focused = 1;
             break;
@@ -255,6 +258,7 @@ void VID_Init(unsigned char *palette)
     if (!s_win)
         Sys_Error("VID_Init: harp_open failed");
     memset(s_win->buf_base, 0, (size_t)w * s_scale * h * s_scale * 4 * 2);
+    harp_set_resizable(s_win, 320, 200);
 
     VID_SetPalette(palette);
     s_inited = 1;
@@ -270,6 +274,47 @@ void VID_Shutdown(void)
     s_inited = 0;
 }
 
+static int *s_xmap;
+static int s_xmap_n;
+
+static void scale_blit(uint32_t *dst, int dw, int dh, const byte *src, int rowbytes, int sw, int sh)
+{
+    int ow, oh;
+    if ((long)dw * sh <= (long)dh * sw) {
+        ow = dw;
+        oh = (int)((long)dw * sh / sw);
+    } else {
+        oh = dh;
+        ow = (int)((long)dh * sw / sh);
+    }
+    if (ow < 1) ow = 1;
+    if (oh < 1) oh = 1;
+    int ox = (dw - ow) / 2, oy = (dh - oh) / 2;
+    if (s_xmap_n < ow) {
+        free(s_xmap);
+        s_xmap = (int *)malloc((size_t)ow * sizeof(int));
+        s_xmap_n = s_xmap ? ow : 0;
+        if (!s_xmap) return;
+    }
+    for (int x = 0; x < ow; x++)
+        s_xmap[x] = x * sw / ow;
+    for (int y = 0; y < dh; y++) {
+        uint32_t *row = dst + (size_t)y * dw;
+        if (y < oy || y >= oy + oh) {
+            for (int x = 0; x < dw; x++)
+                row[x] = 0xFF000000u;
+            continue;
+        }
+        const byte *srow = src + (size_t)((y - oy) * sh / oh) * rowbytes;
+        for (int x = 0; x < ox; x++)
+            row[x] = 0xFF000000u;
+        for (int x = 0; x < ow; x++)
+            row[ox + x] = s_pal[srow[s_xmap[x]]];
+        for (int x = ox + ow; x < dw; x++)
+            row[x] = 0xFF000000u;
+    }
+}
+
 void VID_Update(vrect_t *rects)
 {
     int x, y, sx, sy;
@@ -283,6 +328,12 @@ void VID_Update(vrect_t *rects)
 
     src = vid.buffer;
     dst = s_win->buf;
+
+    if (s_win->w != dw || s_win->h != h * s_scale) {
+        scale_blit(dst, s_win->w, s_win->h, src, vid.rowbytes, w, h);
+        harp_flush(s_win);
+        return;
+    }
 
     if (s_scale == 1) {
         for (y = 0; y < h; y++) {
