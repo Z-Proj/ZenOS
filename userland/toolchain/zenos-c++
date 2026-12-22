@@ -36,6 +36,12 @@ if [ "$cxx" = 1 ] && [ -f "$lib/libc++.a" ]; then
 	set -- "$@" -Wl,--start-group -lc++ -lc++abi -lunwind -Wl,--end-group
 fi
 
+case " $* " in
+	*" -shared "*)
+		exec "$real" "$lib/crti.o" "$@" -fuse-ld=lld -nostdlib \
+			-Wl,-z,max-page-size=0x1000 -L"$lib" -lm -lc "$lib/crtn.o" ;;
+esac
+
 exec "$real" "$lib/crti.o" "$lib/crt0.o" "$@" \
 	-fuse-ld=lld -nostdlib \
 	-Wl,-pie -Wl,-e,_start -Wl,-z,max-page-size=0x1000 \

@@ -77,7 +77,7 @@
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
 - **Audio** - audioctl, volume, sfx, beep
 - **Shell & Core Utils** - Shell, rename, ps, sysinfo, [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
-- **Math & Demos** - calc, primes, fibonacci, counter, hello, [FIGlet](https://github.com/cmatsuoka/figlet)
+- **Math & Demos** - calc, primes, fibonacci, counter, hello, [FIGlet](https://github.com/cmatsuoka/figlet), gltri
 - **Compilers** - [Clang and LLD](https://github.com/llvm/llvm-project), [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
 - **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)

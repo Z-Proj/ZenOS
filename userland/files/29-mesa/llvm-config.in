@@ -1,0 +1,18 @@
+#!/bin/sh
+p="@USR@/llvm"
+for a in "$@"; do
+	case "$a" in
+		--version) sed -n 's/^#define LLVM_VERSION_STRING "\([0-9.]*\).*/\1/p' "$p/include/llvm/Config/llvm-config.h" ;;
+		--prefix) echo "$p" ;;
+		--libdir) echo "$p/lib" ;;
+		--includedir) echo "$p/include" ;;
+		--cppflags|--cflags|--cxxflags) echo "-I$p/include -D__STDC_CONSTANT_MACROS -D__STDC_FORMAT_MACROS -D__STDC_LIMIT_MACROS" ;;
+		--ldflags) echo "-L$p/lib" ;;
+		--libs) echo "-lLLVMall" ;;
+		--system-libs) echo "-lm" ;;
+		--shared-mode) echo static ;;
+		--has-rtti) echo NO ;;
+		--build-mode) echo MinSizeRel ;;
+		--components) echo "all bitwriter core coroutines engine executionengine instcombine mcdisassembler mcjit native orcjit scalaropts transformutils" ;;
+	esac
+done

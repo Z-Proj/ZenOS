@@ -38,7 +38,7 @@ $(WORK)/zlib-$(ZLIB_VER)/configure:
 	curl -fsSL $(ZLIB_URL) | tar -xz -C $(WORK)
 
 $(USR)/lib/libz.a: $(WORK)/zlib-$(ZLIB_VER)/configure
-	cd $(WORK)/zlib-$(ZLIB_VER) && $(CROSS_ENV) CFLAGS="-O2" ./configure --static --prefix=$(USR)
+	cd $(WORK)/zlib-$(ZLIB_VER) && $(CROSS_ENV) CFLAGS="-O2 -fPIC" ./configure --static --prefix=$(USR)
 	$(MAKE) -C $(WORK)/zlib-$(ZLIB_VER) libz.a
 	$(MAKE) -C $(WORK)/zlib-$(ZLIB_VER) install
 

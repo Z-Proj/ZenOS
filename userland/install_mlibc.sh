@@ -12,7 +12,7 @@ for dir in "$SHARED_BUILD" "$STATIC_BUILD"; do
 done
 
 
-rm -rf "$SYSROOT"
+# rm -rf "$SYSROOT"
 mkdir -p "$SYSROOT"
 
 echo "Installing shared mlibc to sysroot..."
