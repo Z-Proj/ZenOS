@@ -20,6 +20,7 @@
 #include "../libk/string.h"
 #include "../libk/debug/log.h"
 #include "../libk/debug/serial.h"
+#include "../libk/debug/crash.h"
 #include "../drv/vga.h"
 #include "../kernel/sched.h"
 #include "../libk/core/mem.h"
@@ -142,6 +143,8 @@ static void halt_forever(void)
         asm volatile("cli; hlt");
 }
 
+static char crash_buf[4096];
+
 static void kernel_exception_screen(registers_t *regs)
 {
     uint64_t cr2 = 0;
@@ -228,6 +231,16 @@ static void kernel_exception_screen(registers_t *regs)
                  regs->cs, regs->ss);
     }
 
+    crash_report(regs, cr2, crash_buf, sizeof(crash_buf));
+    serial_write_string(crash_buf);
+    size_t used = strlen(info);
+    if (used + 2 < sizeof(info))
+    {
+        info[used++] = '\n';
+        info[used] = 0;
+        crash_trace(regs, info + used, sizeof(info) - used);
+    }
+
     vga_crash_screen(exception_splash(regs->int_no), exception_title(regs->int_no), info);
     halt_forever();
 }
@@ -307,6 +320,11 @@ static void userspace_exception_report(registers_t *regs)
     {
         pty_fault_write(err->pty, msg);
     }
+
+    crash_report(regs, cr2, crash_buf, sizeof(crash_buf));
+    serial_write_string(crash_buf);
+    if (err && err->type == FD_PTY_SLAVE && err->pty)
+        pty_fault_write(err->pty, crash_buf);
 
     sched_abort_signal(exception_signal((int)regs->int_no));
 }

@@ -82,6 +82,11 @@ static void hv_destroy(_THIS, SDL_Window *window)
 static int hv_fb_create(_THIS, SDL_Window *window, Uint32 *format, void **pixels, int *pitch)
 {
     hv_window *z = window->driverdata;
+    if (harp_resize(z->hw, window->w, window->h) != 0) {
+        return SDL_SetError("Cannot resize the Harp window");
+    }
+    z->w = z->hw->w;
+    z->h = z->hw->h;
     SDL_free(z->pix);
     z->pix = SDL_calloc((size_t)z->w * z->h, 4);
     if (!z->pix) {
