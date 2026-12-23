@@ -1218,6 +1218,21 @@ int Sysdeps<GetAffinity>::operator()(pid_t pid, size_t cpusetsize, cpu_set_t *ma
 	return sc_error(ret);
 }
 
+int Sysdeps<Sysconf>::operator()(int num, long *ret) {
+	if(num != _SC_NPROCESSORS_ONLN && num != _SC_NPROCESSORS_CONF)
+		return EINVAL;
+	uint8_t mask[128] = {};
+	long res = zenos_do_syscall3(ZENOS_SYSCALL_SCHED_GETAFFINITY,
+			0, sizeof(mask), reinterpret_cast<long>(mask));
+	if(int e = sc_error(res); e)
+		return e;
+	long count = 0;
+	for(size_t i = 0; i < sizeof(mask); i++)
+		count += __builtin_popcount(mask[i]);
+	*ret = count;
+	return 0;
+}
+
 int Sysdeps<Kill>::operator()(int pid, int signal) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_KILL, pid, signal);
 	return sc_error(ret);

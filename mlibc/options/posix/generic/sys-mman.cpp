@@ -178,3 +178,16 @@ int mincore(void *addr, size_t length, unsigned char *vec) {
 	return 0;
 }
 #endif /* __MLIBC_LINUX_OPTION */
+
+#if !__MLIBC_LINUX_OPTION
+int mincore(void *addr, size_t size, unsigned char *vec) {
+	size_t page = sysconf(_SC_PAGESIZE);
+	if(reinterpret_cast<uintptr_t>(addr) & (page - 1)) {
+		errno = EINVAL;
+		return -1;
+	}
+	for(size_t i = 0; i < (size + page - 1) / page; i++)
+		vec[i] = 1;
+	return 0;
+}
+#endif

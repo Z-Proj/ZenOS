@@ -1,0 +1,114 @@
+diff --git a/src/gallium/drivers/llvmpipe/lp_texture.c b/src/gallium/drivers/llvmpipe/lp_texture.c
+index b96af31..e612864 100644
+--- a/src/gallium/drivers/llvmpipe/lp_texture.c
++++ b/src/gallium/drivers/llvmpipe/lp_texture.c
+@@ -1391,8 +1391,10 @@ llvmpipe_free_memory(struct pipe_screen *pscreen,
+    if (mem->fd >= 0) {
+       mtx_lock(&screen->mem_mutex);
+       util_vma_heap_free(&screen->mem_heap, mem->offset, mem->size);
++#ifdef FALLOC_FL_PUNCH_HOLE
+       fallocate(screen->fd_mem_alloc, FALLOC_FL_PUNCH_HOLE | FALLOC_FL_KEEP_SIZE,
+                 mem->offset, mem->size);
++#endif
+       mtx_unlock(&screen->mem_mutex);
+    }
+ 
+diff --git a/src/util/os_file.c b/src/util/os_file.c
+index 7d99383..1c982a0 100644
+--- a/src/util/os_file.c
++++ b/src/util/os_file.c
+@@ -210,8 +210,6 @@ os_read_file(const char *filename, size_t *size)
+ #define KCMP_FILE 0
+ #endif
+ 
+-#elif DETECT_OS_LINUX
+-#include <sys/epoll.h>
+ #endif
+ 
+ #if DETECT_OS_DRAGONFLY || DETECT_OS_FREEBSD
+@@ -283,43 +281,6 @@ os_same_file_description(int fd1, int fd2)
+       return -1;
+ 
+    return (fd1_kfile < fd2_kfile) | ((fd1_kfile > fd2_kfile) << 1);
+-#elif DETECT_OS_LINUX
+-   int efd = epoll_create1(EPOLL_CLOEXEC);
+-   if (efd < 0)
+-      return -1;
+-
+-   struct epoll_event evt = {0};
+-   /* Get a new file descriptor number for fd1. */
+-   int tmp = os_dupfd_cloexec(fd1);
+-   /* Add it to evt. */
+-   r = epoll_ctl(efd, EPOLL_CTL_ADD, tmp, &evt);
+-   if (r)
+-      goto error;
+-
+-   /* Now use dup2 to get tmp to point to fd2's file description. */
+-   r = dup2(fd2, tmp);
+-   if (r < 0)
+-      goto error;
+-
+-   /* Last step: add tmp again to evt. Given that we're adding the
+-    * same file description as fd2 (thanks to dup2), it will fail with
+-    * EEXIST if fd1 and fd2 both point to the same file description.
+-    */
+-   r = epoll_ctl(efd, EPOLL_CTL_ADD, tmp, &evt);
+-   if (r) {
+-      if (errno == EEXIST)
+-         r = 0;
+-      else
+-         r = -1;
+-   } else {
+-      r = 1;
+-   }
+-
+-error:
+-   close(tmp);
+-   close(efd);
+-
+-   return r;
+ #else
+    /* Otherwise we can't tell */
+    return -1;
+diff --git a/src/util/os_file_notify.c b/src/util/os_file_notify.c
+index 4349bd2..68b7b7a 100644
+--- a/src/util/os_file_notify.c
++++ b/src/util/os_file_notify.c
+@@ -8,7 +8,7 @@
+ #include "log.h"
+ #include "u_thread.h"
+ 
+-#if DETECT_OS_LINUX
++#if DETECT_OS_LINUX && __has_include(<sys/inotify.h>)
+ #include <sys/eventfd.h>
+ #include <sys/inotify.h>
+ 
+diff --git a/src/util/u_cpu_detect.c b/src/util/u_cpu_detect.c
+index 2640e11..2c21041 100644
+--- a/src/util/u_cpu_detect.c
++++ b/src/util/u_cpu_detect.c
+@@ -786,7 +786,7 @@ _util_cpu_detect_once(void)
+       available_cpus = MAX2(1, system_info.dwNumberOfProcessors);
+    }
+ #elif DETECT_OS_POSIX
+-#  if defined(HAS_SCHED_GETAFFINITY)
++#  if defined(HAS_SCHED_GETAFFINITY) && defined(CPU_COUNT)
+    {
+       /* sched_setaffinity() can be used to further restrict the number of
+        * CPUs on which the process can run.  Use sched_getaffinity() to
+diff --git a/src/util/u_thread.c b/src/util/u_thread.c
+index d1cf085..a65bbba 100644
+--- a/src/util/u_thread.c
++++ b/src/util/u_thread.c
+@@ -34,10 +34,7 @@
+ int
+ util_get_current_cpu(void)
+ {
+-#if DETECT_OS_LINUX && !DETECT_OS_ANDROID
+-   return sched_getcpu();
+-
+-#elif defined(_WIN32) && !defined(HAVE_PTHREAD)
++#if defined(_WIN32) && !defined(HAVE_PTHREAD)
+    return GetCurrentProcessorNumber();
+ 
+ #else

@@ -45,7 +45,7 @@ int remap_file_pages(void *__addr, size_t __size, int __prot, size_t __pgoff, in
 int madvise(void *__addr, size_t __size, int __advise);
 #endif
 
-#if __MLIBC_LINUX_OPTION && defined(_DEFAULT_SOURCE)
+#if defined(_DEFAULT_SOURCE)
 int mincore(void *__addr, size_t __size, unsigned char *__vec);
 #endif
 

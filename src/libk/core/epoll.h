@@ -10,6 +10,7 @@ typedef struct
 {
     int fd;
     int type;
+    void *obj;
     int armed;
     uint32_t events;
     uint64_t data;
@@ -27,6 +28,6 @@ typedef struct epoll_obj
 epoll_obj_t *epoll_obj_create(void);
 void epoll_obj_retain(epoll_obj_t *o);
 void epoll_obj_release(epoll_obj_t *o);
-int epoll_obj_ctl(epoll_obj_t *o, int op, int fd, int type, uint32_t events, uint64_t data);
+int epoll_obj_ctl(epoll_obj_t *o, int op, int fd, int type, void *obj, uint32_t events, uint64_t data);
 
 #endif

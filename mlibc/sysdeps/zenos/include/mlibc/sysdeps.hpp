@@ -36,6 +36,7 @@ struct ZenosSysdepTags :
 	GetTid,
 	Tgkill,
 	GetAffinity,
+	Sysconf,
 	GetCwd,
 	GetEgid,
 	GetEuid,

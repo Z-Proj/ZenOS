@@ -4042,8 +4042,14 @@ FRESULT f_read (
 			sect += csect;
 			cc = btr / SS(fs);					/* When remaining bytes >= sector size, */
 			if (cc > 0) {						/* Read maximum contiguous sectors directly */
-				if (csect + cc > fs->csize) {	/* Clip at cluster boundary */
-					cc = fs->csize - csect;
+				if (csect + cc > fs->csize) {
+					UINT avail = fs->csize - csect;
+					while (avail < cc) {
+						if (get_fat(&fp->obj, fp->clust) != fp->clust + 1) break;
+						fp->clust++;
+						avail += fs->csize;
+					}
+					if (cc > avail) cc = avail;
 				}
 				if (disk_read(fs->pdrv, rbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
 #if !FF_FS_READONLY && FF_FS_MINIMIZE <= 2		/* Replace one of the read sectors with cached data if it contains a dirty sector */

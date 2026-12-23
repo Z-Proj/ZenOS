@@ -460,7 +460,8 @@ static int epoll_collect(task_t *task, epoll_obj_t *ep, zen_epoll_event_t *out, 
         else if (task->fd_table && (it->fd >= 3 || task->fd_table->entries[it->fd].used))
         {
             fd_entry_t *fe = &task->fd_table->entries[it->fd];
-            valid = fe->used && (int)fe->type == it->type;
+            valid = fe->used && (int)fe->type == it->type &&
+                    (it->type == FD_STDIO || (void *)fe->file == it->obj);
         }
         else if (it->fd >= 3)
             valid = 0;
@@ -4582,18 +4583,21 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return -22;
 
         int type = FD_STDIO;
+        void *obj = NULL;
         if (fd >= 3 || cur->fd_table->entries[fd].used)
         {
             fd_entry_t *te = &cur->fd_table->entries[fd];
             if (!te->used)
                 return -9;
             type = te->type;
+            if (type != FD_STDIO)
+                obj = (void *)te->file;
         }
         if (!epoll_type_ok(type))
             return type == FD_EPOLL ? -22 : -1;
         if (op != 2 && !ev)
             return -22;
-        return epoll_obj_ctl(ee->epoll, op, fd, type, ev ? ev->events : 0, ev ? ev->data : 0);
+        return epoll_obj_ctl(ee->epoll, op, fd, type, obj, ev ? ev->events : 0, ev ? ev->data : 0);
     }
 
     case SYSCALL_EPOLL_WAIT:

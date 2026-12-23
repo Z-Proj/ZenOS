@@ -10,6 +10,12 @@ all: $(LIB)
 
 $(eval $(call fetch,chaotic-cx/mesa-mirror,mesa-$(MESA_VER)))
 
+PATCHES := $(sort $(wildcard $(CURDIR)/patches/*.patch))
+
+$(WORK)/.patched: $(WORK)/.src $(PATCHES)
+	for p in $(PATCHES); do patch -d $(WORK) -p1 -N < $$p || exit 1; done
+	touch $@
+
 $(WORK)/llvm-config: llvm-config.in makefile
 	mkdir -p $(WORK)
 	sed 's|@USR@|$(USR)|g' $< > $@
@@ -19,7 +25,7 @@ $(WORK)/cross.ini: cross.ini.in makefile
 	mkdir -p $(WORK)
 	sed -e 's|@TC@|$(TC)|g' -e 's|@USR@|$(USR)|g' -e 's|@CONFIG@|$(WORK)/llvm-config|g' $< > $@
 
-$(LIB): $(WORK)/.src $(WORK)/cross.ini $(WORK)/llvm-config $(USR)/lib/libdrm.a $(USR)/lib/libz.a $(USR)/llvm/lib/libLLVMall.a
+$(LIB): $(WORK)/.patched $(WORK)/cross.ini $(WORK)/llvm-config $(USR)/lib/libdrm.a $(USR)/lib/libz.a $(USR)/llvm/lib/libLLVMall.a
 	rm -rf $(WORK)/build
 	cd $(WORK) && meson setup build --cross-file $(WORK)/cross.ini \
 		--prefix=$(USR) --buildtype=release --wrap-mode=nofallback \

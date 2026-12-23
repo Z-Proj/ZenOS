@@ -36,6 +36,30 @@
 - [libwebp](https://chromium.googlesource.com/webm/libwebp) — WebP image codec.
 - [Brotli](https://github.com/google/brotli) — General-purpose lossless compression.
 - [WOFF2](https://github.com/google/woff2) — Web Open Font Format 2 converter and decoder.
+- [libtasn1](https://www.gnu.org/software/libtasn1/) — ASN.1 structure parser.
+- [libgpg-error](https://gnupg.org/software/libgpg-error/) — Error handling library for GnuPG components.
+- [Libgcrypt](https://gnupg.org/software/libgcrypt/) — General-purpose cryptography library.
+- [libpsl](https://github.com/rockdaboot/libpsl) — Public Suffix List library.
+- [nghttp2](https://github.com/nghttp2/nghttp2) — HTTP/2 library.
+- [OpenSSL](https://github.com/openssl/openssl) — TLS and cryptography toolkit.
+- [libsoup](https://gitlab.gnome.org/GNOME/libsoup) — HTTP client and server library.
+- [GLib Networking](https://gitlab.gnome.org/GNOME/glib-networking) — TLS and proxy support for GLib.
+- [libdrm](https://gitlab.freedesktop.org/mesa/drm) — Direct Rendering Manager userspace library.
+- [LLVM](https://github.com/llvm/llvm-project) — JIT compiler backend used by llvmpipe.
+- [Mesa](https://gitlab.freedesktop.org/mesa/mesa) — OpenGL, OpenGL ES and EGL implementation, with the llvmpipe software rasterizer.
+- [libepoxy](https://github.com/anholt/libepoxy) — OpenGL function pointer management.
+- [libxkbcommon](https://github.com/xkbcommon/libxkbcommon) — Keyboard keymap handling.
+- [Fontconfig](https://www.freedesktop.org/wiki/Software/fontconfig/) — Font discovery and configuration.
+- [WPE WebKit](https://wpewebkit.org/) — Embeddable web engine.
+
+### Build Tools:
+
+- [Meson](https://mesonbuild.com/) and [Ninja](https://ninja-build.org/) — Build system and build runner.
+- [CMake](https://cmake.org/) — Cross-platform build system generator.
+- [Ruby](https://www.ruby-lang.org/), [Perl](https://www.perl.org/) and [Python](https://www.python.org/) — Code generation during builds.
+- [Mako](https://www.makotemplates.org/), [PyYAML](https://pyyaml.org/) and [packaging](https://github.com/pypa/packaging) — Python modules used to build Mesa.
+- [GNU gperf](https://www.gnu.org/software/gperf/) — Perfect hash function generator.
+- [unifdef](https://dotat.at/prog/unifdef/) — Preprocessor conditional remover used by WebKit.
 
 ### Fonts, UI:
 

@@ -53,6 +53,16 @@ int posix_fallocate(int fd, off_t offset, off_t size) {
 	return mlibc::sysdep_or_enosys<Fallocate>(fd, offset, size);
 }
 
+#if !__MLIBC_LINUX_OPTION
+int fallocate(int fd, int mode, off_t offset, off_t size) {
+	int e = mode ? EOPNOTSUPP : mlibc::sysdep_or_enosys<Fallocate>(fd, offset, size);
+	if(!e)
+		return 0;
+	errno = e == ENOSYS ? EOPNOTSUPP : e;
+	return -1;
+}
+#endif
+
 int open(const char *pathname, int flags, ...) {
 	mode_t mode = 0;
 

@@ -57,6 +57,10 @@ int openat(int __dirfd, const char *__path, int __flags, ...);
 int posix_fadvise(int __fd, off_t __offset, off_t __size, int __advice);
 int posix_fallocate(int __fd, off_t __offset, off_t __size);
 
+#if !__MLIBC_LINUX_OPTION && defined(_GNU_SOURCE)
+int fallocate(int __fd, int __mode, off_t __offset, off_t __len);
+#endif
+
 #endif /* !__MLIBC_ABI_ONLY */
 
 /* This is a linux extension */

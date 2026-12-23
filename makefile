@@ -213,6 +213,17 @@ deps:
 	check objcopy; \
 	check llvm-ar; \
 	check pkg-config; \
+	check cmake; \
+	check ruby; \
+	check unifdef; \
+	check glib-compile-resources; \
+	check glib-genmarshal; \
+	check glib-mkenums; \
+	check llvm-ranlib; \
+	check llvm-strip; \
+	check tar; \
+	check xz; \
+	check bzip2; \
 	checklib() { \
 		if pkg-config --exists $$1 >/dev/null 2>&1; then \
 			printf "  [OK]      %s (dev headers)\n" $$1; \
@@ -221,6 +232,29 @@ deps:
 			missing=1; \
 		fi; \
 	}; \
+	checkpy() { \
+		if python3 -c "import $$1" >/dev/null 2>&1; then \
+			printf "  [OK]      %s (python module)\n" $$1; \
+		else \
+			printf "  [NO] %s (python module)\n" $$1; \
+			missing=1; \
+		fi; \
+	}; \
+	checkpm() { \
+		if perl -M$$1 -e1 >/dev/null 2>&1; then \
+			printf "  [OK]      %s (perl module)\n" $$1; \
+		else \
+			printf "  [NO] %s (perl module)\n" $$1; \
+			missing=1; \
+		fi; \
+	}; \
+	for m in bigint English FindBin Class::Struct Data::Dumper File::Basename File::Path File::Spec \
+		Getopt::Long IO::File IPC::Open2 IPC::Open3 List::Util Storable Symbol Text::ParseWords; do \
+		checkpm $$m; \
+	done; \
+	checkpy mako; \
+	checkpy yaml; \
+	checkpy packaging; \
 	checklib libpng; \
 	checklib zlib; \
 	if [ $$missing -ne 0 ]; then \

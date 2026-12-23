@@ -31,7 +31,7 @@ $(WORK)/.cross: $(WORK)/.native
 	rm -rf $(WORK)/cross
 	mkdir -p $(WORK)/cross
 	cd $(WORK)/cross && CC=$(TC)/zenos-cc CXX=$(TC)/zenos-c++ \
-		CFLAGS="-O2" CXXFLAGS="-O2 -std=c++17" $(SRC)/configure \
+		CFLAGS="-O2 -fPIC" CXXFLAGS="-O2 -fPIC -std=c++17" $(SRC)/configure \
 		--build=$(BUILD_TRIPLE) --host=$(HOST_TRIPLE) \
 		--with-cross-build=$(WORK)/native --prefix=$(USR) \
 		--disable-shared --enable-static --disable-tools --disable-tests \

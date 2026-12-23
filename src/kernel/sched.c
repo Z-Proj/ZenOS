@@ -2106,7 +2106,7 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
         return -11;
     }
 
-    child->pinned_cpu = current->pinned_cpu >= 0 ? current->pinned_cpu : sched_pick_user_cpu_locked();
+    child->pinned_cpu = sched_pick_user_cpu_locked();
     child->pid = next_pid++;
     insert_task_locked(child);
     task_count++;

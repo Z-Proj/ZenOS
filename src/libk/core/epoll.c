@@ -42,11 +42,17 @@ static int find_item(epoll_obj_t *o, int fd)
     return -1;
 }
 
-int epoll_obj_ctl(epoll_obj_t *o, int op, int fd, int type, uint32_t events, uint64_t data)
+int epoll_obj_ctl(epoll_obj_t *o, int op, int fd, int type, void *obj, uint32_t events, uint64_t data)
 {
     uint64_t f = spinlock_acquire_irqsave(&o->lock);
     int idx = find_item(o, fd);
     int ret = 0;
+
+    if (idx >= 0 && (o->items[idx].type != type || o->items[idx].obj != obj))
+    {
+        o->items[idx] = o->items[--o->count];
+        idx = -1;
+    }
 
     if (op == EP_CTL_ADD)
     {
@@ -76,6 +82,7 @@ int epoll_obj_ctl(epoll_obj_t *o, int op, int fd, int type, uint32_t events, uin
             epoll_item_t *it = &o->items[o->count++];
             it->fd = fd;
             it->type = type;
+            it->obj = obj;
             it->armed = 1;
             it->events = events;
             it->data = data;
@@ -89,7 +96,6 @@ int epoll_obj_ctl(epoll_obj_t *o, int op, int fd, int type, uint32_t events, uin
         {
             o->items[idx].events = events;
             o->items[idx].data = data;
-            o->items[idx].type = type;
             o->items[idx].armed = 1;
         }
     }

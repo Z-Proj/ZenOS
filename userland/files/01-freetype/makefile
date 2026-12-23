@@ -21,6 +21,11 @@ SRCS = \
 	$(FT)/src/base/ftbbox.c \
 	$(FT)/src/base/ftbitmap.c \
 	$(FT)/src/base/ftfstype.c \
+	$(FT)/src/base/ftbdf.c \
+	$(FT)/src/base/ftfntfmt.c \
+	$(FT)/src/base/ftsnames.c \
+	$(FT)/src/base/ftsynth.c \
+	$(FT)/src/base/fttype1.c \
 	$(FT)/src/base/ftgasp.c \
 	$(FT)/src/base/ftglyph.c \
 	$(FT)/src/base/ftlcdfil.c \
