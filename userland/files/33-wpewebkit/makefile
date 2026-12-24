@@ -19,6 +19,14 @@ OFF := ENABLE_WPE_LEGACY_API ENABLE_WPE_PLATFORM_DRM ENABLE_WPE_PLATFORM_WAYLAND
 	ENABLE_PDFJS ENABLE_LAYOUT_TESTS USE_GSTREAMER USE_MIMALLOC USE_ATK USE_AVIF USE_JPEGXL USE_LCMS USE_LIBHYPHEN USE_LIBBACKTRACE USE_FLITE \
 	USE_SPIEL USE_SYSPROF_CAPTURE
 
+PC := glib-2.0 gobject-2.0 gio-2.0 gio-unix-2.0 gmodule-2.0 gthread-2.0 libffi libpcre2-8 zlib \
+	libxml-2.0 libxslt libsoup-3.0 libnghttp2 libpsl sqlite3 libtasn1 libgcrypt gpg-error \
+	harfbuzz harfbuzz-icu fontconfig freetype2 expat libpng libjpeg libwebp libwebpdemux \
+	libwoff2dec icu-uc icu-i18n epoxy xkbcommon
+PCLIBS = $(foreach p,$(PC),$(shell PKG_CONFIG_LIBDIR=$(USR)/lib/pkgconfig pkg-config --static --libs-only-l $(p) 2>/dev/null))
+EXTRA = $(foreach l,intl iconv,$(if $(wildcard $(USR)/lib/lib$(l).a $(USR)/lib/lib$(l).so),-l$(l)))
+STATIC_LIBS = $(filter-out -lc -lm -ldl -lrt -lpthread -lstdc++,$(PCLIBS)) $(EXTRA) $(shell gcc -print-libgcc-file-name)
+
 all: $(LIB)
 
 $(eval $(call fetch_tar,https://wpewebkit.org/releases/wpewebkit-$(WPE_VER).tar.xz,J))
@@ -26,14 +34,23 @@ $(eval $(call fetch_tar,https://wpewebkit.org/releases/wpewebkit-$(WPE_VER).tar.
 PATCHES := $(sort $(wildcard $(CURDIR)/patches/*.patch))
 
 $(WORK)/.patched: $(WORK)/.src $(PATCHES)
-	for p in $(PATCHES); do patch -d $(WORK) -p1 -N < $$p || exit 1; done
+	for p in $(PATCHES); do \
+		patch -d $(WORK) -p1 -R -f -s --dry-run < $$p >/dev/null 2>&1 || \
+		patch -d $(WORK) -p1 -N < $$p || exit 1; \
+	done
 	touch $@
 
 deps:
 	for d in $(DEPS); do $(MAKE) -C $(FILES)/$$d install || exit 1; done
 
 $(LIB): $(WORK)/.patched makefile | deps
-	$(CMAKE) -S $(WORK) -B $(WORK)/build -DPORT=WPE -DCMAKE_INSTALL_PREFIX=/usr -DBUILD_SHARED_LIBS=ON \
+	cp -u $(USR)/include/gio-unix-2.0/gio/*.h $(USR)/include/glib-2.0/gio/
+	if grep -qs 'libglib-2\.0\.a' $(WORK)/build/CMakeCache.txt; then rm -f $(WORK)/build/CMakeCache.txt; fi
+	$(CMAKE) -S $(WORK) -B $(WORK)/build -DPORT=WPE \
+		-DCMAKE_C_STANDARD_LIBRARIES="$(STATIC_LIBS)" -DCMAKE_CXX_STANDARD_LIBRARIES="$(STATIC_LIBS)" \
+		-DCMAKE_EXE_LINKER_FLAGS=-Wl,--error-limit=0 -DCMAKE_SHARED_LINKER_FLAGS=-Wl,--error-limit=0 \
+		-DCMAKE_INSTALL_PREFIX=/usr \
+		-DGLIB_COMPILE_RESOURCES_EXECUTABLE=$(shell command -v glib-compile-resources) -DBUILD_SHARED_LIBS=ON \
 		-DENABLE_WPE_PLATFORM=ON -DENABLE_WPE_PLATFORM_HEADLESS=ON -DENABLE_C_LOOP=ON -DUSE_SYSTEM_MALLOC=ON \
 		$(foreach o,$(OFF),-D$(o)=OFF) -DCMAKE_JOB_POOLS=link=$(LINK_JOBS) -DCMAKE_JOB_POOL_LINK=link
 	ninja -C $(WORK)/build -j$(JOBS)
@@ -44,7 +61,8 @@ install: all
 	$(FATMAN) $(VHD) mkdir /usr/lib || true
 	$(FATMAN) $(VHD) mkdir /usr/libexec || true
 	$(FATMAN) $(VHD) mkdir /usr/libexec/wpe-webkit-2.0 || true
-	for f in $(USR)/lib/libWPEWebKit-2.0.so.1 $(USR)/lib/libWPEPlatform-2.0.so.1 $(USR)/libexec/wpe-webkit-2.0/WPE*Process; do \
+	for f in $(USR)/lib/libWPEWebKit-2.0.so.1 $(USR)/lib/libWPEPlatform-2.0.so.1 $(USR)/libexec/wpe-webkit-2.0/WPE*Process \
+		$(addprefix $(USR)/lib/,libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libgmodule-2.0.so.0 libgthread-2.0.so.0 libintl.so.8); do \
 		n=$${f#$(USR)/}; \
 		llvm-strip -o $(WORK)/stripped $$f || exit 1; \
 		$(FATMAN) $(VHD) delete /usr/$$n || true; \

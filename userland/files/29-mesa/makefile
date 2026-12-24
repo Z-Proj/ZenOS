@@ -13,7 +13,10 @@ $(eval $(call fetch,chaotic-cx/mesa-mirror,mesa-$(MESA_VER)))
 PATCHES := $(sort $(wildcard $(CURDIR)/patches/*.patch))
 
 $(WORK)/.patched: $(WORK)/.src $(PATCHES)
-	for p in $(PATCHES); do patch -d $(WORK) -p1 -N < $$p || exit 1; done
+	for p in $(PATCHES); do \
+		patch -d $(WORK) -p1 -R -f -s --dry-run < $$p >/dev/null 2>&1 || \
+		patch -d $(WORK) -p1 -N < $$p || exit 1; \
+	done
 	touch $@
 
 $(WORK)/llvm-config: llvm-config.in makefile

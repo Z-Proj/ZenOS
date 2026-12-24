@@ -86,7 +86,8 @@
 #define CURL_DISABLE_KERBEROS_AUTH 1
 #define CURL_DISABLE_NEGOTIATE_AUTH 1
 #define CURL_DISABLE_NTLM 1
-#define USE_BEARSSL 1
-#define CURL_DEFAULT_SSL_BACKEND "bearssl"
+#define USE_OPENSSL 1
+#define HAVE_SSL_SET0_WBIO 1
+#define CURL_DEFAULT_SSL_BACKEND "openssl"
 #define CURL_CA_BUNDLE "/certs/ca-bundle.pem"
 #endif

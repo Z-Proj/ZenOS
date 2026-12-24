@@ -1,0 +1,48 @@
+diff -urN a/Source/WebKit/UIProcess/wpe/AcceleratedBackingStore.cpp b/Source/WebKit/UIProcess/wpe/AcceleratedBackingStore.cpp
+--- a/Source/WebKit/UIProcess/wpe/AcceleratedBackingStore.cpp	2026-12-24 10:19:37.756958461 +0530
++++ b/Source/WebKit/UIProcess/wpe/AcceleratedBackingStore.cpp	2026-12-24 10:19:37.757756839 +0530
+@@ -41,6 +41,8 @@
+ #include <drm/drm_fourcc.h>
+ #elif USE(LIBDRM)
+ #include <drm_fourcc.h>
++#else
++#include <libdrm/drm_fourcc.h>
+ #endif
+ 
+ WTF_IGNORE_WARNINGS_IN_THIRD_PARTY_CODE_BEGIN
+diff -urN a/Source/WebKit/WPEPlatform/wpe/WPEBufferDMABuf.cpp b/Source/WebKit/WPEPlatform/wpe/WPEBufferDMABuf.cpp
+--- a/Source/WebKit/WPEPlatform/wpe/WPEBufferDMABuf.cpp	2026-12-24 10:19:37.757874478 +0530
++++ b/Source/WebKit/WPEPlatform/wpe/WPEBufferDMABuf.cpp	2026-12-24 10:19:37.758083506 +0530
+@@ -41,6 +41,8 @@
+ #if USE(GBM)
+ #include <drm_fourcc.h>
+ #include <gbm.h>
++#else
++#include <libdrm/drm_fourcc.h>
+ #endif
+ 
+ /**
+diff -urN a/Source/WebKit/WPEPlatform/wpe/WPEDisplay.cpp b/Source/WebKit/WPEPlatform/wpe/WPEDisplay.cpp
+--- a/Source/WebKit/WPEPlatform/wpe/WPEDisplay.cpp	2026-12-24 10:19:37.758332643 +0530
++++ b/Source/WebKit/WPEPlatform/wpe/WPEDisplay.cpp	2026-12-24 10:19:37.758445148 +0530
+@@ -48,6 +48,8 @@
+ #if USE(LIBDRM)
+ #include <drm_fourcc.h>
+ #include <xf86drm.h>
++#else
++#include <libdrm/drm_fourcc.h>
+ #endif
+ 
+ #if USE(MANETTE)
+diff -urN a/Source/WebKit/WPEPlatform/wpe/WPEToplevel.cpp b/Source/WebKit/WPEPlatform/wpe/WPEToplevel.cpp
+--- a/Source/WebKit/WPEPlatform/wpe/WPEToplevel.cpp	2026-12-24 10:19:37.758522626 +0530
++++ b/Source/WebKit/WPEPlatform/wpe/WPEToplevel.cpp	2026-12-24 10:19:37.758594296 +0530
+@@ -42,6 +42,8 @@
+ 
+ #if USE(LIBDRM)
+ #include <drm_fourcc.h>
++#else
++#include <libdrm/drm_fourcc.h>
+ #endif
+ 
+ /**

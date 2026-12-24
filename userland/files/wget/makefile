@@ -1,5 +1,5 @@
 APP = wget
-LDLIBS = -lbearssl
+LDLIBS = -lssl -lcrypto
 
 CABUNDLE := ../../temp/ca-bundle.pem
 
@@ -11,7 +11,7 @@ INSTALL_HOOK = mkdir -p ../../temp && \
 
 include ../../mlibc_app.mk
 
-$(APP).o: $(MLIBC_USR)/include/bearssl/bearssl.h
+$(APP).o: $(MLIBC_USR)/include/openssl/ssl.h
 
-$(MLIBC_USR)/include/bearssl/bearssl.h:
-	$(MAKE) -C ../04-bearssl install
+$(MLIBC_USR)/include/openssl/ssl.h:
+	$(MAKE) -C ../22-openssl install

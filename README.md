@@ -18,7 +18,7 @@
 - Fully local AI (currently Qwen2.5-1.5B, can be any), via [NqM](https://github.com/Rishies2010/NqM)!
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
 - Port of **Minecraft Classic-compatible client** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
-- Port of **LLVM** tools and **NASM, TinyCC**, etc!
+- Port of **LLVM** (clang, lld, llvmpipe etc) tools and **NASM, TinyCC**, etc!
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
 - Supports both **EFI** and **BIOS**, and can be installed to disk. COW support.

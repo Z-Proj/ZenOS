@@ -25,6 +25,7 @@ SRCS = \
 	src/Game.c \
 	src/GameVersion.c \
 	src/Generator.c \
+	src/Graphics_GL2.c \
 	src/Graphics_SoftGPU.c \
 	src/Gui.c \
 	src/HeldBlockRenderer.c \
@@ -92,9 +93,9 @@ USER_OPTIMIZATIONS := -fomit-frame-pointer -funroll-loops \
 
 CFLAGS = -std=gnu99 -Wno-unused-function -Wno-unused-variable -Wno-unused-but-set-variable -Wno-missing-braces -Wno-pointer-sign -Wno-int-conversion -Wno-deprecated-non-prototype
 USER_OPT = -O2
-CPPFLAGS = -I src -DCC_BUILD_MANUAL -DCC_BUILD_ZENOS -DDEFAULT_SSL_BACKEND=CC_SSL_BACKEND_BEARSSL
+CPPFLAGS = -I src -DCC_BUILD_MANUAL -DCC_BUILD_ZENOS -DDEFAULT_SSL_BACKEND=CC_SSL_BACKEND_OPENSSL
 LDFLAGS ?=
-LDLIBS ?= -lbearssl
+LDLIBS ?= -lssl -lcrypto ../../sysroot/usr/lib/libEGL.so ../../sysroot/usr/lib/libGLESv2.so
 INSTALL_HOOK ?= :
 
 COMMON_CPPFLAGS := --sysroot=$(MLIBC_SYSROOT) -isystem $(MLIBC_USR)/include -I ../.. -I .

@@ -11,6 +11,7 @@ for app_dir in "$FILES_DIR"/*/; do
     app="$(basename "$app_dir")"
     [ -f "$app_dir/makefile" ] || continue
     val=y
+    [ ! -f "$app_dir/DEPRECATED.md" ] || val=n
     if [ -f "$CONF" ]; then
         old="$(sed -n "s/^$app=\([yn]\)\$/\1/p" "$CONF" | head -n1)"
         [ -z "$old" ] || val="$old"

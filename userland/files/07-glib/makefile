@@ -27,7 +27,7 @@ CROSS_ENV := CC="$(WRAP)" AR=llvm-ar RANLIB=llvm-ranlib STRIP=llvm-strip
 
 .DEFAULT_GOAL := all
 
-all: $(USR)/lib/libglib-2.0.a
+all: $(USR)/lib/libglib-2.0.so
 
 zlib: $(USR)/lib/libz.a
 
@@ -47,7 +47,7 @@ $(WORK)/libffi-$(FFI_VER)/configure:
 	curl -fsSL $(FFI_URL) | tar -xz -C $(WORK)
 
 $(USR)/lib/libffi.a: $(WORK)/libffi-$(FFI_VER)/configure
-	cd $(WORK)/libffi-$(FFI_VER) && $(CROSS_ENV) CFLAGS="-O2" ./configure \
+	cd $(WORK)/libffi-$(FFI_VER) && $(CROSS_ENV) CFLAGS="-O2 -fPIC" ./configure \
 		--build=x86_64-pc-linux-gnu --host=x86_64-unknown-linux-gnu --prefix=$(USR) --libdir=$(USR)/lib \
 		--disable-shared --enable-static --disable-docs \
 		--disable-exec-static-tramp --disable-multi-os-directory
@@ -59,7 +59,7 @@ $(WORK)/pcre2-$(PCRE2_VER)/configure:
 	curl -fsSL $(PCRE2_URL) | tar -xz -C $(WORK)
 
 $(USR)/lib/libpcre2-8.a: $(WORK)/pcre2-$(PCRE2_VER)/configure
-	cd $(WORK)/pcre2-$(PCRE2_VER) && $(CROSS_ENV) CFLAGS="-O2" ./configure \
+	cd $(WORK)/pcre2-$(PCRE2_VER) && $(CROSS_ENV) CFLAGS="-O2 -fPIC" ./configure \
 		--build=x86_64-pc-linux-gnu --host=x86_64-unknown-linux-gnu --prefix=$(USR) --libdir=$(USR)/lib \
 		--disable-shared --enable-static --disable-jit --disable-pcre2grep-jit \
 		--enable-unicode
@@ -71,7 +71,7 @@ $(WORK)/libiconv-$(ICONV_VER)/configure:
 	curl -fsSL $(ICONV_URL) | tar -xz -C $(WORK)
 
 $(USR)/lib/libiconv.a: $(WORK)/libiconv-$(ICONV_VER)/configure
-	cd $(WORK)/libiconv-$(ICONV_VER) && $(CROSS_ENV) CFLAGS="-O2" ./configure \
+	cd $(WORK)/libiconv-$(ICONV_VER) && $(CROSS_ENV) CFLAGS="-O2 -fPIC" ./configure \
 		--build=x86_64-pc-linux-gnu --host=x86_64-unknown-linux-gnu --prefix=$(USR) --libdir=$(USR)/lib \
 		--disable-shared --enable-static --disable-nls --disable-rpath
 	$(MAKE) -C $(WORK)/libiconv-$(ICONV_VER) -j$(JOBS)
@@ -85,20 +85,20 @@ $(WORK)/cross.ini: cross.ini.in makefile
 	mkdir -p $(WORK)
 	sed -e 's|@WRAP@|$(WRAP)|g' -e 's|@USR@|$(USR)|g' $< > $@
 
-$(WORK)/glib-build/build.ninja: $(WORK)/glib-$(GLIB_VER)/meson.build $(WORK)/cross.ini $(USR)/lib/libz.a $(USR)/lib/libffi.a $(USR)/lib/libpcre2-8.a $(USR)/lib/libiconv.a
+$(WORK)/glib-build/build.ninja: makefile $(WORK)/glib-$(GLIB_VER)/meson.build $(WORK)/cross.ini $(USR)/lib/libz.a $(USR)/lib/libffi.a $(USR)/lib/libpcre2-8.a $(USR)/lib/libiconv.a
 	rm -rf $(WORK)/glib-build
+	rm -f $(addprefix $(USR)/lib/lib,glib-2.0.a gobject-2.0.a gio-2.0.a gmodule-2.0.a gthread-2.0.a girepository-2.0.a intl.a)
 	cd $(WORK)/glib-$(GLIB_VER) && meson setup $(WORK)/glib-build \
 		--cross-file $(WORK)/cross.ini --prefix=$(USR) --buildtype=release \
 		-Dtests=false -Dinstalled_tests=false -Dnls=disabled \
 		-Dselinux=disabled -Dxattr=false -Dlibmount=disabled -Dlibelf=disabled \
 		-Dsysprof=disabled -Dintrospection=disabled -Dman-pages=disabled \
 		-Ddocumentation=false -Dglib_debug=disabled -Dglib_assert=false \
-		-Dglib_checks=false -Dbsymbolic_functions=false
+		-Dglib_checks=false -Dbsymbolic_functions=false -Ddefault_library=shared
 
-$(USR)/lib/libglib-2.0.a: $(WORK)/glib-build/build.ninja
+$(USR)/lib/libglib-2.0.so: $(WORK)/glib-build/build.ninja
 	ninja -C $(WORK)/glib-build
 	ninja -C $(WORK)/glib-build install
-	for f in $$(find $(WORK)/glib-build -name 'libintl.a' | head -n1); do cp $$f $(USR)/lib/libintl.a; done
 	for f in $$(find $(WORK)/glib-$(GLIB_VER)/subprojects -name 'libintl.h' | head -n1); do cp $$f $(USR)/include/libintl.h; done
 
 install: all

@@ -32,6 +32,15 @@
 
 #include "../../include/zhttp.h"
 #include <sys/stat.h>
+#include <openssl/evp.h>
+
+static EVP_MD_CTX *zen_md;
+
+static void sha_start(void)
+{
+    if (!zen_md) zen_md = EVP_MD_CTX_new();
+    EVP_DigestInit_ex(zen_md, EVP_sha256(), NULL);
+}
 
 #define ETC_DIR "/etc/zen"
 #define SRC_FILE ETC_DIR "/sources"
@@ -55,7 +64,6 @@ typedef struct {
     int fd, status, quiet, pct;
     long got, total;
     const char *path, *label;
-    br_sha256_context sha;
 } dl_t;
 
 #define CACHE_MAGIC "# zen-index 2"
@@ -175,7 +183,7 @@ static int file_sink(void *c, const void *b, size_t n)
 {
     dl_t *d = c;
     if (zh_fd_write(&d->fd, b, n)) return -1;
-    br_sha256_update(&d->sha, b, n);
+    EVP_DigestUpdate(zen_md, b, n);
     d->got += (long)n;
     if (!d->quiet) {
         if (d->total > 0) {
@@ -262,7 +270,7 @@ static int fetch_file(const char *url, const char *dest, const char *want_sha, l
         d.total = want_size;
         d.path = part;
         d.label = label;
-        br_sha256_init(&d.sha);
+        sha_start();
         q.url = url;
         q.follow = 1;
         q.maxredir = 10;
@@ -287,7 +295,7 @@ static int fetch_file(const char *url, const char *dest, const char *want_sha, l
         unlink(part);
         return -1;
     }
-    br_sha256_out(&d.sha, dig);
+    EVP_DigestFinal_ex(zen_md, dig, NULL);
     for (int i = 0; i < 32; i++) sprintf(got_sha + 2 * i, "%02x", dig[i]);
     if (want_size > 0 && d.got != want_size) {
         fprintf(stderr, "E: Size mismatch (%ld/%ld bytes)\n", d.got, want_size);
@@ -573,15 +581,14 @@ static int db_installed(const char *name, rec_t *r)
 static int file_sha(const char *path, char *out)
 {
     unsigned char buf[4096], dig[32];
-    br_sha256_context c;
     ssize_t n;
     int fd = open(path, O_RDONLY, 0);
     if (fd < 0) return -1;
-    br_sha256_init(&c);
-    while ((n = read(fd, buf, sizeof buf)) > 0) br_sha256_update(&c, buf, (size_t)n);
+    sha_start();
+    while ((n = read(fd, buf, sizeof buf)) > 0) EVP_DigestUpdate(zen_md, buf, (size_t)n);
     close(fd);
     if (n < 0) return -1;
-    br_sha256_out(&c, dig);
+    EVP_DigestFinal_ex(zen_md, dig, NULL);
     for (int i = 0; i < 32; i++) sprintf(out + 2 * i, "%02x", dig[i]);
     return 0;
 }

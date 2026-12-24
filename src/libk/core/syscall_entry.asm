@@ -21,7 +21,7 @@ syscall_entry:
     swapgs
     mov r9, rsp
     mov rsp, qword [gs:4]
-    sub rsp, 8
+    sub rsp, 24
 
     push r9
     push rcx
@@ -34,6 +34,8 @@ syscall_entry:
     push r15
 
     mov r11, rsp
+    mov qword [r11 + 80], 0
+    mov qword [r11 + 88], 0
     mov r9, r8
     mov r8, r10
     mov rcx, rdx
@@ -46,6 +48,8 @@ syscall_entry:
     call syscall_handler
     add rsp, 16
     mov rdi, qword [rsp + 72]
+    mov rsi, qword [rsp + 80]
+    mov rdx, qword [rsp + 88]
 
     pop r15
     pop r14
@@ -56,7 +60,7 @@ syscall_entry:
     pop r11
     pop rcx
     pop r9
-    add rsp, 8
+    add rsp, 24
 
     mov rsp, r9
     swapgs

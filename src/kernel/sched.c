@@ -1580,12 +1580,14 @@ int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected, int64_t timeou
     current->futex_wait_addr = (uint64_t)(uintptr_t)uaddr;
     current->futex_pml4 = current->pml4;
     current->futex_woken = 0;
+    uint64_t deadline = 0;
     if (timeout_ms > 0)
     {
         uint64_t t = ((uint64_t)timeout_ms * SCHED_HZ + 999) / 1000;
         if (!t)
             t = 1;
         current->wake_tick = sched_now_ticks() + t;
+        deadline = current->wake_tick;
         current->sleeping = 1;
     }
     current->state = TASK_BLOCKED;
@@ -1604,7 +1606,7 @@ int sched_futex_wait(volatile uint32_t *uaddr, uint32_t expected, int64_t timeou
 
     if (was_woken)
         return 0;
-    if (timeout_ms > 0 && still_waiting)
+    if (timeout_ms > 0 && still_waiting && sched_now_ticks() >= deadline)
         return -110;
     return -4;
 }

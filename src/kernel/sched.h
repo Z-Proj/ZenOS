@@ -82,6 +82,8 @@ typedef struct task
     zen_sigaction_t sighandlers[NSIG];
     uint64_t sig_pending;
     uint64_t sig_mask;
+    uint64_t sig_saved_mask;
+    int sig_restore_mask;
     uint64_t sig_trampoline;
     uint64_t sas_sp;
     uint64_t sas_size;

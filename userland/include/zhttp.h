@@ -11,9 +11,10 @@
 #include <sys/time.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
-#include <bearssl/bearssl.h>
-#include "TrustAnchors.h"
-#include "zcerts.h"
+#include <arpa/inet.h>
+#include <openssl/ssl.h>
+#include <openssl/err.h>
+#include <openssl/x509v3.h>
 
 #ifndef ZH_HOST_TEST
 #include "../userlib.h"
@@ -74,15 +75,12 @@ typedef struct {
 
 typedef struct {
     int fd, tls;
-    br_ssl_client_context sc;
-    br_x509_minimal_context xc;
-    unsigned char io[BR_SSL_BUFSIZE_BIDI];
+    SSL *ssl;
+    long verify;
+    unsigned long err;
 } zh_conn;
 
-static zh_conn zh_c;
-static const br_x509_class *zh_base_vt;
-static br_x509_class zh_ins_vt;
-static int zh_ins_flag;
+static zh_conn zh_c = { -1, 0, NULL, 0, 0 };
 static unsigned char zh_rb[16384];
 static size_t zh_rp, zh_rl;
 static char zh_hb[16384];
@@ -275,61 +273,74 @@ static int zh_resolve_host(const char *host, uint8_t ip[4])
     return zh_resolve(host, ip);
 }
 
-static unsigned zh_ins_end(const br_x509_class **ctx)
+static SSL_CTX *zh_ctx;
+static BIO_METHOD *zh_bm;
+
+static int zh_bio_read(BIO *b, char *buf, int n)
 {
-    unsigned r = zh_base_vt->end_chain(ctx);
-    if (zh_ins_flag && (r == BR_ERR_X509_NOT_TRUSTED || r == BR_ERR_X509_EXPIRED || r == BR_ERR_X509_BAD_SERVER_NAME)) return 0;
-    return r;
+    (void)b;
+    int r = recv(zh_c.fd, buf, n, 0);
+    return r < 0 ? -1 : r;
 }
 
-static const br_x509_pkey *zh_ins_pkey(const br_x509_class *const *ctx, unsigned *usages)
+static int zh_bio_write(BIO *b, const char *buf, int n)
 {
-    const br_x509_minimal_context *x = (const br_x509_minimal_context *)ctx;
-    if (zh_ins_flag && x->pkey.key_type != 0) {
-        if (usages) *usages = x->key_usages;
-        return &x->pkey;
-    }
-    return zh_base_vt->get_pkey(ctx, usages);
+    (void)b;
+    int w = send(zh_c.fd, buf, n, 0);
+    return w <= 0 ? -1 : w;
 }
 
-static br_x509_trust_anchor *zh_tas;
-static size_t zh_tas_num;
-
-static void zh_load_anchors(void)
+static long zh_bio_ctrl(BIO *b, int cmd, long num, void *ptr)
 {
-    if (zh_tas_num) return;
+    (void)b; (void)num; (void)ptr;
+    return cmd == BIO_CTRL_FLUSH;
+}
+
+static int zh_ctx_init(void)
+{
+    if (zh_ctx) return 0;
     const char *path = getenv("CURL_CA_BUNDLE");
     if (!path || !*path) path = getenv("SSL_CERT_FILE");
-    if (!path || !*path) path = ZC_DEFAULT_BUNDLE;
-    zh_tas_num = zc_load_bundle(path, &zh_tas);
+    if (!path || !*path) path = "/certs/ca-bundle.pem";
+    zh_bm = BIO_meth_new(BIO_get_new_index() | BIO_TYPE_SOURCE_SINK, "zhsock");
+    zh_ctx = SSL_CTX_new(TLS_client_method());
+    if (!zh_bm || !zh_ctx) return -1;
+    BIO_meth_set_read(zh_bm, zh_bio_read);
+    BIO_meth_set_write(zh_bm, zh_bio_write);
+    BIO_meth_set_ctrl(zh_bm, zh_bio_ctrl);
+    SSL_CTX_set_min_proto_version(zh_ctx, TLS1_2_VERSION);
+    SSL_CTX_set_options(zh_ctx, SSL_OP_IGNORE_UNEXPECTED_EOF);
+    SSL_CTX_load_verify_file(zh_ctx, path);
+    return 0;
 }
 
 static int zh_tls_open(const char *host, int insecure)
 {
-    unsigned char seed[32];
+    struct in_addr ia;
     struct timeval tv;
-    zh_load_anchors();
-    br_ssl_client_init_full(&zh_c.sc, &zh_c.xc,
-        zh_tas_num ? zh_tas : TAs, zh_tas_num ? zh_tas_num : TAs_NUM);
+    zh_c.verify = X509_V_OK;
+    zh_c.err = 0;
+    if (zh_ctx_init() < 0) return -1;
+    zh_c.ssl = SSL_new(zh_ctx);
+    BIO *bio = BIO_new(zh_bm);
+    if (!zh_c.ssl || !bio) { BIO_free(bio); goto bad; }
+    BIO_set_init(bio, 1);
+    SSL_set_bio(zh_c.ssl, bio, bio);
+    SSL_set_connect_state(zh_c.ssl);
+    SSL_set_verify(zh_c.ssl, insecure ? SSL_VERIFY_NONE : SSL_VERIFY_PEER, NULL);
+    if (inet_pton(AF_INET, host, &ia) == 1) {
+        if (!X509_VERIFY_PARAM_set1_ip_asc(SSL_get0_param(zh_c.ssl), host)) goto bad;
+    } else if (!SSL_set_tlsext_host_name(zh_c.ssl, host) || !SSL_set1_host(zh_c.ssl, host)) {
+        goto bad;
+    }
     gettimeofday(&tv, NULL);
-    uint64_t t = (uint64_t)tv.tv_sec;
-    if (t < ZH_MIN_SANE_TIME) t = ZH_MIN_SANE_TIME;
-    br_x509_minimal_set_time(&zh_c.xc, (uint32_t)(t / 86400) + 719528, (uint32_t)(t % 86400));
-    zh_base_vt = &br_x509_minimal_vtable;
-    zh_ins_vt = br_x509_minimal_vtable;
-    zh_ins_vt.end_chain = zh_ins_end;
-    zh_ins_vt.get_pkey = zh_ins_pkey;
-    zh_ins_flag = insecure;
-    zh_c.xc.vtable = &zh_ins_vt;
-    br_ssl_engine_set_x509(&zh_c.sc.eng, &zh_c.xc.vtable);
-    int fd = open("/dev/urandom", O_RDONLY);
-    if (fd < 0) return -1;
-    int got = read(fd, seed, sizeof seed);
-    close(fd);
-    if (got != (int)sizeof seed) return -1;
-    br_ssl_engine_inject_entropy(&zh_c.sc.eng, seed, sizeof seed);
-    br_ssl_engine_set_buffer(&zh_c.sc.eng, zh_c.io, sizeof zh_c.io, 1);
-    return br_ssl_client_reset(&zh_c.sc, host, 0) ? 0 : -1;
+    if ((uint64_t)tv.tv_sec < ZH_MIN_SANE_TIME)
+        X509_VERIFY_PARAM_set_time(SSL_get0_param(zh_c.ssl), (time_t)ZH_MIN_SANE_TIME);
+    return 0;
+bad:
+    SSL_free(zh_c.ssl);
+    zh_c.ssl = NULL;
+    return -1;
 }
 
 static int zh_raw_send(int fd, const void *b, size_t n)
@@ -344,18 +355,13 @@ static int zh_raw_send(int fd, const void *b, size_t n)
     return 0;
 }
 
-static int zh_flush_rec(void)
+static int zh_ssl_fail(int ret)
 {
-    br_ssl_engine_context *e = &zh_c.sc.eng;
-    for (;;) {
-        unsigned st = br_ssl_engine_current_state(e);
-        if (!(st & BR_SSL_SENDREC)) return (st & BR_SSL_CLOSED) ? -1 : 0;
-        size_t l;
-        unsigned char *b = br_ssl_engine_sendrec_buf(e, &l);
-        int w = send(zh_c.fd, b, l, 0);
-        if (w <= 0) { br_ssl_engine_close(e); return -1; }
-        br_ssl_engine_sendrec_ack(e, (size_t)w);
-    }
+    int e = SSL_get_error(zh_c.ssl, ret);
+    if (e == SSL_ERROR_ZERO_RETURN) return 0;
+    zh_c.verify = SSL_get_verify_result(zh_c.ssl);
+    zh_c.err = ERR_get_error();
+    return -1;
 }
 
 static int zh_conn_read(void *buf, size_t n)
@@ -364,79 +370,32 @@ static int zh_conn_read(void *buf, size_t n)
         int r = recv(zh_c.fd, buf, n, 0);
         return r < 0 ? -1 : r;
     }
-    br_ssl_engine_context *e = &zh_c.sc.eng;
-    for (;;) {
-        unsigned st = br_ssl_engine_current_state(e);
-        if (st & BR_SSL_CLOSED) {
-            int err = br_ssl_engine_last_error(e);
-            return (err == 0 || err == BR_ERR_IO) ? 0 : -1;
-        }
-        if (st & BR_SSL_SENDREC) {
-            zh_flush_rec();
-            continue;
-        }
-        if (st & BR_SSL_RECVAPP) {
-            size_t l;
-            unsigned char *b = br_ssl_engine_recvapp_buf(e, &l);
-            if (l > n) l = n;
-            memcpy(buf, b, l);
-            br_ssl_engine_recvapp_ack(e, l);
-            return (int)l;
-        }
-        if (st & BR_SSL_RECVREC) {
-            size_t l;
-            unsigned char *b = br_ssl_engine_recvrec_buf(e, &l);
-            int r = recv(zh_c.fd, b, l, 0);
-            if (r <= 0) { br_ssl_engine_close(e); return r == 0 ? 0 : -1; }
-            br_ssl_engine_recvrec_ack(e, (size_t)r);
-            continue;
-        }
-        return -1;
-    }
+    ERR_clear_error();
+    int r = SSL_read(zh_c.ssl, buf, n > 16384 ? 16384 : (int)n);
+    return r > 0 ? r : zh_ssl_fail(r);
 }
 
 static int zh_conn_write(const void *buf, size_t n)
 {
     if (!zh_c.tls) return zh_raw_send(zh_c.fd, buf, n);
-    br_ssl_engine_context *e = &zh_c.sc.eng;
-    const unsigned char *p = buf;
+    const char *p = buf;
     while (n) {
-        unsigned st = br_ssl_engine_current_state(e);
-        if (st & BR_SSL_CLOSED) return -1;
-        if (st & BR_SSL_SENDREC) {
-            if (zh_flush_rec() < 0) return -1;
-            continue;
-        }
-        if (st & BR_SSL_SENDAPP) {
-            size_t l;
-            unsigned char *b = br_ssl_engine_sendapp_buf(e, &l);
-            if (l > n) l = n;
-            memcpy(b, p, l);
-            br_ssl_engine_sendapp_ack(e, l);
-            p += l;
-            n -= l;
-            continue;
-        }
-        if (st & BR_SSL_RECVREC) {
-            size_t l;
-            unsigned char *b = br_ssl_engine_recvrec_buf(e, &l);
-            int r = recv(zh_c.fd, b, l, 0);
-            if (r <= 0) { br_ssl_engine_close(e); return -1; }
-            br_ssl_engine_recvrec_ack(e, (size_t)r);
-            continue;
-        }
-        return -1;
+        ERR_clear_error();
+        int w = SSL_write(zh_c.ssl, p, n > 16384 ? 16384 : (int)n);
+        if (w <= 0) { zh_ssl_fail(w); return -1; }
+        p += w;
+        n -= (size_t)w;
     }
-    br_ssl_engine_flush(e, 0);
-    return zh_flush_rec();
+    return 0;
 }
 
 static void zh_close(void)
 {
     if (zh_c.fd < 0) return;
-    if (zh_c.tls) {
-        br_ssl_engine_close(&zh_c.sc.eng);
-        zh_flush_rec();
+    if (zh_c.ssl) {
+        if (SSL_is_init_finished(zh_c.ssl)) SSL_shutdown(zh_c.ssl);
+        SSL_free(zh_c.ssl);
+        zh_c.ssl = NULL;
     }
     close(zh_c.fd);
     zh_c.fd = -1;
@@ -633,12 +592,14 @@ static void zh_dump(const char *pfx, const char *s)
 static int zh_tls_fail(zh_res *r)
 {
     if (!zh_c.tls) return 0;
-    int le = br_ssl_engine_last_error(&zh_c.sc.eng);
-    if (le == 0 || le == BR_ERR_IO) return 0;
-    if (le == BR_ERR_X509_EXPIRED) snprintf(r->err, sizeof r->err, "certificate expired or not yet valid");
-    else if (le == BR_ERR_X509_NOT_TRUSTED) snprintf(r->err, sizeof r->err, "certificate is not trusted");
-    else if (le == BR_ERR_X509_BAD_SERVER_NAME) snprintf(r->err, sizeof r->err, "certificate does not match host name");
-    else snprintf(r->err, sizeof r->err, "TLS error %d", le);
+    long v = zh_c.verify;
+    if (v == X509_V_OK && !zh_c.err) return 0;
+    if (v == X509_V_ERR_CERT_HAS_EXPIRED || v == X509_V_ERR_CERT_NOT_YET_VALID)
+        snprintf(r->err, sizeof r->err, "certificate expired or not yet valid");
+    else if (v == X509_V_ERR_HOSTNAME_MISMATCH || v == X509_V_ERR_IP_ADDRESS_MISMATCH)
+        snprintf(r->err, sizeof r->err, "certificate does not match host name");
+    else if (v != X509_V_OK) snprintf(r->err, sizeof r->err, "certificate is not trusted");
+    else snprintf(r->err, sizeof r->err, "TLS error %lx", zh_c.err);
     return 1;
 }
 

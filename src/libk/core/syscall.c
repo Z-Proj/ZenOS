@@ -587,7 +587,59 @@ void syscall_prepare_sysret_return(uint64_t gs_base)
     write_msr64(MSR_GS_BASE, gs_base);
 }
 
-#define SIGFRAME_SIZE 64
+#define SIGCTX_SIZE 320
+#define SIGFRAME_SIZE (64 + SIGCTX_SIZE)
+
+typedef struct {
+    uint64_t uc_flags;
+    uint64_t uc_link;
+    uint64_t ss_sp;
+    uint64_t ss_size;
+    uint64_t ss_flags;
+    uint64_t gregs[23];
+    uint64_t sigmask;
+} zen_ucontext_t;
+
+typedef struct {
+    int32_t signo;
+    int32_t code;
+    uint64_t rest[5];
+} zen_siginfo_t;
+
+static uint64_t write_signal_context(task_t *task, uint64_t addr, int sig, const registers_t *r)
+{
+    zen_ucontext_t *uc = (zen_ucontext_t *)addr;
+    zen_siginfo_t *info = (zen_siginfo_t *)(addr + sizeof(*uc));
+    memset(uc, 0, sizeof(*uc));
+    memset(info, 0, sizeof(*info));
+    uint64_t gregs[23] = {r->r8, r->r9, r->r10, r->r11, r->r12, r->r13, r->r14, r->r15,
+                          r->rdi, r->rsi, r->rbp, r->rbx, r->rdx, r->rax, r->rcx, r->userrsp,
+                          r->rip, r->rflags, 0, r->err_code, r->int_no, 0, 0};
+    memcpy(uc->gregs, gregs, sizeof(gregs));
+    uc->ss_sp = task->sas_sp;
+    uc->ss_size = task->sas_size;
+    uc->sigmask = task->sig_mask >> 1;
+    info->signo = sig;
+    return addr + sizeof(*uc);
+}
+
+static int signal_interrupts(task_t *task)
+{
+    uint64_t avail = __atomic_load_n(&task->sig_pending, __ATOMIC_ACQUIRE) & ~task->sig_mask;
+    for (int sig = 1; avail && sig < NSIG; sig++)
+    {
+        if (!(avail & (1ull << sig)))
+            continue;
+        uint64_t handler = task->sighandlers[sig].handler;
+        if (handler == SIG_IGN)
+            continue;
+        if (handler == SIG_DFL &&
+            (sig == SIGCHLD || sig == SIGCONT || sig == SIGURG || sig == SIGWINCH))
+            continue;
+        return 1;
+    }
+    return 0;
+}
 
 static int user_range_mapped(task_t *task, uint64_t addr, uint64_t len)
 {
@@ -675,9 +727,24 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         sf[1] = *retval;
         sf[2] = frame[7];
         sf[3] = frame[6];
-        sf[4] = task->sig_mask;
+        sf[4] = task->sig_restore_mask ? task->sig_saved_mask : task->sig_mask;
+        task->sig_restore_mask = 0;
         sf[5] = user_rsp;
         sf[7] = 0;
+        registers_t ctx;
+        memset(&ctx, 0, sizeof(ctx));
+        ctx.r15 = frame[0];
+        ctx.r14 = frame[1];
+        ctx.r13 = frame[2];
+        ctx.r12 = frame[3];
+        ctx.rbp = frame[4];
+        ctx.rbx = frame[5];
+        ctx.rflags = frame[6];
+        ctx.rip = frame[7];
+        ctx.userrsp = user_rsp;
+        ctx.rax = *retval;
+        frame[10] = write_signal_context(task, S + 64, sig, &ctx);
+        frame[11] = S + 64;
         tramp[0] = 0xB8;
         tramp[1] = (uint8_t)(SYSCALL_SIGRETURN & 0xFF);
         tramp[2] = (uint8_t)((SYSCALL_SIGRETURN >> 8) & 0xFF);
@@ -692,12 +759,19 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
         frame[9] = (uint64_t)sig;
         return;
     }
+
+    if (task->sig_restore_mask)
+    {
+        task->sig_mask = task->sig_saved_mask;
+        task->sig_restore_mask = 0;
+    }
 }
 
 #define ASYNC_SIG_MAGIC 0x5A4E53494741594EULL
 #define ASYNC_REGS_OFF 64
 #define ASYNC_FPU_OFF (ASYNC_REGS_OFF + ((sizeof(registers_t) + 63) & ~(size_t)63))
-#define ASYNC_SIGFRAME_SIZE (ASYNC_FPU_OFF + 64 + FPU_STATE_AREA)
+#define ASYNC_CTX_OFF (ASYNC_FPU_OFF + 64 + FPU_STATE_AREA)
+#define ASYNC_SIGFRAME_SIZE (ASYNC_CTX_OFF + SIGCTX_SIZE)
 #define USER_CS_SEL 0x23
 #define USER_SS_SEL 0x1B
 
@@ -782,6 +856,8 @@ void signal_deliver_on_interrupt(registers_t *regs)
         tramp[6] = 0x05;
         memcpy((void *)(S + ASYNC_REGS_OFF), regs, sizeof(registers_t));
         fpu_save_state((void *)(S + ASYNC_FPU_OFF));
+        regs->rsi = write_signal_context(task, S + ASYNC_CTX_OFF, sig, regs);
+        regs->rdx = S + ASYNC_CTX_OFF;
 
         task->sig_mask |= (sa->mask << 1) | (1ull << sig);
         regs->rip = sa->handler;
@@ -3862,8 +3938,24 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 return ready;
             if (timeout > 0 && sched_now_ticks() >= deadline)
                 return 0;
+            if (signal_interrupts(sched_current_task()))
+                return (uint64_t)(int64_t)-4;
             sched_wait_io(seq, 10);
         }
+    }
+
+    case SYSCALL_SIGSUSPEND:
+    {
+        task_t *cur = sched_current_task();
+        uint64_t *set = (uint64_t *)arg1;
+        if (!cur || !user_range_mapped(cur, (uint64_t)set, sizeof(*set)))
+            return (uint64_t)(int64_t)-14;
+        cur->sig_saved_mask = cur->sig_mask;
+        cur->sig_restore_mask = 1;
+        cur->sig_mask = (*set << 1) & ~((1ull << SIGKILL) | (1ull << SIGSTOP));
+        while (!signal_interrupts(cur))
+            sched_wait_io(sched_io_seq(), 10);
+        return (uint64_t)(int64_t)-4;
     }
 
     case SYSCALL_POWERINFO:
@@ -4633,6 +4725,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                     break;
                 if (timeout > 0 && sched_now_ticks() >= deadline)
                     break;
+                if (signal_interrupts(cur))
+                {
+                    ready = -4;
+                    break;
+                }
                 sched_wait_io(seq, 10);
             }
         }

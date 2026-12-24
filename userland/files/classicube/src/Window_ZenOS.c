@@ -8,6 +8,7 @@
 #include "Platform.h"
 #include "String_.h"
 #include "Utils.h"
+#include "Funcs.h"
 #include <linux/input.h>
 #include <stdlib.h>
 #include <string.h>
@@ -366,3 +367,100 @@ void Window_DisableRawMouse(void) {
 	Cursor_SetVisible(true);
 	if (win) harp_set_mouse_capture(win, false);
 }
+#if CC_GFX_BACKEND_IS_GL()
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+
+#define ZGL_RGBA 0x1908
+#define ZGL_UNSIGNED_BYTE 0x1401
+extern void glReadPixels(int x, int y, int w, int h, unsigned int format, unsigned int type, void* data);
+
+static EGLDisplay eglDpy;
+static EGLConfig  eglCfg;
+static EGLContext eglCtx;
+static EGLSurface eglSurf;
+static cc_uint32* eglPixels;
+static int eglW, eglH;
+
+static void CreateSurface(void) {
+	EGLint attribs[] = { EGL_WIDTH, 0, EGL_HEIGHT, 0, EGL_NONE };
+	eglW = Window_Main.Width;
+	eglH = Window_Main.Height;
+	attribs[1] = eglW;
+	attribs[3] = eglH;
+
+	eglSurf = eglCreatePbufferSurface(eglDpy, eglCfg, attribs);
+	if (eglSurf == EGL_NO_SURFACE || !eglMakeCurrent(eglDpy, eglSurf, eglSurf, eglCtx))
+		Process_Abort("Failed to create EGL surface");
+	eglPixels = (cc_uint32*)Mem_Alloc(eglW * eglH, 4, "GL readback");
+}
+
+static void FreeSurface(void) {
+	eglMakeCurrent(eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+	eglDestroySurface(eglDpy, eglSurf);
+	Mem_Free(eglPixels);
+	eglPixels = NULL;
+}
+
+void GLContext_Create(void) {
+	static const EGLint cfgAttribs[] = {
+		EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+		EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_DEPTH_SIZE, 24, EGL_NONE
+	};
+	static const EGLint ctxAttribs[] = { EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE };
+	EGLint count = 0;
+
+	eglDpy = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
+	if (eglDpy == EGL_NO_DISPLAY || !eglInitialize(eglDpy, NULL, NULL))
+		Process_Abort("Failed to initialise EGL");
+	eglBindAPI(EGL_OPENGL_ES_API);
+	if (!eglChooseConfig(eglDpy, cfgAttribs, &eglCfg, 1, &count) || !count)
+		Process_Abort("No suitable EGL config");
+	eglCtx = eglCreateContext(eglDpy, eglCfg, EGL_NO_CONTEXT, ctxAttribs);
+	if (eglCtx == EGL_NO_CONTEXT) Process_Abort("Failed to create GL context");
+	CreateSurface();
+}
+
+void GLContext_Update(void) {
+	if (eglW == Window_Main.Width && eglH == Window_Main.Height) return;
+	FreeSurface();
+	CreateSurface();
+}
+
+cc_bool GLContext_TryRestore(void) { return true; }
+
+void GLContext_Free(void) {
+	FreeSurface();
+	eglDestroyContext(eglDpy, eglCtx);
+	eglTerminate(eglDpy);
+}
+
+void* GLContext_GetAddress(const char* function) {
+	return (void*)eglGetProcAddress(function);
+}
+
+cc_bool GLContext_SwapBuffers(void) {
+	int x, y, w, h;
+	if (!win) return true;
+	glReadPixels(0, 0, eglW, eglH, ZGL_RGBA, ZGL_UNSIGNED_BYTE, eglPixels);
+	w = min(eglW, win->w);
+	h = min(eglH, win->h);
+
+	for (y = 0; y < h; y++) {
+		const cc_uint32* src = eglPixels + (eglH - 1 - y) * eglW;
+		cc_uint32* dst = (cc_uint32*)win->buf + y * win->w;
+		for (x = 0; x < w; x++) {
+			cc_uint32 c = src[x];
+			dst[x] = 0xFF000000u | ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
+		}
+	}
+	harp_flush(win);
+	return true;
+}
+
+void GLContext_SetVSync(cc_bool vsync) { }
+
+void GLContext_GetApiInfo(cc_string* info) {
+	String_AppendConst(info, "-- EGL surfaceless (llvmpipe) --\n");
+}
+#endif

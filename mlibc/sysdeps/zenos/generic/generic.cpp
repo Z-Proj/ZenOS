@@ -1054,6 +1054,12 @@ int Sysdeps<Sigprocmask>::operator()(int how, const sigset_t *set, sigset_t *ret
 	return 0;
 }
 
+int Sysdeps<Sigsuspend>::operator()(const sigset_t *set) {
+	uint64_t mask = static_cast<uint64_t>(*set);
+	long ret = zenos_do_syscall1(ZENOS_SYSCALL_SIGSUSPEND, reinterpret_cast<long>(&mask));
+	return sc_error(ret);
+}
+
 void Sysdeps<Yield>::operator()() {
 	zenos_do_syscall0(ZENOS_SYSCALL_YIELD);
 }

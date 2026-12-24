@@ -2,6 +2,7 @@
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
 #include <math.h>
+#include <unistd.h>
 #include "harp_api.h"
 
 #define W 480
@@ -25,8 +26,16 @@ static GLuint shader(GLenum type, const char *src)
     return ok ? s : 0;
 }
 
+int gears_main(void);
+
 int main(void)
 {
+    pid_t pid = fork();
+    if (pid == 0)
+        return gears_main();
+    if (pid < 0)
+        perror("gltri: fork");
+
     EGLDisplay d = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
     if (d == EGL_NO_DISPLAY || !eglInitialize(d, NULL, NULL))
         return fail("eglInitialize");
