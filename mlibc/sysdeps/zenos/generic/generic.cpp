@@ -1004,6 +1004,15 @@ int Sysdeps<Sigaltstack>::operator()(const stack_t *ss, stack_t *oss) {
 	return sc_error(ret);
 }
 
+int Sysdeps<GetCurrentStackInfo>::operator()(void **stack_base, size_t *stack_size) {
+	constexpr uintptr_t base = 0x700000000000;
+	constexpr uintptr_t top = base + 256 * 1024;
+	constexpr uintptr_t low = base - 8 * 1024 * 1024 + 0x1000;
+	*stack_base = reinterpret_cast<void *>(low);
+	*stack_size = top - low;
+	return 0;
+}
+
 int Sysdeps<GetRlimit>::operator()(int resource, struct rlimit *limit) {
 	long ret = zenos_do_syscall2(ZENOS_SYSCALL_GETRLIMIT, resource,
 			reinterpret_cast<long>(limit));

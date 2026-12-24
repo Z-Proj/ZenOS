@@ -290,6 +290,26 @@ static void pty_fault_write(pty_buf_t *pty, const char *msg)
     spinlock_release_irqrestore(&pty->lock, rflags);
 }
 
+void task_debug_note(task_t *task, const char *what, const char *text, int value)
+{
+    if (!task)
+        return;
+    task_t *leader = task->is_thread && task->group_leader ? task->group_leader : task;
+    if (!strstr(leader->name, "WPE"))
+        return;
+
+    char msg[256];
+    snprintf(msg, sizeof(msg), "ZenOS: %s (pid %d tid %d) %s %s %d\n",
+             leader->name, (int)leader->pid, (int)task->pid, what, text ? text : "", value);
+    serial_write_string(msg);
+
+    fd_entry_t *err = NULL;
+    if (task->fd_table && task->fd_table->entries[2].used)
+        err = &task->fd_table->entries[2];
+    if (err && err->type == FD_PTY_SLAVE && err->pty)
+        pty_fault_write(err->pty, msg);
+}
+
 static void userspace_exception_report(registers_t *regs)
 {
     task_t *task = sched_current_task();

@@ -133,8 +133,10 @@ static void feed_events(void)
     static int mx, my;
     harp_event_t ev;
     nk_input_begin(&nh->ctx);
+    nh->had_event = 0;
     while (harp_poll_event(nh->win, &ev))
     {
+        nh->had_event = 1;
         if (ev.type == HARP_EVENT_CLOSE_REQ)
             nh->close_req = 1;
         else if (ev.type == HARP_EVENT_RESIZE)
@@ -235,7 +237,7 @@ static void blit_page(void)
     int w = page_w < nh->win->w ? page_w : nh->win->w;
     int h = page_h < nh->win->h - BAR_H ? page_h : nh->win->h - BAR_H;
     for (int y = 0; y < h; y++)
-        memcpy(nh->backbuf + (size_t)(y + BAR_H) * nh->win->w, page + (size_t)y * page_w, (size_t)w * 4);
+        memcpy(nh->win->buf + (size_t)(y + BAR_H) * nh->win->w, page + (size_t)y * page_w, (size_t)w * 4);
 }
 
 int main(void)

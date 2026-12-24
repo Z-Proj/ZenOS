@@ -18,6 +18,11 @@
 #include <mlibc/all-sysdeps.hpp>
 #include <mlibc/allocator.hpp>
 #include <mlibc/charcode.hpp>
+
+#if __MLIBC_POSIX_OPTION
+#include <dlfcn.h>
+#include <unistd.h>
+#endif
 #include <mlibc/strtofp.hpp>
 #include <mlibc/strtol.hpp>
 #include <mlibc/threads.hpp>
@@ -159,7 +164,44 @@ void *calloc(size_t count, size_t size) {
 // malloc() is provided by the platform
 // realloc() is provided by the platform
 
+#if __MLIBC_POSIX_OPTION
+[[gnu::weak]] int dladdr(const void *, Dl_info *);
+
+static bool follows_call(const unsigned char *p) {
+	return p[-5] == 0xE8 || (p[-6] == 0xFF && p[-5] == 0x15)
+			|| (p[-2] == 0xFF && (p[-1] & 0xF8) == 0xD0)
+			|| (p[-3] == 0xFF && (p[-2] & 0xF8) == 0x50);
+}
+
+static void abort_backtrace() {
+	if (!dladdr)
+		return;
+	char line[512];
+	int n = snprintf(line, sizeof(line), "abort() in pid %d, stack trace:\n", (int)getpid());
+	write(2, line, n);
+	auto sp = reinterpret_cast<const uintptr_t *>(__builtin_frame_address(0));
+	int found = 0;
+	for (int i = 0; i < 4096 && found < 32; i++) {
+		auto addr = sp[i];
+		Dl_info info;
+		if (addr < 0x1000 || !dladdr(reinterpret_cast<void *>(addr), &info) || !info.dli_fname)
+			continue;
+		auto base = reinterpret_cast<uintptr_t>(info.dli_fbase);
+		if (addr < base + 16 || !follows_call(reinterpret_cast<const unsigned char *>(addr)))
+			continue;
+		n = snprintf(line, sizeof(line), "  #%d %s +0x%lx %.200s\n", found++, info.dli_fname,
+				(unsigned long)(addr - base), info.dli_sname ? info.dli_sname : "");
+		write(2, line, n < (int)sizeof(line) ? n : (int)sizeof(line) - 1);
+		if (info.dli_sname && !strcmp(info.dli_sname, "__mlibc_entry"))
+			break;
+	}
+}
+#endif
+
 void abort(void) {
+#if __MLIBC_POSIX_OPTION
+	abort_backtrace();
+#endif
 	sigset_t set;
 	sigemptyset(&set);
 	sigaddset(&set, SIGABRT);

@@ -188,4 +188,6 @@ int64_t sched_setsid(void);
 void sched_set_active_pml4(page_table_t *pml4);
 extern void task_switch(registers_t *old_regs, registers_t *new_regs);
 
+void task_debug_note(task_t *task, const char *what, const char *text, int value);
+
 #endif

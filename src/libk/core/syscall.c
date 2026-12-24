@@ -699,6 +699,7 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
                 sched_stop_current();
                 continue;
             }
+            task_debug_note(task, "killed", "by signal", sig);
             task->exit_code = sig;
             task->term_sig = sig;
             task->state = TASK_DEAD;
@@ -1653,6 +1654,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         task_t *current = sched_current_task();
         if (current)
         {
+            task_debug_note(current, "exit", "status", (int)arg1);
             current->exit_code = (int)arg1;
             current->state = TASK_DEAD;
         }
@@ -3232,6 +3234,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (!msg || level > 4)
             return -1;
         log("%s", level, visibility, msg);
+        task_debug_note(sched_current_task(), "log", msg, level);
         return 0;
     }
 
@@ -5146,6 +5149,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     default:
         log("Unknown syscall: %lu", 2, 0, num);
+        task_debug_note(sched_current_task(), "unknown", "syscall", (int)num);
         return -1;
     }
 }

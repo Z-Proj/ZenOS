@@ -129,6 +129,7 @@ struct ZenosSysdepTags :
 	Yield,
 	Sigaltstack,
 	GetRlimit,
+	GetCurrentStackInfo,
 	Utimensat,
 	Readlink,
 	Readlinkat,

@@ -2193,6 +2193,7 @@ int sched_signal(uint64_t pid, int sig)
                 t->stopped = 0;
                 t->state = TASK_DEAD;
                 spinlock_release(&sched_lock);
+                task_debug_note(t, "killed", "by signal", sig);
                 if (is_self)
                     sched_yield();
                 return 0;
@@ -2244,6 +2245,7 @@ int sched_signal(uint64_t pid, int sig)
                 t->stopped = 0;
                 t->state = TASK_DEAD;
                 spinlock_release(&sched_lock);
+                task_debug_note(t, "killed", "by signal", sig);
                 if (is_self)
                     sched_yield();
                 return 0;
