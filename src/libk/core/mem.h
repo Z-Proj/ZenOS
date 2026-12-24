@@ -45,6 +45,9 @@ typedef struct {
 
 void tlb_shootdown_init(void);
 void tlb_shootdown(void);
+void tlb_poll(void);
+int vm_copy_to_user(void *dst, const void *src, size_t len);
+int vm_fixup_fault(uint64_t *rip);
 uint64_t vm_get_pte(page_table_t *pml4, uint64_t virt);
 int vm_set_lazy(page_table_t *pml4, uint64_t virt, uint64_t flags);
 int vm_handle_fault(uint64_t addr, uint64_t err);

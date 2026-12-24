@@ -1224,7 +1224,30 @@ int Sysdeps<GetAffinity>::operator()(pid_t pid, size_t cpusetsize, cpu_set_t *ma
 	return sc_error(ret);
 }
 
+int Sysdeps<InetConfigured>::operator()(bool *ipv4, bool *ipv6) {
+	struct {
+		uint32_t flags;
+		int32_t percent;
+		uint32_t reserved[2];
+	} info{};
+	long res = zenos_do_syscall1(116, reinterpret_cast<long>(&info));
+	if(int e = sc_error(res); e)
+		return e;
+	*ipv4 = info.flags & 0x8;
+	*ipv6 = false;
+	return 0;
+}
+
 int Sysdeps<Sysconf>::operator()(int num, long *ret) {
+	if(num == _SC_PHYS_PAGES || num == _SC_AVPHYS_PAGES) {
+		zenos_sysinfo zi{};
+		long res = zenos_do_syscall1(ZENOS_SYSCALL_SYSINFO, reinterpret_cast<long>(&zi));
+		if(int e = sc_error(res); e)
+			return e;
+		unsigned long long bytes = num == _SC_PHYS_PAGES ? zi.totalram : zi.freeram;
+		*ret = bytes * zi.mem_unit / 4096;
+		return 0;
+	}
 	if(num != _SC_NPROCESSORS_ONLN && num != _SC_NPROCESSORS_CONF)
 		return EINVAL;
 	uint8_t mask[128] = {};

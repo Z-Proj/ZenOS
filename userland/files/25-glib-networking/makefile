@@ -2,7 +2,10 @@ NAME := glib-networking
 include ../../toolchain/deplib.mk
 
 GN_VER ?= 2.80.1
-LIB := $(USR)/lib/gio/modules/libgioopenssl.a
+LIB := $(USR)/lib/gio/modules/libgioopenssl.so
+FATMAN ?= $(ROOT)/fat_man
+VHD ?= $(ROOT)/ZenOS.vhd
+CABUNDLE := ../../temp/ca-bundle.pem
 
 all: $(LIB)
 
@@ -20,7 +23,16 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libglib-2.0.so $(USR)/lib/libs
 		-Denvironment_proxy=disabled -Dinstalled_tests=false
 	ninja -C $(WORK)/build
 	mkdir -p $(dir $(LIB))
-	cp $(WORK)/build/tls/openssl/libgioopenssl.a $(LIB)
+	cp $(WORK)/build/tls/openssl/libgioopenssl.so $(LIB)
+
+install: all
+	{ [ -s $(CABUNDLE) ] || curl -fsSL -o $(CABUNDLE) https://curl.se/ca/cacert.pem; }
+	for d in /usr /usr/lib /usr/lib/gio /usr/lib/gio/modules /certs; do $(FATMAN) $(VHD) mkdir $$d >/dev/null 2>&1 || true; done
+	llvm-strip -o $(WORK)/stripped $(LIB)
+	$(FATMAN) $(VHD) delete /usr/lib/gio/modules/libgioopenssl.so >/dev/null 2>&1 || true
+	$(FATMAN) $(VHD) import $(WORK)/stripped /usr/lib/gio/modules/libgioopenssl.so
+	$(FATMAN) $(VHD) delete /certs/cert.pem >/dev/null 2>&1 || true
+	$(FATMAN) $(VHD) import $(CABUNDLE) /certs/cert.pem
 
 $(USR)/lib/libglib-2.0.so:
 	$(MAKE) -C $(FILES)/07-glib install

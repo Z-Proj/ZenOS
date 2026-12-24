@@ -76,16 +76,16 @@ static frg::string<MemoryAllocator> read_dns_name(char *buf, char *&it) {
 
 int lookup_name_dns(struct lookup_result &buf, const char *name,
 		frg::string<MemoryAllocator> &canon_name, int family) {
-	if (family != AF_INET6) {
+	if constexpr (mlibc::IsImplemented<ResolveName>) {
 		unsigned char resolved[4];
-		if (!mlibc::sysdep_or_enosys<ResolveName>(name, resolved)) {
-			struct dns_addr_buf addr_buf;
-			addr_buf.family = AF_INET;
-			memcpy(&addr_buf.addr, resolved, 4);
-			buf.buf.push_back(addr_buf);
-			canon_name = frg::string<MemoryAllocator>{name, getAllocator()};
-			return 1;
-		}
+		if (family == AF_INET6 || mlibc::sysdep_or_enosys<ResolveName>(name, resolved))
+			return -EAI_NONAME;
+		struct dns_addr_buf addr_buf;
+		addr_buf.family = AF_INET;
+		memcpy(&addr_buf.addr, resolved, 4);
+		buf.buf.push_back(addr_buf);
+		canon_name = frg::string<MemoryAllocator>{name, getAllocator()};
+		return 1;
 	}
 
 	frg::string<MemoryAllocator> request{getAllocator()};

@@ -54,13 +54,42 @@ static void on_frame(WPEView *v, WPEBuffer *buf, gpointer data)
     page_h = h;
     for (int y = 0; y < h; y++)
         memcpy(page + (size_t)y * w, src + y * stride, (size_t)w * 4);
+    static int first = 1;
+    if (first)
+    {
+        fprintf(stderr, "surf: first frame %dx%d\n", w, h);
+        first = 0;
+    }
     nk_harp_request_redraw(nh);
+}
+
+static void on_load_changed(WebKitWebView *v, WebKitLoadEvent event, gpointer data)
+{
+    static const char *names[] = {"started", "redirected", "committed", "finished"};
+    fprintf(stderr, "surf: load %s %s\n", names[event], webkit_web_view_get_uri(v));
+}
+
+static gboolean on_load_failed(WebKitWebView *v, WebKitLoadEvent event, const char *uri, GError *err, gpointer data)
+{
+    fprintf(stderr, "surf: load failed %s: %s\n", uri, err->message);
+    return FALSE;
+}
+
+static gboolean on_tls_failed(WebKitWebView *v, const char *uri, GTlsCertificate *cert, GTlsCertificateFlags errors, gpointer data)
+{
+    fprintf(stderr, "surf: TLS error %s flags=0x%x\n", uri, (unsigned)errors);
+    return FALSE;
+}
+
+static void on_terminated(WebKitWebView *v, WebKitWebProcessTerminationReason reason, gpointer data)
+{
+    fprintf(stderr, "surf: web process terminated, reason=%d\n", (int)reason);
 }
 
 static void on_uri(void)
 {
     const char *u = webkit_web_view_get_uri(web);
-    if (u && !typing)
+    if (u && *u && !typing)
         url_len = snprintf(url, sizeof(url), "%s", u);
     if (url_len >= (int)sizeof(url))
         url_len = sizeof(url) - 1;
@@ -233,6 +262,11 @@ int main(void)
     g_signal_connect(view, "buffer-rendered", G_CALLBACK(on_frame), NULL);
     g_signal_connect(web, "notify::uri", G_CALLBACK(on_uri), NULL);
     g_signal_connect(web, "notify::is-loading", G_CALLBACK(on_uri), NULL);
+    g_signal_connect(web, "load-changed", G_CALLBACK(on_load_changed), NULL);
+    g_signal_connect(web, "load-failed", G_CALLBACK(on_load_failed), NULL);
+    g_signal_connect(web, "load-failed-with-tls-errors", G_CALLBACK(on_tls_failed), NULL);
+    g_signal_connect(web, "web-process-terminated", G_CALLBACK(on_terminated), NULL);
+    fprintf(stderr, "surf: TLS support=%d\n", g_tls_backend_supports_tls(g_tls_backend_get_default()));
     resize_page();
     wpe_view_map(view);
     wpe_view_focus_in(view);

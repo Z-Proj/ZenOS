@@ -29,7 +29,7 @@ surf.o: surf.c
 $(APP): surf.o
 	$(LD) $(LDFLAGS) \
 		$(MLIBC_USR)/lib/crti.o $(MLIBC_USR)/lib/crt0.o \
-		surf.o -l:libWPEWebKit-2.0.so -l:libgobject-2.0.so -l:libglib-2.0.so \
+		surf.o -l:libWPEWebKit-2.0.so -l:libgio-2.0.so -l:libgobject-2.0.so -l:libglib-2.0.so \
 		-l:libnuklear.so -l:libc.so -l:libm.so \
 		$(MLIBC_USR)/lib/libzicon.a \
 		$(MLIBC_USR)/lib/libfont.a \

@@ -88,6 +88,7 @@ $(WORK)/cross.ini: cross.ini.in makefile
 $(WORK)/glib-build/build.ninja: makefile $(WORK)/glib-$(GLIB_VER)/meson.build $(WORK)/cross.ini $(USR)/lib/libz.a $(USR)/lib/libffi.a $(USR)/lib/libpcre2-8.a $(USR)/lib/libiconv.a
 	rm -rf $(WORK)/glib-build
 	rm -f $(addprefix $(USR)/lib/lib,glib-2.0.a gobject-2.0.a gio-2.0.a gmodule-2.0.a gthread-2.0.a girepository-2.0.a intl.a)
+	sed -i "s|format(glib_giomodulesdir)|format('/usr/lib/gio/modules')|" $(WORK)/glib-$(GLIB_VER)/gio/meson.build
 	cd $(WORK)/glib-$(GLIB_VER) && meson setup $(WORK)/glib-build \
 		--cross-file $(WORK)/cross.ini --prefix=$(USR) --buildtype=release \
 		-Dtests=false -Dinstalled_tests=false -Dnls=disabled \

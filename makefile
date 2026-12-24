@@ -170,8 +170,8 @@ disks:
 	if [ ! -f ZenOS.vhd ] || [ ! -f Storage.vhd ]; then \
 		$(SUDO) modprobe nbd; \
 	fi; \
-	create_disk ZenOS.vhd 1G ZENOS; \
-	create_disk Storage.vhd 4G STORAGE
+	create_disk ZenOS.vhd 8G ZENOS; \
+	create_disk Storage.vhd 16G STORAGE
 
 clean:
 	rm -rf $(OBJ) $(DEPS) $(KERNEL) $(ISO_IMAGE) $(ISO_DIR) $(BUILD_DIR) src/cpu/ap.bin
@@ -273,7 +273,7 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 512M \
+	-m 2G \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \

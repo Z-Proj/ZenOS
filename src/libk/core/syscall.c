@@ -41,7 +41,6 @@
 #include "epoll.h"
 #include "socket.h"
 #include "unix_sock.h"
-#include "../debug/serial.h"
 
 extern void syscall_entry(void);
 
@@ -1605,7 +1604,8 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 {
     uint64_t ret;
     if (num == SYSCALL_MMAP || num == SYSCALL_MUNMAP || num == SYSCALL_MPROTECT ||
-        num == SYSCALL_BRK || num == SYSCALL_SBRK || num == SYSCALL_MLOCK)
+        num == SYSCALL_BRK || num == SYSCALL_SBRK || num == SYSCALL_MLOCK ||
+        num == SYSCALL_MMAP_FD || num == SYSCALL_MREMAP || num == SYSCALL_MADVISE)
     {
         uint64_t fl = spinlock_acquire_irqsave(&user_vm_lock);
         ret = syscall_dispatch(num, arg1, arg2, arg3, arg4, arg5, frame_ptr);
@@ -1620,27 +1620,6 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             signal_deliver_on_return(cur, (uint64_t *)frame_ptr, &ret);
     }
     return ret;
-}
-
-static int user_dst_ok(const char *what, const void *buf, uint64_t len)
-{
-    task_t *cur = sched_current_task();
-    uint64_t start = (uint64_t)buf, end = start + len;
-    if (!len)
-        return 1;
-    if (!cur || !cur->pml4 || end < start || end > 0x800000000000ULL)
-        return 0;
-    for (uint64_t v = start & ~(uint64_t)(PAGE_SIZE - 1); v < end; v += PAGE_SIZE)
-    {
-        if (vm_user_phys(cur->pml4, v, 1))
-            continue;
-        char line[256];
-        snprintf(line, sizeof(line), "ZenOS: EFAULT in %s pid=%d buf=0x%016lx len=%lu bad=0x%016lx pte=0x%lx\n",
-                 what, (int)cur->pid, start, len, v, vm_get_pte(cur->pml4, v));
-        serial_write_string(line);
-        return 0;
-    }
-    return 1;
 }
 
 static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
@@ -1939,12 +1918,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 d->read(kbuf, chunk, &got);
                 if (got == 0)
                     break;
-                if (!user_dst_ok("read dev", (uint8_t *)buffer + total, got))
+                if (vm_copy_to_user((uint8_t *)buffer + total, kbuf, got) < 0)
                 {
                     kfree(kbuf);
                     return -14;
                 }
-                memcpy((uint8_t *)buffer + total, kbuf, got);
                 total += got;
             }
             kfree(kbuf);
@@ -1980,12 +1958,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             }
             if (bytes_read == 0)
                 break;
-            if (!user_dst_ok("read file", ubuf + total, bytes_read))
+            if (vm_copy_to_user(ubuf + total, kbuf, bytes_read) < 0)
             {
                 kfree(kbuf);
                 return -14;
             }
-            memcpy(ubuf + total, kbuf, bytes_read);
             total += bytes_read;
             if (bytes_read < chunk)
                 break;
@@ -4976,14 +4953,13 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             uint64_t n = iov[i].len;
             if (n > (uint64_t)r - off)
                 n = (uint64_t)r - off;
-            if (!user_dst_ok("recvmsg", iov[i].base, n))
+            if (vm_copy_to_user(iov[i].base, kbuf + off, n) < 0)
             {
                 for (uint32_t j = 0; j < got; j++)
                     fd_entry_release(&ents[j]);
                 kfree(kbuf);
                 return -14;
             }
-            memcpy(iov[i].base, kbuf + off, n);
             off += n;
         }
         kfree(kbuf);

@@ -1,6 +1,7 @@
 #include "mem.h"
 #include "../string.h"
 #include "../spinlock.h"
+#include "../debug/serial.h"
 #include "../../cpu/isr.h"
 #include "../../cpu/smp.h"
 #include "../../drv/local_apic.h"
@@ -36,6 +37,12 @@ static void tlb_service(void)
         local_flush_all();
         __atomic_store_n(&tlb_seen[me], gen, __ATOMIC_RELEASE);
     }
+}
+
+void tlb_poll(void)
+{
+    if (__atomic_load_n(&tlb_gen, __ATOMIC_ACQUIRE))
+        tlb_service();
 }
 
 static void tlb_ipi_handler(registers_t *regs)
@@ -151,7 +158,10 @@ static int vm_fix(page_table_t *pml4, uint64_t addr, uint64_t err)
                 return 0;
             uint64_t phys = alloc_page();
             if (!phys)
+            {
+                serial_write_string("ZenOS: out of memory resolving page fault\n");
                 return 0;
+            }
             memset((void *)(phys + KERNEL_VIRT_OFFSET), 0, PAGE_SIZE);
             uint64_t ne = phys | PAGE_PRESENT | (e & (PAGE_USER | PAGE_WRITABLE));
             if (!__sync_bool_compare_and_swap(p, e, ne))
@@ -188,7 +198,10 @@ static int vm_fix(page_table_t *pml4, uint64_t addr, uint64_t err)
 
         uint64_t np = alloc_page();
         if (!np)
+        {
+            serial_write_string("ZenOS: out of memory resolving page fault\n");
             return 0;
+        }
         memcpy((void *)(np + KERNEL_VIRT_OFFSET), (void *)(old + KERNEL_VIRT_OFFSET), PAGE_SIZE);
         uint64_t ne = np | ((e & ~PTE_ADDR_MASK) & ~PAGE_COW) | PAGE_WRITABLE;
         if (!__sync_bool_compare_and_swap(p, e, ne))
@@ -196,7 +209,7 @@ static int vm_fix(page_table_t *pml4, uint64_t addr, uint64_t err)
             free_page(np);
             continue;
         }
-        local_invlpg(virt);
+        tlb_shootdown();
         free_page(old);
         return 1;
     }
@@ -211,6 +224,41 @@ int vm_handle_fault(uint64_t addr, uint64_t err)
     __asm__ volatile("mov %%cr3, %0" : "=r"(cr3));
     page_table_t *pml4 = (page_table_t *)((cr3 & PTE_ADDR_MASK) + KERNEL_VIRT_OFFSET);
     return vm_fix(pml4, addr, err);
+}
+
+extern int vm_copy_user_raw(void *dst, const void *src, size_t len);
+extern char vm_copy_user_insn[], vm_copy_user_fixup[];
+
+__asm__(".pushsection .text\n"
+        ".global vm_copy_user_raw\n"
+        "vm_copy_user_raw:\n"
+        "cld\n"
+        "mov %rdx, %rcx\n"
+        ".global vm_copy_user_insn\n"
+        "vm_copy_user_insn:\n"
+        "rep movsb\n"
+        "xor %eax, %eax\n"
+        "ret\n"
+        ".global vm_copy_user_fixup\n"
+        "vm_copy_user_fixup:\n"
+        "mov $-14, %eax\n"
+        "ret\n"
+        ".popsection\n");
+
+int vm_copy_to_user(void *dst, const void *src, size_t len)
+{
+    uint64_t start = (uint64_t)dst;
+    if (start + len < start || start + len > 0x800000000000ULL)
+        return -14;
+    return vm_copy_user_raw(dst, src, len);
+}
+
+int vm_fixup_fault(uint64_t *rip)
+{
+    if (*rip != (uint64_t)vm_copy_user_insn)
+        return 0;
+    *rip = (uint64_t)vm_copy_user_fixup;
+    return 1;
 }
 
 uint64_t vm_user_phys(page_table_t *pml4, uint64_t virt, int write)

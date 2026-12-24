@@ -15,6 +15,7 @@
 
 #include "spinlock.h"
 #include <stdint.h>
+#include "core/mem.h"
 
 void spinlock_init(spinlock_t *lock)
 {
@@ -46,7 +47,10 @@ static inline void _spin_wait(spinlock_t *lock)
     while (__sync_lock_test_and_set(&lock->locked, 1))
     {
         while (lock->locked)
+        {
+            tlb_poll();
             __asm__ volatile("pause" ::: "memory");
+        }
     }
 }
 
@@ -57,7 +61,10 @@ void spinlock_acquire(spinlock_t *lock)
     {
         _flags_restore(rflags);
         while (lock->locked)
+        {
+            tlb_poll();
             __asm__ volatile("pause" ::: "memory");
+        }
         rflags = _flags_cli();
     }
     lock->saved_rflags = rflags;

@@ -47,7 +47,7 @@ install: $(APP)
 	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 	$(FATMAN) $(VHD) mkdir /etc || true
 	$(FATMAN) $(VHD) mkdir /root || true
-	for f in passwd group; do \
+	for f in passwd group services; do \
 		$(FATMAN) $(VHD) delete /etc/$$f || true; \
 		$(FATMAN) $(VHD) import $$f /etc/$$f || exit 1; \
 	done
