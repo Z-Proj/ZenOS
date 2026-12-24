@@ -81,8 +81,8 @@
 - **Compilers** - [Clang and LLD](https://github.com/llvm/llvm-project), [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
 - **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)
-- **Networking** - [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via BearSSL), zen package manager, ping
-- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, libc++. Groundwork for the upcoming WPEWebKit port.
+- **Networking** - [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via OpenSSL), zen package manager, ping
+- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, libc++, GStreamer.
 - **System** - init, poweroff / reboot, install_zen (disk installer)
 
 
@@ -100,7 +100,7 @@ Run `make help` first to see available build commands. The full walkthrough (dep
 - Missing dependencies will be reported. Install them and continue.
 - Once `make all` succeeds, you will be ready to run it via `make qemu`, or set up VirtualBox (you need to do it on your own, tips below).
 - `make funcs` generates `funcs.txt` listing all defined functions in the codebase (kernel)
-- **VirtualBox:** Choose Other -> Other (64bit) for the system, either enable EFI or leave it disabled, allocate max video memory, 512MB - 1GB memory (Depends on your browser / LLM running needs), enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop`, Audio controller as `SoundBlaster 16` or `AC'97`, Storage controller: IDE (ZenOS.iso as CD, and ZenOS.vhd as Hard disk, both Primary), and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer. Disable serial output, or use TCP.
+- **VirtualBox:** Choose Other -> Other (64bit) for the system, either enable EFI or leave it disabled, allocate max video memory, 1+ GB memory (Depends on your browser / LLM running needs), enable xHCI in USB, network adapter as `Intel PRO/1000 MT Desktop`, Audio controller as `SoundBlaster 16` or `AC'97`, Storage controller: IDE (ZenOS.iso as CD, and ZenOS.vhd as Hard disk, both Primary), and run `VBoxManage modifyvm "ZenOS" --hpet on`. You can also use both PS/2 / USB Tablet pointer. Disable serial output, or use TCP.
 
 ---
 

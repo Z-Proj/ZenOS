@@ -36,6 +36,9 @@ if [ "$cxx" = 1 ] && [ -f "$lib/libc++.a" ]; then
 	set -- "$@" -Wl,--start-group -lc++ -lc++abi -lunwind -Wl,--end-group
 fi
 
+builtins=$(gcc -print-libgcc-file-name)
+set -- "$@" "$builtins"
+
 case " $* " in
 	*" -shared "*)
 		exec "$real" "$lib/crti.o" "$@" -fuse-ld=lld -nostdlib \

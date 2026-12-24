@@ -1,0 +1,8 @@
+--- a/Source/JavaScriptCore/b3/B3Validate.cpp
++++ b/Source/JavaScriptCore/b3/B3Validate.cpp
+@@ -44,4 +44,5 @@
+ #include "B3VariableValue.h"
+ #include "B3WasmBoundsCheckValue.h"
++#include "WasmTypeDefinition.h"
+ #include <wtf/HashSet.h>
+ #include <wtf/StringPrintStream.h>

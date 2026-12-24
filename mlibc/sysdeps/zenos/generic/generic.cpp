@@ -1348,6 +1348,28 @@ int Sysdeps<Ftruncate>::operator()(int fd, size_t size) {
 	return sc_error(ret);
 }
 
+int Sysdeps<Fallocate>::operator()(int fd, off_t offset, size_t size) {
+	if(offset < 0 || !size)
+		return EINVAL;
+	if(size > 0xffffffffUL || static_cast<size_t>(offset) > 0xffffffffUL - size)
+		return EFBIG;
+	struct stat st;
+	if(int e = sysdep<Stat>(fsfd_target::fd, fd, nullptr, 0, &st); e)
+		return e;
+	size_t end = static_cast<size_t>(offset) + size;
+	if(end <= static_cast<size_t>(st.st_size))
+		return 0;
+	return sysdep<Ftruncate>(fd, end);
+}
+
+int Sysdeps<Link>::operator()(const char *, const char *) {
+	return EPERM;
+}
+
+int Sysdeps<Linkat>::operator()(int, const char *, int, const char *, int) {
+	return EPERM;
+}
+
 int Sysdeps<Fsync>::operator()(int fd) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_FSYNC, fd);
 	return sc_error(ret);
