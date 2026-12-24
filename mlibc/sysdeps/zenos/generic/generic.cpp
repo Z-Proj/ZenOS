@@ -1642,7 +1642,7 @@ int Sysdeps<Sockname>::operator()(int fd, struct sockaddr *addr, socklen_t max_a
 }
 
 int Sysdeps<GetSockopt>::operator()(int fd, int layer, int number, void *buffer, socklen_t *size) {
-	if(is_inet_socket(fd) && buffer && size) {
+	if(buffer && size) {
 		unsigned int len = *size;
 		long ret = zenos_do_syscall5(ZENOS_SYSCALL_GETSOCKOPT, fd, layer, number,
 				reinterpret_cast<long>(buffer), reinterpret_cast<long>(&len));
@@ -1652,7 +1652,7 @@ int Sysdeps<GetSockopt>::operator()(int fd, int layer, int number, void *buffer,
 		*size = len;
 		return 0;
 	}
-	return ENOSYS;
+	return EFAULT;
 }
 
 int Sysdeps<SetSockopt>::operator()(int fd, int layer, int number, const void *buffer, socklen_t size) {
@@ -1682,6 +1682,38 @@ int Sysdeps<Socketpair>::operator()(int domain, int type_and_flags, int proto, i
 	long ret = zenos_do_syscall3(ZENOS_SYSCALL_UNIX_SOCKETPAIR, domain,
 			type_and_flags, reinterpret_cast<long>(fds));
 	return sc_error(ret);
+}
+
+int Sysdeps<SetScheduler>::operator()(pid_t pid, int policy, const struct sched_param *param) {
+	return sc_error(zenos_do_syscall3(138, pid, policy, reinterpret_cast<long>(param)));
+}
+
+int Sysdeps<GetScheduler>::operator()(pid_t pid, int *policy) {
+	long ret = zenos_do_syscall1(139, pid);
+	int e = sc_error(ret);
+	if(!e)
+		*policy = ret;
+	return e;
+}
+
+int Sysdeps<Mlock>::operator()(const void *addr, size_t length) {
+	return sc_error(zenos_do_syscall2(140, reinterpret_cast<long>(addr), length));
+}
+
+int Sysdeps<Munlock>::operator()(const void *, size_t) {
+	return 0;
+}
+
+int Sysdeps<SetPriority>::operator()(int which, id_t who, int prio) {
+	return sc_error(zenos_do_syscall3(141, which, who, prio));
+}
+
+int Sysdeps<GetPriority>::operator()(int which, id_t who, int *value) {
+	long ret = zenos_do_syscall2(142, which, who);
+	int e = sc_error(ret);
+	if(!e)
+		*value = 20 - ret;
+	return e;
 }
 
 } // namespace mlibc

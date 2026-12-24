@@ -25,6 +25,13 @@
 #include "../drv/keyboard.h"
 #include "../drv/hpet.h"
 #include "signal.h"
+#include "../libk/debug/serial.h"
+
+static inline int task_slice(const task_t *t)
+{
+    int slice = TIME_SLICE * (20 - t->nice) / 20;
+    return slice > 0 ? slice : 1;
+}
 
 static task_t *task_list_head = NULL;
 static uint64_t next_pid = 0;
@@ -663,6 +670,21 @@ static int wait_pid_matches(task_t *waiter, task_t *child, int64_t pid)
     return child->pgid == (uint64_t)(-pid);
 }
 
+static task_t *find_group_waiter_locked(task_t *leader, task_t *child)
+{
+    task_t *t = task_list_head;
+    if (!t)
+        return NULL;
+    do
+    {
+        if (task_vm_owner(t) == leader && t->state != TASK_DEAD && t->waiting_on_pid &&
+            wait_pid_matches(t, child, t->wait_pid_target))
+            return t;
+        t = t->next;
+    } while (t != task_list_head);
+    return NULL;
+}
+
 static void kill_group_locked(task_t *src)
 {
     task_t *leader = task_vm_owner(src);
@@ -797,18 +819,16 @@ static void reap_dead_tasks(void)
 
             if (parent && parent->state != TASK_DEAD && !iter->wait_collected)
             {
-                if (parent->waiting_on_pid)
+                task_t *waiter = find_group_waiter_locked(parent, iter);
+                if (waiter)
                 {
-                    if (wait_pid_matches(parent, iter, parent->wait_pid_target))
-                    {
-                        parent->wait_status = task_wait_status(iter);
-                        parent->wait_result_pid = (pid_t)iter->pid;
-                        parent->wait_pid_target = -1;
-                        parent->waiting_on_pid = 0;
-                        if (parent->state == TASK_BLOCKED)
-                            task_make_ready_locked(parent);
-                        iter->wait_collected = 1;
-                    }
+                    waiter->wait_status = task_wait_status(iter);
+                    waiter->wait_result_pid = (pid_t)iter->pid;
+                    waiter->wait_pid_target = -1;
+                    waiter->waiting_on_pid = 0;
+                    if (waiter->state == TASK_BLOCKED)
+                        task_make_ready_locked(waiter);
+                    iter->wait_collected = 1;
                 }
 
                 if (!iter->wait_collected)
@@ -921,7 +941,7 @@ static void sched_switch_locked(sched_cpu_state_t *cpu_state, task_t *old_task, 
     new_task->running_cpu = (int32_t)cpu_index;
     new_task->last_cpu = (int32_t)cpu_index;
 
-    new_task->time_slice_remaining = new_task->is_idle_task ? 1 : TIME_SLICE;
+    new_task->time_slice_remaining = new_task->is_idle_task ? 1 : task_slice(new_task);
 
     tss_t *tss = gdt_get_tss(cpu_index);
     if (tss)
@@ -971,7 +991,7 @@ void sched_yield(void)
     {
         old_task->state = TASK_READY;
         old_task->running_cpu = -1;
-        old_task->time_slice_remaining = TIME_SLICE;
+        old_task->time_slice_remaining = task_slice(old_task);
     }
     else if (old_task && old_task->state != TASK_DEAD &&
              old_task->running_cpu == (int32_t)cpu_index)
@@ -1122,12 +1142,10 @@ static void wake_parent_for_stop_locked(task_t *t)
     do
     {
         if (p->pid == t->parent_pid)
-        {
             notify_parent_sigchld_locked(p);
-            if (p->waiting_on_pid && p->state == TASK_BLOCKED)
-                task_make_ready_locked(p);
-            break;
-        }
+        if (task_vm_owner(p) && task_vm_owner(p)->pid == t->parent_pid &&
+            p->waiting_on_pid && p->state == TASK_BLOCKED)
+            task_make_ready_locked(p);
         p = p->next;
     } while (p != task_list_head);
 }
@@ -1343,7 +1361,7 @@ void sched_tick(registers_t *irq_regs)
                 sched_yield();
                 return;
             }
-            current->time_slice_remaining = TIME_SLICE;
+            current->time_slice_remaining = task_slice(current);
             return;
         }
 
@@ -1368,7 +1386,7 @@ void sched_tick(registers_t *irq_regs)
         {
             current->state = TASK_READY;
             current->running_cpu = -1;
-            current->time_slice_remaining = TIME_SLICE;
+            current->time_slice_remaining = task_slice(current);
         }
 
         task_t *new_task = get_next_task_locked(cpu_index);
@@ -1747,7 +1765,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
                 continue;
             }
 
-            if (iter->parent_pid != current->pid)
+            if (iter->is_thread || iter->wait_collected || iter->parent_pid != task_tgid(current))
             {
                 iter = iter->next;
                 continue;
@@ -1760,7 +1778,7 @@ int sched_wait_pid(int64_t pid, int *status, int options)
             }
 
             has_child_match = 1;
-            if (iter->state == TASK_DEAD)
+            if (iter->state == TASK_DEAD && iter->group_threads == 0)
             {
                 dead_match = iter;
                 break;
@@ -1865,7 +1883,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     if (!current || syscall_frame_ptr == 0)
     {
         spinlock_release_raw(&process_lock);
-        return -1;
+        return -22;
     }
 
     task_t *parent = current;
@@ -1875,11 +1893,14 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     if (!child)
     {
         spinlock_release_raw(&process_lock);
-        return -1;
+        serial_write_string("ZenOS: fork failed (out of memory)\n");
+        return -12;
     }
     memset(child, 0, sizeof(task_t));
 
     child->parent_pid = task_vm_owner(parent)->pid;
+    child->sched_policy = parent->sched_policy;
+    child->nice = parent->nice;
     child->state = TASK_READY;
     child->time_slice_remaining = TIME_SLICE;
     child->stack_size = parent->stack_size;
@@ -1925,7 +1946,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     {
         kfree(child);
         spinlock_release_raw(&process_lock);
-        return -1;
+        serial_write_string("ZenOS: fork failed (out of memory)\n");
+        return -12;
     }
     syscall_retain_special_user_mappings(child->pml4);
 
@@ -1937,7 +1959,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
         free_page_directory(child->pml4);
         kfree(child);
         spinlock_release_raw(&process_lock);
-        return -1;
+        serial_write_string("ZenOS: fork failed (out of memory)\n");
+        return -12;
     }
 
     child->fd_table = fd_table_clone(parent->fd_table);
@@ -1949,7 +1972,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
         free_page_directory(child->pml4);
         kfree(child);
         spinlock_release_raw(&process_lock);
-        return -1;
+        serial_write_string("ZenOS: fork failed (out of memory)\n");
+        return -12;
     }
 
     child->user_stack = parent->user_stack;
@@ -1980,7 +2004,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
         free_page_directory(child->pml4);
         kfree(child);
         spinlock_release_raw(&process_lock);
-        return -1;
+        serial_write_string("ZenOS: fork failed (task limit)\n");
+        return -11;
     }
 
     child->pinned_cpu = sched_pick_user_cpu_locked();
@@ -2035,6 +2060,8 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
     child->is_thread = 1;
     child->group_leader = leader;
     child->tgid = leader->pid;
+    child->sched_policy = sched_current_task()->sched_policy;
+    child->nice = sched_current_task()->nice;
     child->parent_pid = leader->parent_pid;
     child->state = TASK_READY;
     child->time_slice_remaining = TIME_SLICE;
@@ -2377,7 +2404,7 @@ int sched_setpgid(uint64_t pid, uint64_t pgid)
         t = t->next;
     } while (t != task_list_head);
 
-    if (found && (found == cur || found->parent_pid == cur->pid))
+    if (found && (found == cur || found->parent_pid == task_tgid(cur)))
     {
         if (found->sid != cur->sid || found->pid == found->sid)
             ret = -1;
@@ -2426,4 +2453,49 @@ int64_t sched_setsid(void)
     cur->pgid = cur->pid;
     spinlock_release(&sched_lock);
     return (int64_t)cur->pid;
+}
+
+int sched_policy_of(uint64_t pid, int policy)
+{
+    int ret = -3;
+    uint64_t fl = spinlock_acquire_irqsave(&sched_lock);
+    task_t *t = pid ? find_task_by_pid_locked(pid) : sched_current_task();
+    if (t && t->state != TASK_DEAD)
+    {
+        if (policy >= 0)
+            t->sched_policy = policy;
+        ret = t->sched_policy;
+    }
+    spinlock_release_irqrestore(&sched_lock, fl);
+    return ret;
+}
+
+int sched_nice(int which, uint64_t who, int *nice, int set)
+{
+    int ret = -3, best = 19;
+    uint64_t fl = spinlock_acquire_irqsave(&sched_lock);
+    task_t *cur = sched_current_task();
+    task_t *t = task_list_head;
+    if (which == 0 && !who)
+        who = cur->pid;
+    if (which == 1 && !who)
+        who = cur->pgid;
+    if (t)
+        do
+        {
+            if (!t->is_kernel_task && t->state != TASK_DEAD &&
+                (which == 0 ? t->pid == who : which == 1 ? t->pgid == who : who == 0))
+            {
+                ret = 0;
+                if (set)
+                    t->nice = *nice;
+                else if (t->nice < best)
+                    best = t->nice;
+            }
+            t = t->next;
+        } while (t != task_list_head);
+    spinlock_release_irqrestore(&sched_lock, fl);
+    if (!set && !ret)
+        *nice = best;
+    return ret;
 }

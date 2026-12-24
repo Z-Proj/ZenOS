@@ -27,7 +27,16 @@ PCLIBS = $(foreach p,$(PC),$(shell PKG_CONFIG_LIBDIR=$(USR)/lib/pkgconfig pkg-co
 EXTRA = $(foreach l,intl iconv,$(if $(wildcard $(USR)/lib/lib$(l).a $(USR)/lib/lib$(l).so),-l$(l)))
 STATIC_LIBS = $(filter-out -lc -lm -ldl -lrt -lpthread -lstdc++,$(PCLIBS)) $(EXTRA) $(shell gcc -print-libgcc-file-name)
 
-all: $(LIB)
+ATOMIC := $(USR)/lib/libatomic.so.1
+RT_URL := https://raw.githubusercontent.com/llvm/llvm-project/llvmorg-19.1.0/compiler-rt/lib/builtins
+
+all: $(LIB) $(ATOMIC)
+
+$(ATOMIC):
+	mkdir -p $(WORK)-atomic
+	curl -fsSL -o $(WORK)-atomic/atomic.c $(RT_URL)/atomic.c
+	curl -fsSL -o $(WORK)-atomic/assembly.h $(RT_URL)/assembly.h
+	$(TC)/zenos-cc -shared -O2 -mcx16 -Wl,-soname,libatomic.so.1 $(WORK)-atomic/atomic.c -o $@
 
 $(eval $(call fetch_tar,https://wpewebkit.org/releases/wpewebkit-$(WPE_VER).tar.xz,J))
 
@@ -61,8 +70,10 @@ install: all
 	$(FATMAN) $(VHD) mkdir /usr/lib || true
 	$(FATMAN) $(VHD) mkdir /usr/libexec || true
 	$(FATMAN) $(VHD) mkdir /usr/libexec/wpe-webkit-2.0 || true
-	for f in $(USR)/lib/libWPEWebKit-2.0.so.1 $(USR)/lib/libWPEPlatform-2.0.so.1 $(USR)/libexec/wpe-webkit-2.0/WPE*Process \
-		$(addprefix $(USR)/lib/,libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libgmodule-2.0.so.0 libgthread-2.0.so.0 libintl.so.8); do \
+	$(FATMAN) $(VHD) mkdir /usr/lib/wpe-webkit-2.0 || true
+	$(FATMAN) $(VHD) mkdir /usr/lib/wpe-webkit-2.0/injected-bundle || true
+	for f in $(USR)/lib/libWPEWebKit-2.0.so.1 $(USR)/libexec/wpe-webkit-2.0/WPE*Process $(USR)/lib/wpe-webkit-2.0/injected-bundle/libWPEInjectedBundle.so \
+		$(addprefix $(USR)/lib/,libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libgmodule-2.0.so.0 libgthread-2.0.so.0 libintl.so.8 libatomic.so.1); do \
 		n=$${f#$(USR)/}; \
 		llvm-strip -o $(WORK)/stripped $$f || exit 1; \
 		$(FATMAN) $(VHD) delete /usr/$$n || true; \

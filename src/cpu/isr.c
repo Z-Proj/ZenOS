@@ -155,7 +155,20 @@ static void kernel_exception_screen(registers_t *regs)
         task_t *ut = sched_current_task();
         if (ut && !ut->is_kernel_task)
         {
-            serial_write_string("ZenOS: kernel #PF on user address, killing task\n");
+            snprintf(crash_buf, sizeof(crash_buf),
+                     "ZenOS: kernel #PF on user address, killing %s (pid %d) cr2=0x%016lx rip=0x%016lx err=0x%lx\n",
+                     ut->name, (int)ut->pid, cr2, regs->rip, regs->err_code);
+            serial_write_string(crash_buf);
+            const uint64_t *sp = (const uint64_t *)(regs->userrsp & ~7ULL);
+            const uint64_t *end = (const uint64_t *)((regs->userrsp | 0xfffULL) + 1);
+            for (int hits = 0; !(regs->cs & 3) && sp < end && hits < 16; sp++)
+            {
+                if (*sp < 0xffffffff80000000ULL || *sp >= 0xffffffff80400000ULL)
+                    continue;
+                snprintf(crash_buf, sizeof(crash_buf), "ZenOS:   from 0x%016lx\n", *sp);
+                serial_write_string(crash_buf);
+                hits++;
+            }
             sched_abort_signal(SIGSEGV);
         }
     }

@@ -104,6 +104,8 @@ typedef struct task
     uint64_t stime;
     uint64_t start_tick;
     uint64_t tgid;
+    int sched_policy;
+    int nice;
     struct task *group_leader;
     int group_threads;
     uint8_t is_thread;
@@ -170,6 +172,8 @@ void sched_kill_other_threads(task_t *self);
 uint64_t task_tgid(task_t *t);
 uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count);
 int sched_kill(uint64_t pid);
+int sched_policy_of(uint64_t pid, int policy);
+int sched_nice(int which, uint64_t who, int *nice, int set);
 int sched_wait_pid(int64_t pid, int *status, int options);
 pid_t sched_fork(uint64_t syscall_frame_ptr);
 int sched_signal(uint64_t pid, int sig);

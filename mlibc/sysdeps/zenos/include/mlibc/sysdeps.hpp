@@ -137,7 +137,13 @@ struct ZenosSysdepTags :
 	EpollCtl,
 	EpollPwait,
 	Madvise,
-	VmRemapFlags
+	VmRemapFlags,
+	SetScheduler,
+	GetScheduler,
+	Mlock,
+	Munlock,
+	SetPriority,
+	GetPriority
 {};
 
 template<typename Tag>

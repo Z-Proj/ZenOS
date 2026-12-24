@@ -13,6 +13,7 @@
  * 
  */
 
+#include "../debug/serial.h"
 #include "elf.h"
 #include "../string.h"
 #include "../debug/log.h"
@@ -369,21 +370,21 @@ fail:
 
 static int load_elf_file(const char *filename, uint8_t **elf_data_out, uint32_t *filesize_out)
 {
-    if (!filename || !elf_data_out || !filesize_out) return -1;
+    if (!filename || !elf_data_out || !filesize_out) return -22;
 
     int fd = vfs_open(filename, 0);
-    if (fd < 0) return -1;
+    if (fd < 0) return -2;
 
     uint32_t filesize = vfs_size(fd);
     if (!filesize) {
         vfs_close(fd);
-        return -1;
+        return -5;
     }
 
     uint8_t *elf_data = (uint8_t *)kmalloc(filesize);
     if (!elf_data) {
         vfs_close(fd);
-        return -1;
+        return -12;
     }
 
     uint32_t bytes_read = 0;
@@ -391,7 +392,7 @@ static int load_elf_file(const char *filename, uint8_t **elf_data_out, uint32_t 
     if (read_rc != 0 || bytes_read != filesize) {
         kfree(elf_data);
         vfs_close(fd);
-        return -1;
+        return -5;
     }
 
     vfs_close(fd);
@@ -607,12 +608,13 @@ static int load_elf_path_into_pml4(page_table_t *pml4, const char *filename, uin
     uint8_t *elf_data = NULL;
     uint32_t filesize = 0;
 
-    if (load_elf_file(filename, &elf_data, &filesize) < 0)
-        return -1;
+    int err = load_elf_file(filename, &elf_data, &filesize);
+    if (err < 0)
+        return err;
 
     int rc = load_elf_into_pml4(pml4, elf_data, filesize, base_hint, out);
     kfree(elf_data);
-    return rc;
+    return rc < 0 ? -8 : rc;
 }
 
 int elf_exec(const char *filename, int argc, char **argv)
@@ -802,13 +804,13 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     exec_lock_acquire();
     if (!filename) {
         exec_lock_release();
-        return -1;
+        return -12;
     }
 
     task_t *task = sched_current_task();
     if (!task || task->is_kernel_task || task->is_thread) {
         exec_lock_release();
-        return -1;
+        return -11;
     }
     sched_kill_other_threads(task);
 
@@ -818,13 +820,13 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
 
     if (copy_user_argv(argc, argv, &kargv) < 0) {
         exec_lock_release();
-        return -1;
+        return -14;
     }
 
     if (copy_user_envp(envp, &kenvp, &envc) < 0) {
         free_string_vector(kargv, argc);
         exec_lock_release();
-        return -1;
+        return -14;
     }
 
     char *resolved = NULL;
@@ -846,15 +848,19 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
         exec_lock_release();
-        return -1;
+        return -12;
     }
     elf_load_result_t loaded;
-    if (load_elf_path_into_pml4(new_pml4, filename, 0, &loaded) < 0) {
+    int load_rc = load_elf_path_into_pml4(new_pml4, filename, 0, &loaded);
+    if (load_rc < 0) {
+        serial_write_string("ZenOS: exec failed to load ");
+        serial_write_string(filename);
+        serial_write_string("\n");
         free_page_directory(new_pml4);
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
         exec_lock_release();
-        return -1;
+        return load_rc;
     }
     elf_load_result_t interp_loaded;
     memset(&interp_loaded, 0, sizeof(interp_loaded));
@@ -864,7 +870,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
         exec_lock_release();
-        return -1;
+        return -12;
     }
     if (map_user_stack(new_pml4) < 0) {
         if (interp_loaded.map_end > interp_loaded.map_start)
@@ -874,7 +880,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
         exec_lock_release();
-        return -1;
+        return -12;
     }
     elf_stack_info_t stack_info = {
         .at_phdr = loaded.phdr_addr,
@@ -894,7 +900,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_string_vector(kargv, argc);
         free_string_vector(kenvp, envc);
         exec_lock_release();
-        return -1;
+        return -12;
     }
     free_string_vector(kargv, argc);
     free_string_vector(kenvp, envc);

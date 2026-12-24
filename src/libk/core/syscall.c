@@ -41,6 +41,7 @@
 #include "epoll.h"
 #include "socket.h"
 #include "unix_sock.h"
+#include "../debug/serial.h"
 
 extern void syscall_entry(void);
 
@@ -1604,7 +1605,7 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
 {
     uint64_t ret;
     if (num == SYSCALL_MMAP || num == SYSCALL_MUNMAP || num == SYSCALL_MPROTECT ||
-        num == SYSCALL_BRK || num == SYSCALL_SBRK)
+        num == SYSCALL_BRK || num == SYSCALL_SBRK || num == SYSCALL_MLOCK)
     {
         uint64_t fl = spinlock_acquire_irqsave(&user_vm_lock);
         ret = syscall_dispatch(num, arg1, arg2, arg3, arg4, arg5, frame_ptr);
@@ -1619,6 +1620,27 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
             signal_deliver_on_return(cur, (uint64_t *)frame_ptr, &ret);
     }
     return ret;
+}
+
+static int user_dst_ok(const char *what, const void *buf, uint64_t len)
+{
+    task_t *cur = sched_current_task();
+    uint64_t start = (uint64_t)buf, end = start + len;
+    if (!len)
+        return 1;
+    if (!cur || !cur->pml4 || end < start || end > 0x800000000000ULL)
+        return 0;
+    for (uint64_t v = start & ~(uint64_t)(PAGE_SIZE - 1); v < end; v += PAGE_SIZE)
+    {
+        if (vm_user_phys(cur->pml4, v, 1))
+            continue;
+        char line[256];
+        snprintf(line, sizeof(line), "ZenOS: EFAULT in %s pid=%d buf=0x%016lx len=%lu bad=0x%016lx pte=0x%lx\n",
+                 what, (int)cur->pid, start, len, v, vm_get_pte(cur->pml4, v));
+        serial_write_string(line);
+        return 0;
+    }
+    return 1;
 }
 
 static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
@@ -1917,6 +1939,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
                 d->read(kbuf, chunk, &got);
                 if (got == 0)
                     break;
+                if (!user_dst_ok("read dev", (uint8_t *)buffer + total, got))
+                {
+                    kfree(kbuf);
+                    return -14;
+                }
                 memcpy((uint8_t *)buffer + total, kbuf, got);
                 total += got;
             }
@@ -1953,6 +1980,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             }
             if (bytes_read == 0)
                 break;
+            if (!user_dst_ok("read file", ubuf + total, bytes_read))
+            {
+                kfree(kbuf);
+                return -14;
+            }
             memcpy(ubuf + total, kbuf, bytes_read);
             total += bytes_read;
             if (bytes_read < chunk)
@@ -3899,18 +3931,87 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         int opt = (int)arg3;
         int *val = (int *)arg4;
         uint32_t *vlen = (uint32_t *)arg5;
-        if (!z)
-            return (uint64_t)(int64_t)-88;
         if (!val || !vlen || *vlen < sizeof(int))
             return (uint64_t)(int64_t)-22;
         int out = 0;
-        if (level == 1 && opt == 4)
+        if (!z)
+        {
+            task_t *cur = sched_current_task();
+            int fd = (int)arg1;
+            if (!cur || !cur->fd_table || fd < 0 || fd >= TASK_MAX_FDS || !cur->fd_table->entries[fd].used)
+                return (uint64_t)(int64_t)-9;
+            if (cur->fd_table->entries[fd].type != FD_UNIX_SOCK)
+                return (uint64_t)(int64_t)-88;
+            unix_sock_t *u = cur->fd_table->entries[fd].usock;
+            if (level != 1)
+                return (uint64_t)(int64_t)-92;
+            if (opt == 3)
+                out = u->type == UNIX_SOCK_STREAM ? 1 : u->type == UNIX_SOCK_DGRAM ? 2 : 5;
+            else if (opt == 39)
+                out = 1;
+            else if (opt == 30)
+                out = u->acceptconn;
+            else if (opt == 7 || opt == 8)
+                out = UNIX_BUF_SIZE;
+            else if (opt != 4 && opt != 38)
+                return (uint64_t)(int64_t)-92;
+        }
+        else if (level == 1 && opt == 4)
             out = zsock_take_error(z);
         else if (level == 1 && opt == 3)
             out = 1;
         *val = out;
         *vlen = sizeof(int);
         return 0;
+    }
+
+    case SYSCALL_SCHED_SETSCHEDULER:
+    {
+        int policy = (int)arg2 & ~0x40000000;
+        const int *prio = (const int *)arg3;
+        if (!prio || (int64_t)arg1 < 0)
+            return (uint64_t)(int64_t)-22;
+        if (policy == 1 || policy == 2)
+            return (uint64_t)(int64_t)-1;
+        if ((policy != 0 && policy != 3 && policy != 5) || *prio != 0)
+            return (uint64_t)(int64_t)-22;
+        int r = sched_policy_of(arg1, policy);
+        return (uint64_t)(int64_t)(r < 0 ? r : 0);
+    }
+
+    case SYSCALL_SCHED_GETSCHEDULER:
+        return (uint64_t)(int64_t)sched_policy_of(arg1, -1);
+
+    case SYSCALL_MLOCK:
+    {
+        task_t *cur = sched_current_task();
+        uint64_t start = arg1 & ~(uint64_t)(PAGE_SIZE - 1);
+        uint64_t end = arg1 + arg2;
+        if (!cur || !cur->pml4 || end < arg1 || end > 0x800000000000ULL)
+            return (uint64_t)(int64_t)-22;
+        for (uint64_t v = start; v < end; v += PAGE_SIZE)
+        {
+            uint64_t e = vm_get_pte(cur->pml4, v);
+            if (!(e & (PAGE_PRESENT | PAGE_LAZY)) || (e & PAGE_PROTNONE) ||
+                !vm_user_phys(cur->pml4, v, !!(e & (PAGE_WRITABLE | PAGE_COW))))
+                return (uint64_t)(int64_t)-12;
+        }
+        return 0;
+    }
+
+    case SYSCALL_SETPRIORITY:
+    case SYSCALL_GETPRIORITY:
+    {
+        int which = (int)arg1;
+        int set = num == SYSCALL_SETPRIORITY;
+        int nice = set ? (int)arg3 : 0;
+        if (which < 0 || which > 2)
+            return (uint64_t)(int64_t)-22;
+        nice = nice < -20 ? -20 : nice > 19 ? 19 : nice;
+        int r = sched_nice(which, arg2, &nice, set);
+        if (r < 0)
+            return (uint64_t)(int64_t)r;
+        return set ? 0 : (uint64_t)(20 - nice);
     }
 
     case SYSCALL_POLL:
@@ -4875,6 +4976,13 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             uint64_t n = iov[i].len;
             if (n > (uint64_t)r - off)
                 n = (uint64_t)r - off;
+            if (!user_dst_ok("recvmsg", iov[i].base, n))
+            {
+                for (uint32_t j = 0; j < got; j++)
+                    fd_entry_release(&ents[j]);
+                kfree(kbuf);
+                return -14;
+            }
             memcpy(iov[i].base, kbuf + off, n);
             off += n;
         }
