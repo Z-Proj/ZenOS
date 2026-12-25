@@ -1,4 +1,4 @@
-name: ZenOS Build Check
+name: Zen Userspace Build Check
 
 permissions:
   contents: write
@@ -10,7 +10,7 @@ on:
     branches: [ "main" ]
 
 jobs:
-  build:
+  userland:
     runs-on: ubuntu-latest
 
     steps:
@@ -30,7 +30,12 @@ jobs:
           gdb socat cargo ruby unifdef \
           libglib2.0-dev libglib2.0-bin \
           python3-mako python3-yaml python3-packaging \
-          zlib1g-dev
+          zlib1g-dev ccache
+
+    - name: ccache
+      uses: hendrikmuhs/ccache-action@v1
+      with:
+        key: zenos-userland
 
     - name: Creating disks...
       run: make fat disks -j$(nproc) 2>&1
@@ -38,25 +43,16 @@ jobs:
     - name: Building mlibc...
       run: make mlibc -j$(nproc) 2>&1
 
-    - name: Building the kernel...
-      run: make ZenOS.iso -j$(nproc) 2>&1
+    - name: Cache userland temp
+      uses: actions/cache@v4
+      with:
+        path: userland/temp
+        key: userland-temp-${{ github.sha }}
+        restore-keys: |
+          userland-temp-
 
     - name: Building and initializing userland...
       run: make init user -j$(nproc) 2>&1
-
-    - name: Upload ISO
-      uses: actions/upload-artifact@v4
-      with:
-        name: ZenOS.iso
-        path: ZenOS.iso
-        if-no-files-found: error
-
-    - name: Upload VHD
-      uses: actions/upload-artifact@v4
-      with:
-        name: ZenOS.vhd
-        path: ZenOS.vhd
-        if-no-files-found: error
 
     - name: Collecting packages...
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'
