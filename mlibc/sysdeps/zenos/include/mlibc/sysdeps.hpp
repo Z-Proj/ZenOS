@@ -148,7 +148,8 @@ struct ZenosSysdepTags :
 	Mlock,
 	Munlock,
 	SetPriority,
-	GetPriority
+	GetPriority,
+	GetRusage
 {};
 
 template<typename Tag>

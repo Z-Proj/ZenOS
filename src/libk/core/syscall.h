@@ -148,6 +148,7 @@
 #define SYSCALL_MLOCK            140
 #define SYSCALL_SETPRIORITY      141
 #define SYSCALL_GETPRIORITY      142
+#define SYSCALL_GETRUSAGE        143
 
 #endif
 #ifndef ZEN_TCXONC

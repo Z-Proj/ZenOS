@@ -189,6 +189,7 @@ int64_t sched_setsid(void);
 void sched_set_active_pml4(page_table_t *pml4);
 extern void task_switch(registers_t *old_regs, registers_t *new_regs);
 
+void sched_cpu_usage(int thread_only, uint64_t *utime, uint64_t *stime);
 void task_debug_note(task_t *task, const char *what, const char *text, int value);
 
 #endif

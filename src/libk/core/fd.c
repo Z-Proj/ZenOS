@@ -145,7 +145,7 @@ int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
         if (!src->file)
             return -1;
         dst->file = src->file;
-        dst->file->refcount++;
+        __atomic_add_fetch(&dst->file->refcount, 1, __ATOMIC_SEQ_CST);
     } else if (src->type == FD_DIR) {
         if (!src->dir)
             return -1;

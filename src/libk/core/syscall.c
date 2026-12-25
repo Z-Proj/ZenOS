@@ -3979,6 +3979,25 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         return 0;
     }
 
+    case SYSCALL_GETRUSAGE:
+    {
+        int who = (int)arg1;
+        int64_t *out = (int64_t *)arg2;
+        task_t *cur = sched_current_task();
+        if (who < -1 || who > 1)
+            return (uint64_t)(int64_t)-22;
+        if (!cur || !user_range_mapped(cur, (uint64_t)out, 4 * sizeof(int64_t)))
+            return (uint64_t)(int64_t)-14;
+        uint64_t ut = 0, st = 0;
+        if (who != -1)
+            sched_cpu_usage(who == 1, &ut, &st);
+        out[0] = (int64_t)(ut / SCHED_HZ);
+        out[1] = (int64_t)(ut % SCHED_HZ * 1000000 / SCHED_HZ);
+        out[2] = (int64_t)(st / SCHED_HZ);
+        out[3] = (int64_t)(st % SCHED_HZ * 1000000 / SCHED_HZ);
+        return 0;
+    }
+
     case SYSCALL_SETPRIORITY:
     case SYSCALL_GETPRIORITY:
     {

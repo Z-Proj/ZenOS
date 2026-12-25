@@ -273,11 +273,11 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 3G \
+	-m 4G \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
-	-smp 2 \
+	-smp 4 \
 	-serial stdio \
 	-netdev user,id=net0 \
 	-display sdl,grab-mod=rctrl \
@@ -302,7 +302,7 @@ qemuExtended:
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
-	-smp 6 \
+	-smp 8 \
 	-serial stdio \
 	-netdev user,id=net0 \
 	-display sdl,grab-mod=rctrl \

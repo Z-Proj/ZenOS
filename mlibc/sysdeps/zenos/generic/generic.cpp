@@ -1276,6 +1276,12 @@ int Sysdeps<Kill>::operator()(int pid, int signal) {
 	return sc_error(ret);
 }
 
+int Sysdeps<GetRusage>::operator()(int scope, struct rusage *usage) {
+	memset(usage, 0, sizeof(*usage));
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_GETRUSAGE, scope, reinterpret_cast<long>(usage));
+	return sc_error(ret);
+}
+
 int Sysdeps<Uname>::operator()(struct utsname *buf) {
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_UNAME, reinterpret_cast<long>(buf));
 	return sc_error(ret);

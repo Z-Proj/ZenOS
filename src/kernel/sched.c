@@ -2185,6 +2185,33 @@ static int sig_default_stops(int sig)
     return sig == SIGSTOP || sig == SIGTSTP || sig == SIGTTIN || sig == SIGTTOU;
 }
 
+void sched_cpu_usage(int thread_only, uint64_t *utime, uint64_t *stime)
+{
+    *utime = 0;
+    *stime = 0;
+    task_t *cur = sched_current_task();
+    if (!cur)
+        return;
+    if (thread_only)
+    {
+        *utime = cur->utime;
+        *stime = cur->stime;
+        return;
+    }
+    spinlock_acquire(&sched_lock);
+    task_t *t = task_list_head;
+    do
+    {
+        if (task_tgid(t) == task_tgid(cur))
+        {
+            *utime += t->utime;
+            *stime += t->stime;
+        }
+        t = t->next;
+    } while (t != task_list_head);
+    spinlock_release(&sched_lock);
+}
+
 int sched_signal(uint64_t pid, int sig)
 {
     if (sig < 0 || sig >= NSIG)
