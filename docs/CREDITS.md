@@ -45,12 +45,14 @@
 - [libsoup](https://gitlab.gnome.org/GNOME/libsoup) — HTTP client and server library.
 - [GLib Networking](https://gitlab.gnome.org/GNOME/glib-networking) — TLS and proxy support for GLib.
 - [libdrm](https://gitlab.freedesktop.org/mesa/drm) — Direct Rendering Manager userspace library.
-- [LLVM](https://github.com/llvm/llvm-project) — JIT compiler backend used by llvmpipe.
-- [Mesa](https://gitlab.freedesktop.org/mesa/mesa) — OpenGL, OpenGL ES and EGL implementation, with the llvmpipe software rasterizer.
-- [libepoxy](https://github.com/anholt/libepoxy) — OpenGL function pointer management.
+- [LLVM](https://github.com/llvm/llvm-project) — JIT compiler backend used by LLVMpipe.
+- [Mesa](https://gitlab.freedesktop.org/mesa/mesa) — OpenGL, OpenGL ES and EGL implementation, with the llvmpipe software rasterizer
+- [libepoxy](https://github.com/anholt/libepoxy) — OpenGL function pointer mgmt
 - [libxkbcommon](https://github.com/xkbcommon/libxkbcommon) — Keyboard keymap handling.
 - [Fontconfig](https://www.freedesktop.org/wiki/Software/fontconfig/) — Font discovery and configuration.
-- [WPE WebKit](https://wpewebkit.org/) — Embeddable web engine.
+- [WPE WebKit](https://wpewebkit.org/) — Embeddable web engine
+- [GStreamer](https://gstreamer.freedesktop.org/) — Multimedia framework used for web audio and video.
+- [compiler-rt](https://github.com/llvm/llvm-project) — Atomic builtins (libatomic)
 
 ### Build Tools:
 

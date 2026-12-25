@@ -6,6 +6,8 @@
 #include <glib/gstdio.h>
 #include <wpe/webkit.h>
 #include <wpe/headless/wpe-headless.h>
+#include <sqlite3.h>
+#include <unistd.h>
 
 #include "../../userlib.h"
 #include "nk_harp.h"
@@ -809,6 +811,77 @@ static void present(void)
     harp_flush(nh->win);
 }
 
+static int db_corrupt(const char *path)
+{
+    if (!g_str_has_suffix(path, ".sqlite") && !g_str_has_suffix(path, ".sqlite3") &&
+        !g_str_has_suffix(path, ".db"))
+        return 0;
+    sqlite3 *db = NULL;
+    sqlite3_stmt *st = NULL;
+    int bad = 0;
+    if (sqlite3_open_v2(path, &db, SQLITE_OPEN_READWRITE, NULL) == SQLITE_OK)
+    {
+        int rc = sqlite3_prepare_v2(db, "PRAGMA quick_check(1)", -1, &st, NULL);
+        if (rc == SQLITE_OK)
+            rc = sqlite3_step(st);
+        if (rc == SQLITE_ROW)
+        {
+            const char *res = (const char *)sqlite3_column_text(st, 0);
+            bad = res && strcmp(res, "ok");
+        }
+        else
+            bad = rc == SQLITE_CORRUPT || rc == SQLITE_NOTADB;
+    }
+    sqlite3_finalize(st);
+    sqlite3_close(db);
+    if (bad)
+        fprintf(stderr, "surf: corrupt database %s\n", path);
+    return bad;
+}
+
+static int tree_corrupt(const char *path)
+{
+    if (g_file_test(path, G_FILE_TEST_IS_SYMLINK))
+        return 0;
+    if (!g_file_test(path, G_FILE_TEST_IS_DIR))
+        return db_corrupt(path);
+    GDir *dir = g_dir_open(path, 0, NULL);
+    if (!dir)
+        return 0;
+    int bad = 0;
+    const char *name;
+    while (!bad && (name = g_dir_read_name(dir)))
+    {
+        char *child = g_build_filename(path, name, NULL);
+        bad = tree_corrupt(child);
+        g_free(child);
+    }
+    g_dir_close(dir);
+    return bad;
+}
+
+static void tree_remove(const char *path)
+{
+    if (!g_file_test(path, G_FILE_TEST_IS_SYMLINK) && g_file_test(path, G_FILE_TEST_IS_DIR))
+    {
+        GDir *dir = g_dir_open(path, 0, NULL);
+        if (dir)
+        {
+            const char *name;
+            GPtrArray *children = g_ptr_array_new_with_free_func(g_free);
+            while ((name = g_dir_read_name(dir)))
+                g_ptr_array_add(children, g_build_filename(path, name, NULL));
+            g_dir_close(dir);
+            for (guint i = 0; i < children->len; i++)
+                tree_remove(g_ptr_array_index(children, i));
+            g_ptr_array_free(children, TRUE);
+        }
+        rmdir(path);
+    }
+    else
+        unlink(path);
+}
+
 int main(void)
 {
     if (!harp_online())
@@ -838,6 +911,12 @@ int main(void)
     char *data = g_build_filename(g_get_user_data_dir(), "surf", NULL);
     char *cache = g_build_filename(g_get_user_cache_dir(), "surf", NULL);
     char *cookies = g_build_filename(data, "cookies.sqlite", NULL);
+    if (tree_corrupt(data) || tree_corrupt(cache))
+    {
+        fprintf(stderr, "surf: wiping browser data\n");
+        tree_remove(data);
+        tree_remove(cache);
+    }
     g_mkdir_with_parents(data, 0700);
     session = webkit_network_session_new(data, cache);
     webkit_cookie_manager_set_persistent_storage(webkit_network_session_get_cookie_manager(session),
