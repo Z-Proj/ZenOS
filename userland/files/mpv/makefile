@@ -10,6 +10,8 @@ MPV := $(WORK)/mpv
 ASS := $(WORK)/libass
 FRIBIDI := $(WORK)/fribidi
 PFX := $(WORK)/prefix
+LUA_VER ?= 5.2.4
+LUA := $(WORK)/lua
 SDLP := $(USERLAND_DIR)/temp/ffplay/sdlp
 CROSS := $(WORK)/cross.ini
 PC := $(PFX)/lib/pkgconfig:$(SDLP)/lib/pkgconfig:$(USR)/lib/pkgconfig
@@ -19,6 +21,18 @@ MESON := PKG_CONFIG_LIBDIR=$(PC) meson setup --cross-file $(CROSS) --buildtype=r
 get = mkdir -p $(2) && curl -fsSL $(GH)/$(1)/archive/refs/tags/$(3).tar.gz | tar -xz -C $(2) --strip-components=1
 
 all: $(MPV)/build/mpv
+
+$(PFX)/lib/liblua.a:
+	mkdir -p $(LUA)
+	curl -fsSL https://www.lua.org/ftp/lua-$(LUA_VER).tar.gz | tar -xz -C $(LUA) --strip-components=1
+	$(MAKE) -C $(LUA)/src liblua.a \
+		CC="$(TC)/zenos-cc" AR="llvm-ar rcu" RANLIB="llvm-ranlib" \
+		MYCFLAGS="--sysroot=$(MLIBC_SYSROOT) -isystem $(MLIBC_USR)/include -D_DEFAULT_SOURCE"
+	mkdir -p $(PFX)/lib $(PFX)/include
+	cp $(LUA)/src/liblua.a $(PFX)/lib/
+	cp $(LUA)/src/lua.h $(LUA)/src/luaconf.h $(LUA)/src/lualib.h $(LUA)/src/lauxlib.h $(PFX)/include/
+	mkdir -p $(PFX)/lib/pkgconfig
+	printf 'prefix=%s\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: Lua\nDescription: Lua\nVersion: 5.2.4\nLibs: -L$${libdir} -llua -lm\nCflags: -I$${includedir}\n' "$(PFX)" > $(PFX)/lib/pkgconfig/lua.pc
 
 $(WORK)/.src:
 	$(call get,mpv-player/mpv,$(MPV),$(MPV_VER))
@@ -55,13 +69,13 @@ $(PFX)/lib/libass.a: $(PFX)/lib/libfribidi.a $(USR)/lib/libharfbuzz.a
 		-Dcheckasm=disabled -Dlibunibreak=disabled $(ASS)/build $(ASS)
 	ninja -C $(ASS)/build install
 
-$(MPV)/build/mpv: $(USR)/lib/libavcodec.so $(PFX)/lib/libass.a $(SDLP)/lib/libSDL2.a $(USR)/lib/libz.a zen_main.c makefile
+$(MPV)/build/mpv: $(USR)/lib/libavcodec.so $(PFX)/lib/libass.a $(SDLP)/lib/libSDL2.a $(USR)/lib/libz.a $(PFX)/lib/liblua.a zen_main.c makefile
 	rm -rf $(MPV)/build
 	cp zen_main.c $(MPV)/osdep/main-fn-unix.c
 	$(MESON) --prefix=/usr --sysconfdir=/etc -Dc_args="-D_DEFAULT_SOURCE -I$(USERLAND_DIR)/include" \
 		-Dc_link_args="-L$(USR)/lib -Wl,--start-group,-lc++,-lc++abi,-lunwind,--end-group" \
 		-Dsdl2=enabled -Dsdl2-video=enabled -Dsdl2-audio=enabled -Dsdl2-gamepad=disabled \
-		-Dgl=disabled -Dlua=disabled -Djavascript=disabled -Dx11=disabled -Dwayland=disabled \
+		-Dgl=disabled -Dlua=enabled -Djavascript=disabled -Dx11=disabled -Dwayland=disabled \
 		-Ddrm=disabled -Dvulkan=disabled -Dlibplacebo=disabled -Dalsa=disabled -Diconv=disabled \
 		-Duchardet=disabled -Dlibarchive=disabled -Dlcms2=disabled -Djpeg=disabled \
 		-Dmanpage-build=disabled $(MPV)/build $(MPV)
