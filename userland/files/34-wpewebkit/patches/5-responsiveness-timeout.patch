@@ -1,0 +1,13 @@
+diff --git a/Source/WebKit/UIProcess/ResponsivenessTimer.h b/Source/WebKit/UIProcess/ResponsivenessTimer.h
+index cd7527e5..4d6aeb30 100644
+--- a/Source/WebKit/UIProcess/ResponsivenessTimer.h
++++ b/Source/WebKit/UIProcess/ResponsivenessTimer.h
+@@ -49,7 +49,7 @@ public:
+         virtual bool mayBecomeUnresponsive() = 0;
+     };
+ 
+-    static constexpr Seconds defaultResponsivenessTimeout = 3_s;
++    static constexpr Seconds defaultResponsivenessTimeout = 30_s;
+     static Ref<ResponsivenessTimer> create(ResponsivenessTimer::Client&, Seconds responsivenessTimeout);
+     ~ResponsivenessTimer();
+ 

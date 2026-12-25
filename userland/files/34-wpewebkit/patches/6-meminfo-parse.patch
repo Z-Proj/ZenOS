@@ -1,0 +1,18 @@
+diff --git a/Source/WebKit/UIProcess/linux/MemoryPressureMonitor.cpp b/Source/WebKit/UIProcess/linux/MemoryPressureMonitor.cpp
+index 320b4697..e59c98ed 100644
+--- a/Source/WebKit/UIProcess/linux/MemoryPressureMonitor.cpp
++++ b/Source/WebKit/UIProcess/linux/MemoryPressureMonitor.cpp
+@@ -251,10 +251,11 @@ static int systemMemoryUsedAsPercentage(FILE* memInfoFile, FILE* zoneInfoFile, C
+     size_t memoryAvailable, memoryTotal, memoryFree, activeFile, inactiveFile, slabReclaimable;
+     memoryAvailable = memoryTotal = memoryFree = activeFile = inactiveFile = slabReclaimable = notSet;
+ 
+-    while (!feof(memInfoFile)) {
++    char line[VALUE_BUFFER_SIZE];
++    while (fgets(line, sizeof(line), memInfoFile)) {
+         char token[MEMINFO_TOKEN_BUFFER_SIZE + 1] = { 0 };
+         size_t amount;
+-        if (fscanf(memInfoFile, "%" STRINGIFY(MEMINFO_TOKEN_BUFFER_SIZE) "s%zukB", token, &amount) != 2)
++        if (sscanf(line, "%" STRINGIFY(MEMINFO_TOKEN_BUFFER_SIZE) "s %zu", token, &amount) != 2)
+             continue;
+         if (!strcmp(token, "MemTotal:"))
+             memoryTotal = amount;

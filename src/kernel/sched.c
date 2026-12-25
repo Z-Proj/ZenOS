@@ -13,6 +13,7 @@
  * 
  */
 
+#include "../drv/local_apic.h"
 #include "sched.h"
 #include "../drv/vga.h"
 #include "../libk/core/mem.h"
@@ -100,6 +101,22 @@ typedef struct
 } sched_cpu_state_t;
 
 static sched_cpu_state_t sched_cpu_state[MAX_CPUS];
+static volatile uint32_t kick_pending;
+
+static void kick_idle_cpu(void)
+{
+    uint32_t n = smp_cpu_count();
+    for (uint32_t c = 0; c < n && c < MAX_CPUS; c++)
+    {
+        task_t *t = sched_cpu_state[c].current_task;
+        if (!t || !t->is_idle_task)
+            continue;
+        if (__atomic_fetch_or(&kick_pending, 1u << c, __ATOMIC_SEQ_CST) & (1u << c))
+            continue;
+        LocalApicSendFixed((int)smp_cpu_info(c)->lapic_id, SCHED_IPI_VECTOR);
+        return;
+    }
+}
 
 static sched_cpu_state_t *sched_get_cpu_state(uint32_t cpu_index)
 {
@@ -152,9 +169,19 @@ static task_t *sched_current_task_for_cpu(uint32_t cpu_index)
     return sched_get_cpu_state(cpu_index)->current_task;
 }
 
+void sched_kick_idle(void)
+{
+    kick_idle_cpu();
+}
+
 static void sched_ipi_handler(registers_t *regs)
 {
-    sched_tick(regs);
+    (void)regs;
+    uint32_t cpu = smp_current_cpu_index();
+    __atomic_and_fetch(&kick_pending, ~(1u << cpu), __ATOMIC_SEQ_CST);
+    task_t *t = sched_get_cpu_state(cpu)->current_task;
+    if (scheduler_enabled && t && t->is_idle_task)
+        sched_yield();
 }
 
 static void idle_task_loop(void)
@@ -1654,6 +1681,7 @@ uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count)
             iter->futex_woken = 1;
             iter->futex_wait_addr = 0;
             task_make_ready_locked(iter);
+            kick_idle_cpu();
             woken++;
             if (woken >= count)
                 break;

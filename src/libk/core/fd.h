@@ -109,6 +109,10 @@ typedef struct pipe_buf
     int writers;
     int refcount;
     spinlock_t lock;
+    int is_proc;
+    int proc_type;
+    int proc_file;
+    uint64_t proc_pid;
 } pipe_buf_t;
 
 typedef struct fd_dir

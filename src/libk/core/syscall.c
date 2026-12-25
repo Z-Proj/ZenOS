@@ -2141,7 +2141,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         fd_entry_t *e = &cur->fd_table->entries[fd];
         if (!e->used)
             return -9;
-        if (e->type != FD_FILE && e->type != FD_SHM)
+        if (e->type != FD_FILE && e->type != FD_SHM && !(e->type == FD_PIPE_READ && e->pipe && e->pipe->is_proc))
             return -29;
         return vfs_lseek_entry(e, offset, whence);
     }

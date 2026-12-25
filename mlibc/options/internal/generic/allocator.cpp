@@ -5,6 +5,7 @@
 #include <frg/eternal.hpp>
 #include <mlibc/all-sysdeps.hpp>
 #include <mlibc/allocator.hpp>
+#include <mlibc/lock.hpp>
 #include <internal-config.h>
 
 #if !MLIBC_DEBUG_ALLOCATOR
@@ -32,13 +33,55 @@ MemoryAllocator &getAllocator() {
 // VirtualAllocator
 // --------------------------------------------------------
 
+namespace {
+	constexpr size_t cacheSlots = 64;
+	constexpr size_t cacheMaxEntry = 4 * 1024 * 1024;
+	constexpr size_t cacheMaxTotal = 32 * 1024 * 1024;
+
+	struct CachedRegion {
+		uintptr_t address;
+		size_t length;
+	};
+
+	constinit CachedRegion cachedRegions[cacheSlots]{};
+	constinit size_t cachedTotal = 0;
+	constinit FutexLock cacheLock;
+}
+
 uintptr_t VirtualAllocator::map(size_t length) {
+	cacheLock.lock();
+	for (auto &region : cachedRegions) {
+		if (region.length != length)
+			continue;
+		uintptr_t address = region.address;
+		region = {0, 0};
+		cachedTotal -= length;
+		cacheLock.unlock();
+		return address;
+	}
+	cacheLock.unlock();
+
 	void *ptr;
 	__ensure(!mlibc::sysdep<AnonAllocate>(length, &ptr));
 	return (uintptr_t)ptr;
 }
 
 void VirtualAllocator::unmap(uintptr_t address, size_t length) {
+	if (length <= cacheMaxEntry) {
+		cacheLock.lock();
+		if (cachedTotal + length <= cacheMaxTotal) {
+			for (auto &region : cachedRegions) {
+				if (region.length)
+					continue;
+				region = {address, length};
+				cachedTotal += length;
+				cacheLock.unlock();
+				return;
+			}
+		}
+		cacheLock.unlock();
+	}
+
 	__ensure(!mlibc::sysdep<AnonFree>((void *)address, length));
 }
 

@@ -515,6 +515,46 @@ static int proc_fill(const pnode_t *node, char *buf, uint32_t cap)
     return (int)o.len;
 }
 
+int procfs_seek(struct pipe_buf *pb, int32_t offset, int whence)
+{
+    if (whence == 1)
+    {
+        if (offset == 0)
+            return (int)pb->read_pos;
+        offset += (int32_t)pb->read_pos;
+    }
+    else if (whence != 0)
+        return -22;
+    if (offset < 0)
+        return -22;
+
+    char *tmp = (char *)kmalloc(PROC_PAGE);
+    if (!tmp)
+        return -12;
+    pnode_t node;
+    memset(&node, 0, sizeof(node));
+    node.type = (pnode_type_t)pb->proc_type;
+    node.file = pb->proc_file;
+    node.pid = pb->proc_pid;
+    int len = proc_fill(&node, tmp, PROC_PAGE);
+    if (len < 0)
+    {
+        kfree(tmp);
+        return -3;
+    }
+    if (offset > len)
+        offset = len;
+
+    uint64_t flags = spinlock_acquire_irqsave(&pb->lock);
+    memcpy(pb->data, tmp, (size_t)len);
+    pb->read_pos = (uint32_t)offset;
+    pb->write_pos = (uint32_t)len % sizeof(pb->data);
+    pb->count = (uint32_t)(len - offset);
+    spinlock_release_irqrestore(&pb->lock, flags);
+    kfree(tmp);
+    return offset;
+}
+
 static int procfs_open(void *fs_data, const char *path, int write, fd_entry_t *out)
 {
     (void)fs_data;
@@ -553,6 +593,10 @@ static int procfs_open(void *fs_data, const char *path, int write, fd_entry_t *o
     pb->writers = 0;
     pb->write_closed = 1;
     pb->refcount = 1;
+    pb->is_proc = 1;
+    pb->proc_type = node.type;
+    pb->proc_file = node.file;
+    pb->proc_pid = node.pid;
 
     out->type = FD_PIPE_READ;
     out->used = 1;

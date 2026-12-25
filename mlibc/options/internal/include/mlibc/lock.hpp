@@ -27,6 +27,14 @@ struct alignas(4) FutexLockImpl {
 		unsigned int this_tid = mlibc::this_tid();
 		unsigned int expected = 0;
 
+		for(int spin = 0; spin < 128; spin++) {
+			if(!__atomic_load_n(&_state, __ATOMIC_RELAXED))
+				break;
+			if((__atomic_load_n(&_state, __ATOMIC_RELAXED) & ownerMask) == this_tid)
+				break;
+			__builtin_ia32_pause();
+		}
+
 		while(true) {
 			if(!expected) {
 				// Try to take the mutex here.

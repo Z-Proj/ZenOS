@@ -10,7 +10,7 @@ $(eval $(call fetch_tar,$(GH)/openssl/openssl/releases/download/openssl-$(SSL_VE
 
 $(LIB): $(WORK)/.src
 	cd $(WORK) && ./Configure linux-x86_64 CC=$(TC)/zenos-cc AR=llvm-ar RANLIB=llvm-ranlib \
-		no-shared no-asm no-tests no-docs no-async no-dso no-engine no-afalgeng no-ktls no-ui-console \
+		no-shared no-tests no-docs no-async no-dso no-engine no-afalgeng no-ktls no-ui-console \
 		-fPIC -O2 --prefix=$(USR) --openssldir=/certs --libdir=lib
 	$(MAKE) -C $(WORK) -j$(JOBS) build_libs
 	$(MAKE) -C $(WORK) install_dev

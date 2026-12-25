@@ -151,6 +151,7 @@ void sched_backoff(int *spins);
 uint32_t sched_io_seq(void);
 void sched_wait_io(uint32_t seq, uint32_t timeout_ms);
 void sched_wake_io(void);
+void sched_kick_idle(void);
 void sched_stop_current(void);
 void sched_reap_drain(void);
 uint64_t sched_now_ticks(void);

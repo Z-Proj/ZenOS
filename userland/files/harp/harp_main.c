@@ -989,10 +989,12 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "# path;color;label;args;icon;dock;name\n");
     fprintf(fp, "%s/bin/console;0x2F6FED;CON;;Console;1;Console\n", drive_root);
     fprintf(fp, "%s/bin/classicube;0x191970;MC;;ClassiCube;1;ClassiCube\n", drive_root);
-    fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;1;Netsurf\n", drive_root);
+    fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;0;Netsurf\n", drive_root);
+    fprintf(fp, "%s/bin/surf;0x2D7FF9;SRF;;Surf;0;Surf\n", drive_root);
     fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
     fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);
-    fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;1;DOOM\n", drive_root);
+    fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;0;DOOM\n", drive_root);
+    fprintf(fp, "%s/bin/gltri;0xD62828;TST;;GLTri;0;GLTri\n", drive_root);
     fprintf(fp, "%s/bin/quake;0x8B4513;QKE;;Quake;1;Quake\n", drive_root);
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;1;Typer\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;1;Calculator\n", drive_root);

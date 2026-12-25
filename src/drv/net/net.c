@@ -218,6 +218,15 @@ static int drain_rx(void)
     return n;
 }
 
+void net_rx_irq(void)
+{
+    if (!net_ready)
+        return;
+    uint64_t fl = lock_net();
+    drain_rx();
+    unlock_net(fl);
+}
+
 static void apply_static(const uint8_t ip[4], const uint8_t gw[4])
 {
     ip4_addr_t a, m, g;

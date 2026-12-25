@@ -44,10 +44,11 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libavcodec.so zenossink.c make
 	$(call meson_go,gstreamer,-Dtools=disabled -Dtests=disabled -Dexamples=disabled)
 	$(call meson_go,gst-plugins-base,-Dapp=enabled -Daudioconvert=enabled -Daudioresample=enabled \
 		-Dplayback=enabled -Dtypefind=enabled -Dvideoconvertscale=enabled -Dvolume=enabled \
-		-Dgl=enabled -Dgl_api=gles2 -Dgl_platform=egl -Dgl_winsys=surfaceless)
+		-Dgl=enabled -Dgl_api=gles2 -Dgl_platform=egl -Dgl_winsys=surfaceless \
+		-Daudiomixer=enabled -Daudiorate=enabled -Dvideorate=enabled -Dsubparse=enabled -Dgio=enabled)
 	$(call meson_go,gst-plugins-good,-Daudioparsers=enabled -Dautodetect=enabled -Disomp4=enabled \
-		-Dmatroska=enabled -Dwavparse=enabled -Did3demux=enabled -Dinterleave=enabled -Ddeinterlace=enabled)
-	$(call meson_go,gst-plugins-bad,-Dvideoparsers=enabled)
+		-Dmatroska=enabled -Dwavparse=enabled -Did3demux=enabled -Dinterleave=enabled -Ddeinterlace=enabled -Daudiofx=enabled)
+	$(call meson_go,gst-plugins-bad,-Dvideoparsers=enabled -Dsubenc=enabled -Dmpegtsdemux=enabled)
 	$(call meson_go,gst-libav,)
 	$(TC)/zenos-cc -shared -O2 -fPIC zenossink.c -o $@ \
 		$$(pkg-config --cflags --libs gstreamer-audio-1.0)

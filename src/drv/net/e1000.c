@@ -18,6 +18,7 @@
 #include "net.h"
 #include "pci.h"
 #include "../local_apic.h"
+#include "../ioapic.h"
 #include "../../libk/core/mem.h"
 
 static e1000_device dev;
@@ -239,6 +240,7 @@ void e1000_init(void)
     e1000_init_rx();
     e1000_init_tx();
 
+    e1000_write(E1000_REG_ITR, 488);
     e1000_write(E1000_REG_IMS, 0x1F6DC);
 
     e1000_read(E1000_REG_ICR);
@@ -255,7 +257,17 @@ void e1000_init(void)
     }
     else
     {
-        register_interrupt_handler(32 + dev.irq, e1000_interrupt_handler_legacy, "E1000 Legacy");
+        if (dev.irq < 16 && dev.irq != 9)
+        {
+            for (pci_device_t *d = pci_first_device(); d; d = pci_next_device(d))
+                if (d != pci_dev && d->interrupt_line == dev.irq)
+                    pci_write16(d->bus, d->slot, d->func, 0x04,
+                                pci_read16(d->bus, d->slot, d->func, 0x04) | 0x400);
+            register_interrupt_handler(32 + dev.irq, e1000_interrupt_handler_legacy, "E1000 Legacy");
+            pci_write16(dev.bus, dev.slot, dev.func, 0x04,
+                        pci_read16(dev.bus, dev.slot, dev.func, 0x04) & ~0x400);
+            IoApicSetIrqPci(dev.irq, 32 + dev.irq);
+        }
     }
 
     log("E1000: %02x:%02x:%02x:%02x:%02x:%02x @ %02x:%02x.%x IRQ %d", 1, 0,
@@ -377,7 +389,9 @@ void e1000_handle_interrupt(void)
     uint32_t status = e1000_get_interrupt_status();
     if (!status)
         return;
+    net_rx_irq();
     sched_wake_io();
+    sched_kick_idle();
 
     if (status & E1000_ICR_LSC)
     {

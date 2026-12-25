@@ -384,6 +384,7 @@ int vfs_lseek_entry(fd_entry_t *e, int32_t offset, int whence)
     if (!e || !e->used) return -1;
     if (e->type == FD_DEV) return 0;
     if (e->type == FD_SHM) return (int)shm_obj_seek(e->shm, offset, whence);
+    if (e->type == FD_PIPE_READ && e->pipe && e->pipe->is_proc) return procfs_seek(e->pipe, offset, whence);
     return fat_lseek_entry(e, offset, whence);
 }
 

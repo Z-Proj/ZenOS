@@ -53,6 +53,7 @@
 #define E1000_REG_TDLEN     0x3808
 #define E1000_REG_TDH       0x3810
 #define E1000_REG_TDT       0x3818
+#define E1000_REG_ITR       0x00C4
 #define E1000_REG_RCTL      0x0100
 #define E1000_REG_TCTL      0x0400
 #define E1000_REG_TIPG      0x0410

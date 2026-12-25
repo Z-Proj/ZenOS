@@ -273,7 +273,7 @@ qemu:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 2G \
+	-m 3G \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
@@ -298,11 +298,11 @@ qemuExtended:
 	-cdrom ZenOS.iso \
 	-audiodev pa,id=snd0 \
 	-machine pcspk-audiodev=snd0 \
-	-m 4096M \
+	-m 8192M \
 	-drive file=ZenOS.vhd,if=ide,index=0 \
 	-drive file=Storage.vhd,if=ide,index=1 \
 	-boot d \
-	-smp 4 \
+	-smp 6 \
 	-serial stdio \
 	-netdev user,id=net0 \
 	-display sdl,grab-mod=rctrl \
@@ -313,7 +313,8 @@ qemuExtended:
 	-device sb16,audiodev=snd0 \
 	-device ac97,audiodev=snd0 \
 	-device usb-kbd,bus=xhci.0 \
-	-device usb-mouse,bus=xhci.0
+	-device usb-mouse,bus=xhci.0 \
+	-vga none -device VGA,edid=on,xres=3840,yres=2160,vgamem_mb=64
 
 stop:
 	VBoxManage controlvm "ZenOS" poweroff

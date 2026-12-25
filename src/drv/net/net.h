@@ -41,6 +41,7 @@ static inline uint32_t htonl(uint32_t v)
 
 void net_init(void);
 void net_daemon(void);
+void net_rx_irq(void);
 void net_set_ip(const uint8_t ip[4], const uint8_t gw[4]);
 bool net_is_up(void);
 
