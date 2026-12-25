@@ -1006,6 +1006,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/lite-xl /;0xD4A017;ED;;LiteXL;1;Lite XL\n", drive_root);
     fprintf(fp, "%s/bin/puzzles;0x8A4FBF;PZL;;Puzzles;0;Puzzles\n", drive_root);
     fprintf(fp, "%s/bin/mupdf;0xB03060;PDF;;MuPDF;0;MuPDF\n", drive_root);
+    fprintf(fp, "%s/bin/mpv;0x691F69;MPV;;Mpv;0;Media Player\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

@@ -72,7 +72,7 @@
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
 - **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), Shelf (file manager), Settings, System Info, clock
-- **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite XL](https://github.com/lite-xl/lite-xl) (code editor), [Kilo](https://github.com/antirez/kilo), [MuPDF](https://github.com/ArtifexSoftware/mupdf)
+- **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite XL](https://github.com/lite-xl/lite-xl) (code editor), [Kilo](https://github.com/antirez/kilo), [MuPDF](https://github.com/ArtifexSoftware/mupdf), [MPV](https://github.com/mpv-player/mpv)
 - **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima), [Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
 - **Media** - ffplay, ffmpeg, ffprobe ([FFmpeg](https://ffmpeg.org/))

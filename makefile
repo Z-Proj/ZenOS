@@ -313,6 +313,29 @@ qemuExtended:
 	-device sb16,audiodev=snd0 \
 	-device ac97,audiodev=snd0 \
 	-device usb-kbd,bus=xhci.0 \
+	-device usb-mouse,bus=xhci.0
+
+
+qemuUltra:
+	qemu-system-x86_64 \
+	-cdrom ZenOS.iso \
+	-audiodev pa,id=snd0 \
+	-machine pcspk-audiodev=snd0 \
+	-m 16384M \
+	-drive file=ZenOS.vhd,if=ide,index=0 \
+	-drive file=Storage.vhd,if=ide,index=1 \
+	-boot d \
+	-smp 16 \
+	-serial stdio \
+	-netdev user,id=net0 \
+	-display sdl,grab-mod=rctrl \
+	-device e1000,netdev=net0 \
+	-enable-kvm \
+	-cpu host \
+	-device qemu-xhci,id=xhci \
+	-device sb16,audiodev=snd0 \
+	-device ac97,audiodev=snd0 \
+	-device usb-kbd,bus=xhci.0 \
 	-device usb-mouse,bus=xhci.0 \
 	-vga none -device VGA,edid=on,xres=3840,yres=2160,vgamem_mb=64
 

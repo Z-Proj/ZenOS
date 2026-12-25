@@ -130,10 +130,21 @@ static void present(void)
 
 static void pump(void)
 {
+    static int button_pending;
     SDL_Event e;
-    while (renderer && SDL_PollEvent(&e)) {
+    if (button_pending) {
+        int unread = 0;
+        button_pending = !ioctl(mouse[0], FIONREAD, &unread) && unread;
+    }
+    while (renderer && !button_pending && SDL_PollEvent(&e)) {
         if (e.type == SDL_QUIT)
             exit(0);
+        if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && e.key.keysym.scancode == SDL_SCANCODE_F11) {
+            if (e.type == SDL_KEYDOWN && !e.key.repeat)
+                SDL_SetWindowFullscreen(window, SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN
+                                                    ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
+            continue;
+        }
         if ((e.type == SDL_KEYDOWN || e.type == SDL_KEYUP) && keycode(e.key.keysym.scancode))
             emit(kbd[1], EV_KEY, keycode(e.key.keysym.scancode),
                  e.type == SDL_KEYUP ? 0 : e.key.repeat ? 2 : 1);
@@ -147,11 +158,13 @@ static void pump(void)
             last_x = x;
             last_y = y;
         }
-        if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP)
+        if (e.type == SDL_MOUSEBUTTONDOWN || e.type == SDL_MOUSEBUTTONUP) {
             emit(mouse[1], EV_KEY,
                  e.button.button == SDL_BUTTON_LEFT ? BTN_LEFT :
                  e.button.button == SDL_BUTTON_RIGHT ? BTN_RIGHT : BTN_MIDDLE,
                  e.type == SDL_MOUSEBUTTONDOWN);
+            button_pending = 1;
+        }
         if (e.type == SDL_MOUSEWHEEL)
             emit(mouse[1], EV_REL, REL_WHEEL, e.wheel.y);
     }
@@ -170,14 +183,22 @@ static void cleanup(void)
 int zen_fbclaim(void)
 {
     const char *g = getenv("HARP_GEOMETRY");
-    if (g)
-        sscanf(g, "%dx%d", &width, &height);
+    SDL_DisplayMode mode;
     if (SDL_Init(SDL_INIT_VIDEO) < 0)
         return -1;
-    window = SDL_CreateWindow("Harp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height, 0);
+    if (g) {
+        sscanf(g, "%dx%d", &width, &height);
+    } else if (!SDL_GetDesktopDisplayMode(0, &mode)) {
+        width = mode.w;
+        height = mode.h;
+    }
+    window = SDL_CreateWindow("Harp", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, width, height,
+                              g ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP);
     renderer = window ? SDL_CreateRenderer(window, -1, 0) : NULL;
     texture = renderer ? SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB888,
                                            SDL_TEXTUREACCESS_STREAMING, width, height) : NULL;
+    if (renderer)
+        SDL_RenderSetLogicalSize(renderer, width, height);
     pixels = calloc((size_t)width * height, 4);
     if (!texture || !pixels)
         return -1;

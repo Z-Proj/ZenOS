@@ -2,11 +2,9 @@ NAME := gstreamer
 include ../../toolchain/deplib.mk
 
 GST_VER ?= 1.26.10
-FF_VER ?= n7.1.6
 LIB := $(USR)/lib/gstreamer-1.0/libgstzenos.so
 FATMAN ?= $(ROOT)/fat_man
 VHD ?= $(ROOT)/ZenOS.vhd
-FF := $(WORK)-ffmpeg
 
 MESON = meson setup $(WORK)/build-$(1) $(WORK)/subprojects/$(1) --cross-file $(WORK)/cross.ini \
 	--prefix=$(USR) --buildtype=release --wrap-mode=nofallback -Ddefault_library=shared -Dauto_features=disabled
@@ -25,20 +23,8 @@ $(eval $(call fetch,GStreamer/gstreamer,$(GST_VER)))
 $(WORK)/cross.ini: cross.ini.in makefile | $(WORK)/.src
 	sed -e 's|@TC@|$(TC)|g' -e 's|@USR@|$(USR)|g' $< > $@
 
-$(FF)/.src:
-	mkdir -p $(FF)
-	curl -fsSL $(GH)/FFmpeg/FFmpeg/archive/refs/tags/$(FF_VER).tar.gz | tar -xz -C $(FF) --strip-components=1
-	touch $@
-
-$(USR)/lib/libavcodec.so: $(FF)/.src
-	cd $(FF) && ./configure --prefix=$(USR) --libdir=$(USR)/lib --enable-cross-compile \
-		--target-os=linux --arch=x86_64 --cc=$(TC)/zenos-cc --cxx=$(TC)/zenos-c++ \
-		--ar=llvm-ar --ranlib=llvm-ranlib --nm=llvm-nm --strip=llvm-strip \
-		--enable-shared --disable-static --enable-pic --disable-programs --disable-doc \
-		--disable-avdevice --disable-postproc --disable-network --disable-autodetect \
-		--disable-encoders --disable-muxers --enable-pthreads --extra-cflags=-D_DEFAULT_SOURCE
-	$(MAKE) -C $(FF) -j$(JOBS)
-	$(MAKE) -C $(FF) install
+$(USR)/lib/libavcodec.so:
+	$(MAKE) -C $(FILES)/35-ffmpeg
 
 $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libavcodec.so zenossink.c makefile | deps
 	$(call meson_go,gstreamer,-Dtools=disabled -Dtests=disabled -Dexamples=disabled)

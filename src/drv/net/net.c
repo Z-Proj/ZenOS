@@ -962,6 +962,5 @@ int dns_resolve(const char *hostname, uint8_t ip_out[4])
     ip_out[2] = ip4_addr3(ip_2_ip4(&w->addr));
     ip_out[3] = ip4_addr4(ip_2_ip4(&w->addr));
     kfree(w);
-    log("DNS: %s -> %d.%d.%d.%d", 1, 0, hostname, ip_out[0], ip_out[1], ip_out[2], ip_out[3]);
     return 0;
 }
