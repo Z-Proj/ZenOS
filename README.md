@@ -4,8 +4,11 @@
 
 <h2>
   Overview
-  <a href="https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml">
-    <img src="https://github.com/Z-Proj/ZenOS/actions/workflows/c-cpp.yml/badge.svg" alt="ZenOS Build Check" align="right">
+  <a href="https://github.com/Z-Proj/ZenOS/actions/workflows/kernel.yml">
+    <img src="https://github.com/Z-Proj/ZenOS/actions/workflows/kernel.yml/badge.svg" alt="ZenOS Build Check" align="right">
+  </a>
+  <a href="https://github.com/Z-Proj/ZenOS/actions/workflows/userland.yml">
+    <img src="https://github.com/Z-Proj/ZenOS/actions/workflows/userland.yml/badge.svg" alt="ZenOS Build Check" align="right">
   </a>
 </h2>
 
