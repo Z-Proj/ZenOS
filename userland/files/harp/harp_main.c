@@ -992,18 +992,20 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;0;Netsurf\n", drive_root);
     fprintf(fp, "%s/bin/surf;0x2D7FF9;SRF;;Surf;1;Surf\n", drive_root);
     fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
+    fprintf(fp, "%s/bin/glance;0xE0A030;SHF;;Glance;1;Glance\n", drive_root);
+    fprintf(fp, "%s/bin/procman;0x424242;CFG;;Proc Manager;1;Process Manager\n", drive_root);
     fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);
     fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;0;DOOM\n", drive_root);
     fprintf(fp, "%s/bin/gltri;0xD62828;TST;;GLTri;0;OpenGL Demo\n", drive_root);
     fprintf(fp, "%s/bin/quake;0x8B4513;QKE;;Quake;1;Quake\n", drive_root);
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;1;Typer\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;1;Calculator\n", drive_root);
-    fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;1;Ink\n", drive_root);
+    fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;0;Ink\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
     fprintf(fp, "%s/bin/vault;0xA0522D;VLT;;Vault;0;Vault\n", drive_root);
     fprintf(fp, "%s/bin/lite-xl /;0xD4A017;ED;;LiteXL;1;Lite XL\n", drive_root);
     fprintf(fp, "%s/bin/puzzles;0x8A4FBF;PZL;;Puzzles;0;Puzzles\n", drive_root);
-    fprintf(fp, "%s/bin/mupdf;0xB03060;PDF;;MuPDF;1;MuPDF\n", drive_root);
+    fprintf(fp, "%s/bin/mupdf;0xB03060;PDF;;MuPDF;0;MuPDF\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

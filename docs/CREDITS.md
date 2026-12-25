@@ -71,6 +71,7 @@
 
 ### Applications:
 
+- [FFmpeg](https://ffmpeg.org/) — Media toolkit and the ffplay player.
 - [Kilo](https://github.com/antirez/kilo) — A terminal text editor.
 - [Clang and LLD](https://github.com/llvm/llvm-project) — C/C++ compiler and linker.
 - [LLVM binary utilities](https://github.com/llvm/llvm-project) — llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump and llvm-readobj.

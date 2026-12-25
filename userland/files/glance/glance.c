@@ -15,12 +15,15 @@
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 
 #include "../../include/harp_api.h"
+#include "../../include/shelf_dialog.h"
 #include "stb_image.h"
 #include "stb_image_resize2.h"
 #include "../harp/stb_image_write.h"
 
 #define VIEW_W 640
 #define VIEW_H 480
+#define MIN_LONG 240
+#define MIN_SIDE 64
 #define MAX_FILES 1024
 #define MAX_PATH_LEN 512
 
@@ -405,6 +408,8 @@ static int open_window_for_image(viewer_t *v, const char *title)
 {
     if (v->win) {
         harp_retitle(v->win, title);
+        if (harp_resize(v->win, v->win_w, v->win_h) < 0)
+            return 0;
         v->dirty = 1;
         return 1;
     }
@@ -413,6 +418,17 @@ static int open_window_for_image(viewer_t *v, const char *title)
         return 0;
     v->dirty = 1;
     return 1;
+}
+
+static void fit_window(viewer_t *v, int w, int h)
+{
+    int long_side = w > h ? w : h;
+    if (long_side < MIN_LONG) {
+        w = (int)((int64_t)w * MIN_LONG / long_side);
+        h = (int)((int64_t)h * MIN_LONG / long_side);
+    }
+    v->win_w = w < MIN_SIDE ? MIN_SIDE : w;
+    v->win_h = h < MIN_SIDE ? MIN_SIDE : h;
 }
 
 static int load_viewer_image(viewer_t *v, int index)
@@ -470,6 +486,7 @@ static int load_viewer_image(viewer_t *v, int index)
     v->center_y = (float)h * 0.5f;
     char title[64];
     snprintf(title, sizeof(title), "%.45s (%d/%d)", path_basename(v->file_names[index]), index + 1, v->file_count);
+    fit_window(v, view_w, view_h);
     return open_window_for_image(v, title);
 }
 
@@ -613,8 +630,6 @@ static int run_viewer(int count, char **args)
         fprintf(stderr, "glance: no supported images found\n");
         return 1;
     }
-    v.win_w = VIEW_W;
-    v.win_h = VIEW_H;
     v.file_index = start_index;
 
     if (!load_viewer_image(&v, start_index) && !try_load_direction(&v, 1)) {
@@ -637,6 +652,18 @@ static int run_viewer(int count, char **args)
     if (v.win)
         harp_close(v.win);
     return 0;
+}
+
+static int pick_image(char *path, size_t cap)
+{
+    shelf_dialog_t dlg = {0};
+    if (shelf_dialog_start(&dlg, "--open", "Open image", "/",
+                           ".png;.jpg;.jpeg;.bmp;.gif;.tga;.psd;.hdr;.pic;.pnm;.ppm;.pgm", NULL, NULL))
+        return -1;
+    if (!shelf_dialog_wait(&dlg, path, cap))
+        return 0;
+    path[strcspn(path, "\r\n")] = 0;
+    return path[0] != 0;
 }
 
 static void print_usage(void)
@@ -667,6 +694,16 @@ int main(int argc, char **argv)
     if (argc > 1 && !strncmp(argv[1], "--", 2)) {
         print_usage();
         return 1;
+    }
+    if (argc < 2) {
+        static char path[SHELF_PATH_MAX];
+        char *args[] = {path};
+        int picked = pick_image(path, sizeof(path));
+        if (picked < 0) {
+            fprintf(stderr, "glance: cannot open file dialog\n");
+            return 1;
+        }
+        return picked ? run_viewer(1, args) : 0;
     }
     return run_viewer(argc - 1, argv + 1);
 }

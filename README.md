@@ -75,6 +75,7 @@
 - **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite XL](https://github.com/lite-xl/lite-xl) (code editor), [Kilo](https://github.com/antirez/kilo), [MuPDF](https://github.com/ArtifexSoftware/mupdf)
 - **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima), [Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
+- **Media** - ffplay, ffmpeg, ffprobe ([FFmpeg](https://ffmpeg.org/))
 - **Audio** - audioctl, volume, sfx, beep
 - **Shell & Core Utils** - Shell, rename, ps, sysinfo, [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
 - **Math & Demos** - calc, primes, fibonacci, counter, hello, [FIGlet](https://github.com/cmatsuoka/figlet), gltri
