@@ -9,11 +9,21 @@
 #include "SDL_nullvideo.h"
 #include "harp_api.h"
 
+#ifdef HARP_GLES
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#endif
+
 typedef struct
 {
     harp_window_t *hw;
     Uint32 *pix;
     int w, h;
+#ifdef HARP_GLES
+    EGLSurface surf;
+    int sw, sh, fb;
+#endif
 } hv_window;
 
 static SDL_Window *current;
@@ -37,6 +47,115 @@ static int hv_video_init(_THIS)
 static void hv_video_quit(_THIS)
 {
 }
+
+#ifdef HARP_GLES
+static EGLDisplay dpy;
+static EGLConfig config;
+
+static int hv_gl_load(_THIS, const char *path)
+{
+    EGLint n = 0;
+    EGLint attr[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT,
+                      EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8,
+                      EGL_DEPTH_SIZE, 24, EGL_STENCIL_SIZE, 8, EGL_NONE };
+    dpy = eglGetPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, NULL);
+    if (dpy == EGL_NO_DISPLAY || !eglInitialize(dpy, NULL, NULL) || !eglBindAPI(EGL_OPENGL_ES_API) ||
+        !eglChooseConfig(dpy, attr, &config, 1, &n) || !n) {
+        return SDL_SetError("EGL initialisation failed");
+    }
+    return 0;
+}
+
+static void *hv_gl_proc(_THIS, const char *name)
+{
+    return (void *)eglGetProcAddress(name);
+}
+
+static void hv_gl_unload(_THIS)
+{
+    eglTerminate(dpy);
+}
+
+static EGLSurface hv_surface(int w, int h)
+{
+    EGLint attr[] = { EGL_WIDTH, w, EGL_HEIGHT, h, EGL_NONE };
+    return eglCreatePbufferSurface(dpy, config, attr);
+}
+
+static int hv_gl_current(_THIS, SDL_Window *window, SDL_GLContext context)
+{
+    hv_window *z = window ? window->driverdata : NULL;
+    EGLSurface s = z && context ? z->surf : EGL_NO_SURFACE;
+    return eglMakeCurrent(dpy, s, s, (EGLContext)context) ? 0 : SDL_SetError("eglMakeCurrent failed");
+}
+
+static SDL_GLContext hv_gl_create(_THIS, SDL_Window *window)
+{
+    hv_window *z = window->driverdata;
+    EGLint attr[] = { EGL_CONTEXT_MAJOR_VERSION, _this->gl_config.major_version,
+                      EGL_CONTEXT_MINOR_VERSION, _this->gl_config.minor_version, EGL_NONE };
+    EGLContext c = eglCreateContext(dpy, config, EGL_NO_CONTEXT, attr);
+    if (c == EGL_NO_CONTEXT) {
+        SDL_SetError("eglCreateContext failed");
+        return NULL;
+    }
+    z->sw = z->w;
+    z->sh = z->h;
+    z->surf = hv_surface(z->sw, z->sh);
+    if (z->surf == EGL_NO_SURFACE || !eglMakeCurrent(dpy, z->surf, z->surf, c)) {
+        eglDestroyContext(dpy, c);
+        SDL_SetError("Cannot create the EGL surface");
+        return NULL;
+    }
+    return (SDL_GLContext)c;
+}
+
+static int hv_gl_swap(_THIS, SDL_Window *window)
+{
+    hv_window *z = window->driverdata;
+    Uint32 *p;
+    int x, y;
+    if (z->sw == z->w && z->sh == z->h) {
+        p = SDL_realloc(z->pix, (size_t)z->w * z->h * 4);
+        if (!p) {
+            return SDL_OutOfMemory();
+        }
+        z->pix = p;
+        glReadPixels(0, 0, z->w, z->h, GL_RGBA, GL_UNSIGNED_BYTE, p);
+        for (y = 0; y < z->h; y++) {
+            const Uint32 *src = p + (size_t)(z->h - 1 - y) * z->w;
+            Uint32 *dst = z->hw->buf + (size_t)y * z->w;
+            for (x = 0; x < z->w; x++) {
+                Uint32 c = src[x];
+                dst[x] = 0xFF000000u | ((c & 0xFF) << 16) | (c & 0xFF00) | ((c >> 16) & 0xFF);
+            }
+        }
+        harp_flush(z->hw);
+    } else {
+        EGLContext c = eglGetCurrentContext();
+        EGLSurface s = hv_surface(z->w, z->h);
+        if (s == EGL_NO_SURFACE || !eglMakeCurrent(dpy, s, s, c)) {
+            return SDL_SetError("Cannot resize the EGL surface");
+        }
+        eglDestroySurface(dpy, z->surf);
+        z->surf = s;
+        z->sw = z->w;
+        z->sh = z->h;
+    }
+    return 0;
+}
+
+static int hv_gl_interval(_THIS, int interval)
+{
+    return 0;
+}
+
+static void hv_gl_delete(_THIS, SDL_GLContext context)
+{
+    eglMakeCurrent(dpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    eglDestroyContext(dpy, (EGLContext)context);
+}
+#endif
 
 static int hv_create(_THIS, SDL_Window *window)
 {
@@ -71,6 +190,11 @@ static void hv_destroy(_THIS, SDL_Window *window)
 {
     hv_window *z = window->driverdata;
     if (z) {
+#ifdef HARP_GLES
+        if (z->surf) {
+            eglDestroySurface(dpy, z->surf);
+        }
+#endif
         harp_close(z->hw);
         SDL_free(z->pix);
         SDL_free(z);
@@ -87,6 +211,9 @@ static int hv_fb_create(_THIS, SDL_Window *window, Uint32 *format, void **pixels
     }
     z->w = z->hw->w;
     z->h = z->hw->h;
+#ifdef HARP_GLES
+    z->fb = 1;
+#endif
     SDL_free(z->pix);
     z->pix = SDL_calloc((size_t)z->w * z->h, 4);
     if (!z->pix) {
@@ -101,6 +228,12 @@ static int hv_fb_create(_THIS, SDL_Window *window, Uint32 *format, void **pixels
 static void hv_present(hv_window *z)
 {
     int i;
+#ifdef HARP_GLES
+    if (z->surf && !z->fb) {
+        harp_flush_rect(z->hw, 0, 0, z->w, z->h);
+        return;
+    }
+#endif
     if (!z->pix) {
         return;
     }
@@ -209,6 +342,16 @@ static SDL_VideoDevice *hv_device(void)
     d->CreateWindowFramebuffer = hv_fb_create;
     d->UpdateWindowFramebuffer = hv_fb_update;
     d->DestroyWindowFramebuffer = hv_fb_destroy;
+#ifdef HARP_GLES
+    d->GL_LoadLibrary = hv_gl_load;
+    d->GL_GetProcAddress = hv_gl_proc;
+    d->GL_UnloadLibrary = hv_gl_unload;
+    d->GL_CreateContext = hv_gl_create;
+    d->GL_MakeCurrent = hv_gl_current;
+    d->GL_SwapWindow = hv_gl_swap;
+    d->GL_SetSwapInterval = hv_gl_interval;
+    d->GL_DeleteContext = hv_gl_delete;
+#endif
     d->PumpEvents = hv_pump;
     d->free = hv_delete;
     return d;

@@ -79,14 +79,16 @@
 - **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima), [Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
 - **Media** - ffplay, ffmpeg, ffprobe ([FFmpeg](https://ffmpeg.org/))
-- **Audio** - audioctl, volume, sfx, beep
+- **Audio** - [MilkyTracker](https://milkytracker.org) (music tracker), audioctl, volume, sfx, beep
 - **Shell & Core Utils** - Shell, rename, ps, sysinfo, [BusyBox](https://busybox.net/): ash, ls, cat, cp, mv, rm, mkdir, rmdir, touch, stat, wc, pwd, echo, yes, sleep, kill, uname, time, sed, grep, awk, find, tar, vi, less and about a hundred more
+- **3D** - [Celestia](https://celestiaproject.space) (space sim), [SolveSpace](https://solvespace.com), [Goxel](https://goxel.xyz)
+- **Virtualisation** - [QEMU](https://www.qemu.org) (x86_64 emulator, qemu-img)
 - **Math & Demos** - calc, primes, fibonacci, counter, hello, [FIGlet](https://github.com/cmatsuoka/figlet), gltri
 - **Compilers** - [Clang and LLD](https://github.com/llvm/llvm-project), [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
 - **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)
 - **Networking** - Surf (on [WPE WebKit](https://wpewebkit.org/)), [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via OpenSSL), zen package manager, ping
-- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, libc++, GStreamer, WPE WebKit, libsoup, Mesa (llvmpipe), SQLite, OpenSSL.
+- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, SDL2, libc++, GStreamer, WPE WebKit, libsoup, Mesa (llvmpipe), SQLite, OpenSSL.
 - **System** - init, poweroff / reboot, install_zen (disk installer)
 
 

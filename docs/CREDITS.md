@@ -96,7 +96,17 @@
 - [SQLite](https://sqlite.org/) — A self-contained, serverless, transactional SQL engine.
 - [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer.
 - [Lite XL](https://github.com/lite-xl/lite-xl) — A lightweight, extensible text editor.
-- [SDL2](https://github.com/libsdl-org/SDL) — Windowing and input library used by Lite XL (zlib).
+- [SDL2](https://github.com/libsdl-org/SDL) — Windowing, input and audio library used by Lite XL, Celestia, SolveSpace, Goxel, MilkyTracker and QEMU (zlib).
 - [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library.
 - [Simon Tatham's Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) — Collection of small one-player puzzle games.
 - [MuPDF](https://github.com/ArtifexSoftware/mupdf) — PDF, XPS, EBook etc. viewer.
+- [Celestia](https://github.com/CelestiaProject/Celestia) — Real-time 3D space sim
+- [SolveSpace](https://github.com/solvespace/solvespace) — Parametric 2D/3D CAD
+- [Goxel](https://github.com/guillaumechereau/goxel) — 3D voxel editor.
+- [MilkyTracker](https://github.com/milkytracker/MilkyTracker) — Music tracker
+- [QEMU](https://www.qemu.org) — x86_64 machine emulator you all know
+- [Dear ImGui](https://github.com/ocornut/imgui) — Interface used by SolveSpace, Goxel
+- [Eigen](https://eigen.tuxfamily.org) — Used by Celestia and SolveSpace.
+- [{fmt}](https://github.com/fmtlib/fmt) (MIT) and [Boost](https://www.boost.org) — Used by Celestia.
+- [libdxfrw](https://github.com/solvespace/libdxfrw) and [mimalloc](https://github.com/microsoft/mimalloc) — Used by SolveSpace.
+- [keycodemapdb](https://github.com/qemu/keycodemapdb) and [SeaBIOS](https://www.seabios.org) — Keyboard maps and firmware used by QEMU.

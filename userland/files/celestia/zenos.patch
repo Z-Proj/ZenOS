@@ -1,0 +1,32 @@
+diff --git a/src/celestia/sdl/sdlmain.cpp b/src/celestia/sdl/sdlmain.cpp
+index 1107043..7e26246 100644
+--- a/src/celestia/sdl/sdlmain.cpp
++++ b/src/celestia/sdl/sdlmain.cpp
+@@ -75,6 +75,13 @@ main(int argc, char **argv)
+     environment->setWarpCursor(settings.warpCursor);
+ #endif
+ 
++    std::filesystem::path dataDir = getDataDir();
++
++    std::error_code ec;
++    std::filesystem::current_path(dataDir, ec);
++    if (ec)
++        return EXIT_FAILURE;
++
+     auto celestiaCore = std::make_unique<CelestiaCore>();
+     auto alerter = std::make_unique<celestia::sdl::Alerter>();
+     celestiaCore->setAlerter(alerter.get());
+@@ -86,13 +93,6 @@ main(int argc, char **argv)
+     if (!environment->setGLAttributes(celestiaCore->getConfig()->renderDetails.output.presentAaSamples))
+         return EXIT_FAILURE;
+ 
+-    std::filesystem::path dataDir = getDataDir();
+-
+-    std::error_code ec;
+-    std::filesystem::current_path(dataDir, ec);
+-    if (ec)
+-        return EXIT_FAILURE;
+-
+     auto window = environment->createAppWindow(settings, std::move(celestiaCore), std::move(alerter));
+     if (!window)
+         return EXIT_FAILURE;

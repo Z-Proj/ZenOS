@@ -1,0 +1,844 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index b3f8022..c6f3950 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -58,6 +58,8 @@ endif()
+ 
+ set(ENABLE_GUI        ON CACHE BOOL
+     "Whether the graphical interface is enabled")
++option(USE_HARP_GUI "Use the SDL2 and ImGui interface" OFF)
++set(IMGUI_DIR "" CACHE PATH "Dear ImGui sources")
+ set(USE_QT_GUI        OFF CACHE BOOL
+     "Whether the Qt library used to build graphical interface")
+ set(USE_GTK4_GUI      OFF CACHE BOOL
+@@ -382,7 +384,7 @@ if(ENABLE_GUI OR ENABLE_CLI)
+         find_package(ZLIB REQUIRED)
+         find_package(PNG REQUIRED)
+         find_package(Freetype REQUIRED)
+-        if (NOT USE_QT_GUI OR USE_GTK4_GUI OR ENABLE_CLI OR ENABLE_TESTS)
++        if ((NOT USE_QT_GUI AND NOT USE_HARP_GUI) OR USE_GTK4_GUI OR ENABLE_CLI OR ENABLE_TESTS)
+             find_package(Cairo REQUIRED)
+         endif()
+     endif()
+@@ -419,6 +421,8 @@ if(ENABLE_GUI)
+     elseif(APPLE)
+         find_package(OpenGL REQUIRED)
+         find_library(APPKIT_LIBRARY AppKit REQUIRED)
++    elseif(USE_HARP_GUI)
++        find_package(SDL2 CONFIG REQUIRED)
+     elseif(EMSCRIPTEN)
+         # Everything is built in
+     else()
+diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
+index 9574a5b..dadf83c 100644
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -400,6 +400,21 @@ if(ENABLE_GUI)
+             Qt6::Core Qt6::Gui Qt6::OpenGLWidgets Qt6::Widgets
+             # Qt5::Core Qt5::Gui Qt5::Widgets
+          )
++    elseif(USE_HARP_GUI)
++        target_sources(solvespace PRIVATE
++            platform/guiharp.cpp
++            ${IMGUI_DIR}/imgui.cpp
++            ${IMGUI_DIR}/imgui_draw.cpp
++            ${IMGUI_DIR}/imgui_tables.cpp
++            ${IMGUI_DIR}/imgui_widgets.cpp
++            ${IMGUI_DIR}/backends/imgui_impl_sdl2.cpp
++            ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
++
++        set_target_properties(solvespace PROPERTIES CXX_STANDARD 17)
++        target_compile_definitions(solvespace PRIVATE IMGUI_IMPL_OPENGL_ES3)
++        target_include_directories(solvespace SYSTEM PRIVATE
++            ${IMGUI_DIR} ${IMGUI_DIR}/backends)
++        target_link_libraries(solvespace PRIVATE SDL2::SDL2-static EGL GLESv2)
+     elseif(USE_GTK4_GUI)
+         target_sources(solvespace PRIVATE
+             platform/guigtk4.cpp)
+diff --git a/src/platform/guiharp.cpp b/src/platform/guiharp.cpp
+new file mode 100644
+index 0000000..8970203
+--- /dev/null
++++ b/src/platform/guiharp.cpp
+@@ -0,0 +1,768 @@
++#include <algorithm>
++#include <deque>
++#include <filesystem>
++#include <fstream>
++#include <map>
++#include <SDL.h>
++#include <GLES3/gl3.h>
++#include "imgui.h"
++#include "imgui_impl_sdl2.h"
++#include "imgui_impl_opengl3.h"
++#include "solvespace.h"
++
++namespace SolveSpace {
++namespace Platform {
++
++static SDL_Window *sdlWindow;
++static SDL_GLContext glContext;
++static bool running;
++static std::deque<std::function<void()>> pending;
++
++static void Frame();
++
++static void Defer(std::function<void()> fn) {
++    if(fn) pending.push_back(fn);
++}
++
++static void RunPending() {
++    while(!pending.empty()) {
++        auto fn = pending.front();
++        pending.pop_front();
++        fn();
++    }
++}
++
++void FatalError(const std::string &message) {
++    fprintf(stderr, "%s", message.c_str());
++    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "SolveSpace", message.c_str(), sdlWindow);
++    abort();
++}
++
++class SettingsImplHarp final : public Settings {
++public:
++    std::map<std::string, std::string> values;
++    std::string path;
++
++    SettingsImplHarp() {
++        const char *home = getenv("HOME");
++        path = std::string(home ? home : "") + "/.solvespace_settings";
++        std::ifstream in(path);
++        std::string line;
++        while(std::getline(in, line)) {
++            size_t eq = line.find('=');
++            if(eq != std::string::npos) values[line.substr(0, eq)] = line.substr(eq + 1);
++        }
++    }
++
++    void Set(const std::string &key, const std::string &value) {
++        values[key] = value;
++        std::ofstream out(path);
++        for(auto &it : values) out << it.first << '=' << it.second << '\n';
++    }
++
++    void FreezeInt(const std::string &key, uint32_t value) override {
++        Set(key, std::to_string(value));
++    }
++    uint32_t ThawInt(const std::string &key, uint32_t defaultValue) override {
++        auto it = values.find(key);
++        return it == values.end() ? defaultValue
++                                  : (uint32_t)strtoul(it->second.c_str(), NULL, 10);
++    }
++    void FreezeFloat(const std::string &key, double value) override {
++        Set(key, std::to_string(value));
++    }
++    double ThawFloat(const std::string &key, double defaultValue) override {
++        auto it = values.find(key);
++        return it == values.end() ? defaultValue : strtod(it->second.c_str(), NULL);
++    }
++    void FreezeString(const std::string &key, const std::string &value) override {
++        Set(key, value);
++    }
++    std::string ThawString(const std::string &key, const std::string &defaultValue) override {
++        auto it = values.find(key);
++        return it == values.end() ? defaultValue : it->second;
++    }
++};
++
++SettingsRef GetSettings() {
++    static auto settings = std::make_shared<SettingsImplHarp>();
++    return settings;
++}
++
++class TimerImplHarp;
++static std::vector<TimerImplHarp *> timers;
++
++class TimerImplHarp final : public Timer {
++public:
++    bool armed = false;
++    Uint32 due = 0;
++
++    TimerImplHarp() { timers.push_back(this); }
++    ~TimerImplHarp() override {
++        timers.erase(std::remove(timers.begin(), timers.end(), this), timers.end());
++    }
++    void RunAfter(unsigned milliseconds) override {
++        armed = true;
++        due = SDL_GetTicks() + milliseconds;
++    }
++};
++
++TimerRef CreateTimer() {
++    return std::make_shared<TimerImplHarp>();
++}
++
++static void RunTimers() {
++    std::vector<TimerImplHarp *> ready;
++    for(auto timer : timers) {
++        if(timer->armed && SDL_TICKS_PASSED(SDL_GetTicks(), timer->due)) ready.push_back(timer);
++    }
++    for(auto timer : ready) {
++        if(std::find(timers.begin(), timers.end(), timer) == timers.end()) continue;
++        timer->armed = false;
++        if(timer->onTimeout) timer->onTimeout();
++    }
++}
++
++class MenuImplHarp;
++
++class MenuItemImplHarp final : public MenuItem {
++public:
++    std::string label, shortcut;
++    Indicator indicator = Indicator::NONE;
++    bool enabled = true, active = false, separator = false;
++    std::shared_ptr<MenuImplHarp> subMenu;
++
++    void SetAccelerator(KeyboardEvent accel) override {
++        shortcut = AcceleratorDescription(accel);
++    }
++    void SetIndicator(Indicator type) override { indicator = type; }
++    void SetEnabled(bool value) override { enabled = value; }
++    void SetActive(bool value) override { active = value; }
++};
++
++static std::shared_ptr<MenuImplHarp> popup;
++static bool openPopup;
++
++class MenuImplHarp final : public Menu,
++                           public std::enable_shared_from_this<MenuImplHarp> {
++public:
++    std::vector<std::shared_ptr<MenuItemImplHarp>> items;
++
++    std::shared_ptr<MenuItem> AddItem(const std::string &label, std::function<void()> onTrigger,
++                                      bool mnemonics) override {
++        auto item = std::make_shared<MenuItemImplHarp>();
++        item->label = label;
++        if(mnemonics) {
++            item->label.erase(std::remove(item->label.begin(), item->label.end(), '&'),
++                              item->label.end());
++        }
++        item->onTrigger = onTrigger;
++        items.push_back(item);
++        return item;
++    }
++    std::shared_ptr<Menu> AddSubMenu(const std::string &label) override {
++        auto item = std::static_pointer_cast<MenuItemImplHarp>(AddItem(label, {}, true));
++        item->subMenu = std::make_shared<MenuImplHarp>();
++        return item->subMenu;
++    }
++    void AddSeparator() override {
++        auto item = std::make_shared<MenuItemImplHarp>();
++        item->separator = true;
++        items.push_back(item);
++    }
++    void PopUp() override {
++        popup = shared_from_this();
++        openPopup = true;
++        while(running && popup) Frame();
++    }
++    void Clear() override { items.clear(); }
++
++    void Draw() {
++        for(size_t i = 0; i < items.size(); i++) {
++            auto item = items[i];
++            if(item->separator) {
++                ImGui::Separator();
++                continue;
++            }
++            ImGui::PushID((int)i);
++            if(item->subMenu) {
++                if(ImGui::BeginMenu(item->label.c_str(), item->enabled)) {
++                    item->subMenu->Draw();
++                    ImGui::EndMenu();
++                }
++            } else {
++                bool checked = item->indicator != MenuItem::Indicator::NONE && item->active;
++                if(ImGui::MenuItem(item->label.c_str(), item->shortcut.c_str(), checked,
++                                   item->enabled)) {
++                    Defer(item->onTrigger);
++                }
++            }
++            ImGui::PopID();
++        }
++    }
++};
++
++MenuRef CreateMenu() {
++    return std::make_shared<MenuImplHarp>();
++}
++
++class MenuBarImplHarp final : public MenuBar {
++public:
++    MenuImplHarp root;
++
++    std::shared_ptr<Menu> AddSubMenu(const std::string &label) override {
++        return root.AddSubMenu(label);
++    }
++    void Clear() override { root.Clear(); }
++};
++
++MenuBarRef GetOrCreateMainMenu(bool *unique) {
++    *unique = false;
++    return std::make_shared<MenuBarImplHarp>();
++}
++
++class WindowImplHarp;
++static std::vector<std::weak_ptr<WindowImplHarp>> windows;
++
++class WindowImplHarp final : public Window {
++public:
++    Window::Kind kind;
++    std::shared_ptr<MenuBarImplHarp> menuBar;
++    bool visible = false, dirty = true, fullScreen = false;
++    int width = 0, height = 0, texW = 0, texH = 0;
++    GLuint fbo = 0, texture = 0, depth = 0;
++    std::string tooltip, editorText;
++    ImVec2 tooltipMin, tooltipMax;
++    bool editing = false, focusEditor = false, scrollbar = false;
++    double editorX = 0, editorY = 0, editorHeight = 16, editorWidth = 100;
++    double scrollMin = 0, scrollMax = 0, scrollPage = 1, scrollPos = 0;
++
++    double GetPixelDensity() override { return 96.0; }
++    double GetDevicePixelRatio() override { return 1.0; }
++    bool IsVisible() override { return visible; }
++    void SetVisible(bool value) override { visible = value; dirty = true; }
++    void Focus() override {}
++    bool IsFullScreen() override { return fullScreen; }
++    void SetFullScreen(bool value) override {
++        fullScreen = value;
++        SDL_SetWindowFullscreen(sdlWindow, value ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
++        if(onFullScreen) onFullScreen(value);
++    }
++    void SetTitle(const std::string &title) override {
++        if(kind == Kind::TOPLEVEL) SDL_SetWindowTitle(sdlWindow, title.c_str());
++    }
++    void SetMenuBar(MenuBarRef bar) override {
++        menuBar = std::static_pointer_cast<MenuBarImplHarp>(bar);
++    }
++    void GetContentSize(double *w, double *h) override {
++        *w = width ? width : 640;
++        *h = height ? height : 480;
++    }
++    void SetMinContentSize(double w, double h) override {}
++    void FreezePosition(SettingsRef settings, const std::string &key) override {}
++    void ThawPosition(SettingsRef settings, const std::string &key) override {}
++    void SetCursor(Cursor cursor) override {
++        static SDL_Cursor *arrow = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
++        static SDL_Cursor *hand = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_HAND);
++        SDL_Cursor *wanted = cursor == Cursor::HAND ? hand : arrow;
++        if(wanted) SDL_SetCursor(wanted);
++    }
++    void SetTooltip(const std::string &text, double x, double y, double w, double h) override {
++        tooltip = text;
++        tooltipMin = ImVec2((float)x, (float)y);
++        tooltipMax = ImVec2((float)(x + w), (float)(y + h));
++    }
++    bool IsEditorVisible() override { return editing; }
++    void ShowEditor(double x, double y, double fontHeight, double minWidth, bool isMonospace,
++                    const std::string &text) override {
++        editorX = x;
++        editorY = y;
++        editorHeight = fontHeight;
++        editorWidth = minWidth;
++        editorText = text;
++        editing = focusEditor = true;
++    }
++    void HideEditor() override { editing = false; }
++    void SetScrollbarVisible(bool value) override { scrollbar = value; }
++    void ConfigureScrollbar(double min, double max, double pageSize) override {
++        scrollMin = min;
++        scrollMax = max;
++        scrollPage = pageSize;
++    }
++    double GetScrollbarPosition() override { return scrollPos; }
++    void SetScrollbarPosition(double pos) override {
++        scrollPos = std::max(scrollMin, std::min(pos, scrollMax - scrollPage));
++        if(onScrollbarAdjusted) onScrollbarAdjusted(scrollPos);
++    }
++    void Invalidate() override { dirty = true; }
++
++    void Render() {
++        if(!visible || width <= 0 || height <= 0) return;
++        bool resized = width != texW || height != texH;
++        if(!dirty && !resized) return;
++        if(!fbo) {
++            glGenFramebuffers(1, &fbo);
++            glGenTextures(1, &texture);
++            glGenRenderbuffers(1, &depth);
++        }
++        glActiveTexture(GL_TEXTURE0);
++        if(resized) {
++            texW = width;
++            texH = height;
++            GLint previous;
++            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
++            glBindTexture(GL_TEXTURE_2D, texture);
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, texW, texH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
++            glBindTexture(GL_TEXTURE_2D, previous);
++            glBindRenderbuffer(GL_RENDERBUFFER, depth);
++            glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, texW, texH);
++        }
++        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
++        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
++        glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, depth);
++        dirty = false;
++        if(onRender) onRender();
++        glBindFramebuffer(GL_FRAMEBUFFER, 0);
++    }
++
++    void Mouse(MouseEvent::Type type, MouseEvent::Button button, double scroll, ImVec2 pos) {
++        ImGuiIO &io = ImGui::GetIO();
++        MouseEvent event = {};
++        event.type = type;
++        event.x = pos.x;
++        event.y = pos.y;
++        event.shiftDown = io.KeyShift;
++        event.controlDown = io.KeyCtrl;
++        if(type == MouseEvent::Type::SCROLL_VERT) {
++            event.scrollDelta = scroll;
++        } else {
++            event.button = button;
++        }
++        auto handler = onMouseEvent;
++        if(handler) Defer([handler, event] { handler(event); });
++    }
++
++    void Content() {
++        ImGuiIO &io = ImGui::GetIO();
++        float barWidth = scrollbar ? 14.0f : 0.0f;
++        ImVec2 size = ImGui::GetContentRegionAvail();
++        width = (int)(size.x - barWidth);
++        height = (int)size.y;
++        if(width <= 0 || height <= 0) return;
++        ImVec2 origin = ImGui::GetCursorScreenPos();
++        if(texture) {
++            ImGui::GetWindowDrawList()->AddImage((ImTextureID)(intptr_t)texture, origin,
++                ImVec2(origin.x + width, origin.y + height), ImVec2(0, 1), ImVec2(1, 0));
++        }
++        ImGui::SetNextItemAllowOverlap();
++        ImGui::InvisibleButton("canvas", ImVec2((float)width, (float)height),
++            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle |
++            ImGuiButtonFlags_MouseButtonRight);
++        bool hovered = ImGui::IsItemHovered(), held = ImGui::IsItemActive();
++        ImVec2 pos(io.MousePos.x - origin.x, io.MousePos.y - origin.y);
++        static const MouseEvent::Button buttons[] = {
++            MouseEvent::Button::LEFT, MouseEvent::Button::RIGHT, MouseEvent::Button::MIDDLE };
++        if((hovered || held) && (io.MouseDelta.x || io.MouseDelta.y)) {
++            MouseEvent::Button down = MouseEvent::Button::NONE;
++            for(int i = 2; i >= 0; i--) {
++                if(io.MouseDown[i]) down = buttons[i];
++            }
++            Mouse(MouseEvent::Type::MOTION, down, 0, pos);
++        }
++        for(int i = 0; i < 3; i++) {
++            if(hovered && ImGui::IsMouseClicked(i)) {
++                Mouse(MouseEvent::Type::PRESS, buttons[i], 0, pos);
++                if(ImGui::IsMouseDoubleClicked(i)) {
++                    Mouse(MouseEvent::Type::DBL_PRESS, buttons[i], 0, pos);
++                }
++            }
++            if((hovered || held) && ImGui::IsMouseReleased(i)) {
++                Mouse(MouseEvent::Type::RELEASE, buttons[i], 0, pos);
++            }
++        }
++        if(hovered && io.MouseWheel) {
++            Mouse(MouseEvent::Type::SCROLL_VERT, MouseEvent::Button::NONE, io.MouseWheel, pos);
++        }
++        if(hovered && !tooltip.empty() && pos.x >= tooltipMin.x && pos.x < tooltipMax.x &&
++           pos.y >= tooltipMin.y && pos.y < tooltipMax.y) {
++            ImGui::SetTooltip("%s", tooltip.c_str());
++        }
++        if(scrollbar) {
++            ImGui::SetCursorScreenPos(ImVec2(origin.x + width, origin.y));
++            float value = (float)scrollPos;
++            float max = (float)std::max(scrollMin, scrollMax - scrollPage);
++            if(ImGui::VSliderFloat("##scroll", ImVec2(barWidth, (float)height), &value, max,
++                                   (float)scrollMin, "")) {
++                Defer([this, value] { SetScrollbarPosition(value); });
++            }
++        }
++        if(editing) {
++            ImGui::SetCursorScreenPos(ImVec2(origin.x + (float)editorX,
++                                             origin.y + (float)(editorY - editorHeight)));
++            char buffer[1024];
++            snprintf(buffer, sizeof(buffer), "%s", editorText.c_str());
++            ImGui::SetNextItemWidth(std::max((float)editorWidth, 120.0f));
++            if(focusEditor) ImGui::SetKeyboardFocusHere();
++            focusEditor = false;
++            bool done = ImGui::InputText("##editor", buffer, sizeof(buffer),
++                                         ImGuiInputTextFlags_EnterReturnsTrue);
++            editorText = buffer;
++            if(done) {
++                std::string result = buffer;
++                auto handler = onEditingDone;
++                if(handler) Defer([handler, result] { handler(result); });
++            }
++        }
++    }
++};
++
++WindowRef CreateWindow(Window::Kind kind, WindowRef parentWindow) {
++    auto window = std::make_shared<WindowImplHarp>();
++    window->kind = kind;
++    windows.push_back(window);
++    return window;
++}
++
++static std::vector<std::shared_ptr<WindowImplHarp>> Windows(Window::Kind kind) {
++    std::vector<std::shared_ptr<WindowImplHarp>> result;
++    for(auto &weak : windows) {
++        auto window = weak.lock();
++        if(window && window->visible && window->kind == kind) result.push_back(window);
++    }
++    return result;
++}
++
++void Open3DConnexion() {}
++void Close3DConnexion() {}
++void Request3DConnexionEventsForWindow(WindowRef window) {}
++
++static std::function<void()> modal;
++
++class MessageDialogImplHarp final : public MessageDialog {
++public:
++    std::string title = "SolveSpace", message, description;
++    std::vector<std::pair<std::string, Response>> buttons;
++
++    void SetType(Type type) override {}
++    void SetTitle(std::string value) override { title = value; }
++    void SetMessage(std::string value) override { message = value; }
++    void SetDescription(std::string value) override { description = value; }
++    void AddButton(std::string label, Response response, bool isDefault) override {
++        label.erase(std::remove(label.begin(), label.end(), '&'), label.end());
++        buttons.emplace_back(label, response);
++    }
++    Response RunModal() override {
++        Response result = Response::NONE;
++        auto previous = modal;
++        modal = [this, &result] {
++            ImGui::PushTextWrapPos(520);
++            ImGui::TextUnformatted(message.c_str());
++            ImGui::TextUnformatted(description.c_str());
++            ImGui::PopTextWrapPos();
++            for(auto &button : buttons) {
++                if(ImGui::Button(button.first.c_str())) result = button.second;
++                ImGui::SameLine();
++            }
++            if(buttons.empty() && ImGui::Button("OK")) result = Response::OK;
++        };
++        while(running && result == Response::NONE) Frame();
++        modal = previous;
++        return result == Response::NONE ? Response::CANCEL : result;
++    }
++};
++
++MessageDialogRef CreateMessageDialog(WindowRef parentWindow) {
++    return std::make_shared<MessageDialogImplHarp>();
++}
++
++class FileDialogImplHarp final : public FileDialog {
++public:
++    bool save;
++    std::string title, directory, name;
++    std::vector<FileFilter> filters;
++    size_t filter = 0;
++
++    FileDialogImplHarp(bool isSave) : save(isSave) {
++        std::error_code ec;
++        directory = std::filesystem::current_path(ec).string();
++    }
++    void SetTitle(std::string value) override { title = value; }
++    void SetCurrentName(std::string value) override { name = value; }
++    Platform::Path GetFilename() override {
++        return Platform::Path::From((std::filesystem::path(directory) / name).string());
++    }
++    void SetFilename(Platform::Path path) override {
++        std::filesystem::path p(path.raw);
++        if(p.has_parent_path()) directory = p.parent_path().string();
++        name = p.filename().string();
++    }
++    void SuggestFilename(Platform::Path path) override {
++        std::string stem = path.FileStem();
++        name = stem.empty() ? "untitled" : stem;
++        if(!filters.empty() && !filters[0].extensions.empty()) {
++            name += "." + filters[0].extensions[0];
++        }
++    }
++    void AddFilter(std::string label, std::vector<std::string> extensions) override {
++        filters.push_back({ label, extensions });
++    }
++    void FreezeChoices(SettingsRef settings, const std::string &key) override {
++        settings->FreezeString("Dialog_" + key + "_Folder", directory);
++        settings->FreezeInt("Dialog_" + key + "_Filter", (uint32_t)filter);
++    }
++    void ThawChoices(SettingsRef settings, const std::string &key) override {
++        directory = settings->ThawString("Dialog_" + key + "_Folder", directory);
++        filter = settings->ThawInt("Dialog_" + key + "_Filter", 0);
++        if(filter >= filters.size()) filter = 0;
++    }
++
++    bool Matches(const std::filesystem::path &path) const {
++        if(filters.empty()) return true;
++        std::string ext = path.extension().string();
++        if(!ext.empty()) ext.erase(0, 1);
++        for(auto &wanted : filters[filter].extensions) {
++            if(wanted == "*" || wanted == ext) return true;
++        }
++        return false;
++    }
++
++    bool RunModal() override {
++        int result = 0;
++        auto previous = modal;
++        modal = [this, &result] {
++            ImGui::TextUnformatted(directory.c_str());
++            ImGui::BeginChild("files", ImVec2(520, 300), true);
++            std::filesystem::path current(directory), next;
++            std::vector<std::pair<bool, std::string>> entries;
++            std::error_code ec;
++            for(std::filesystem::directory_iterator it(current, ec), end; !ec && it != end;
++                it.increment(ec)) {
++                std::error_code type;
++                bool isDir = it->is_directory(type);
++                if(isDir || Matches(it->path())) {
++                    entries.emplace_back(!isDir, it->path().filename().string());
++                }
++            }
++            std::sort(entries.begin(), entries.end());
++            if(ImGui::Selectable("../")) next = current.parent_path();
++            for(auto &entry : entries) {
++                std::string label = entry.first ? entry.second : entry.second + "/";
++                if(ImGui::Selectable(label.c_str(), name == entry.second)) {
++                    if(entry.first) {
++                        name = entry.second;
++                    } else {
++                        next = current / entry.second;
++                    }
++                }
++            }
++            ImGui::EndChild();
++            if(!next.empty()) directory = next.string();
++            char buffer[512];
++            snprintf(buffer, sizeof(buffer), "%s", name.c_str());
++            if(ImGui::InputText("Name", buffer, sizeof(buffer))) name = buffer;
++            if(!filters.empty() &&
++               ImGui::BeginCombo("Type", filters[filter].name.c_str())) {
++                for(size_t i = 0; i < filters.size(); i++) {
++                    if(ImGui::Selectable(filters[i].name.c_str(), i == filter)) filter = i;
++                }
++                ImGui::EndCombo();
++            }
++            if(ImGui::Button(save ? "Save" : "Open") && !name.empty()) result = 1;
++            ImGui::SameLine();
++            if(ImGui::Button("Cancel")) result = -1;
++        };
++        while(running && result == 0) Frame();
++        modal = previous;
++        return result == 1;
++    }
++};
++
++FileDialogRef CreateOpenFileDialog(WindowRef parentWindow) {
++    return std::make_shared<FileDialogImplHarp>(false);
++}
++
++FileDialogRef CreateSaveFileDialog(WindowRef parentWindow) {
++    return std::make_shared<FileDialogImplHarp>(true);
++}
++
++std::vector<Platform::Path> GetFontFiles() {
++    std::vector<Platform::Path> fonts;
++    for(const char *root : { "/lib/fonts", "/usr/share/fonts", "/share/fonts" }) {
++        std::error_code ec;
++        for(std::filesystem::recursive_directory_iterator it(root, ec), end; !ec && it != end;
++            it.increment(ec)) {
++            std::string ext = it->path().extension().string();
++            if(ext == ".ttf" || ext == ".otf") {
++                fonts.push_back(Platform::Path::From(it->path().string()));
++            }
++        }
++    }
++    return fonts;
++}
++
++void OpenInBrowser(const std::string &url) {
++    fprintf(stderr, "%s\n", url.c_str());
++}
++
++static void Key(const SDL_KeyboardEvent &key) {
++    auto main = Windows(Window::Kind::TOPLEVEL);
++    if(main.empty() || modal || popup) return;
++    KeyboardEvent event = {};
++    event.type = key.type == SDL_KEYDOWN ? KeyboardEvent::Type::PRESS
++                                         : KeyboardEvent::Type::RELEASE;
++    event.shiftDown = (key.keysym.mod & KMOD_SHIFT) != 0;
++    event.controlDown = (key.keysym.mod & KMOD_CTRL) != 0;
++    SDL_Keycode code = key.keysym.sym;
++    if(code != SDLK_ESCAPE && ImGui::GetIO().WantTextInput) return;
++    if(code >= SDLK_F1 && code <= SDLK_F12) {
++        event.key = KeyboardEvent::Key::FUNCTION;
++        event.num = code - SDLK_F1 + 1;
++    } else if(code > 0 && code < 128) {
++        event.key = KeyboardEvent::Key::CHARACTER;
++        event.chr = code;
++    } else {
++        return;
++    }
++    auto handler = main[0]->onKeyboardEvent;
++    if(handler) Defer([handler, event] { handler(event); });
++}
++
++static void Events() {
++    SDL_Event event;
++    while(SDL_PollEvent(&event)) {
++        ImGui_ImplSDL2_ProcessEvent(&event);
++        if(event.type == SDL_KEYDOWN || event.type == SDL_KEYUP) {
++            Key(event.key);
++        } else if(event.type == SDL_QUIT) {
++            auto main = Windows(Window::Kind::TOPLEVEL);
++            if(!main.empty() && !modal) Defer(main[0]->onClose);
++        }
++    }
++}
++
++static void Draw() {
++    for(auto &weak : windows) {
++        if(auto window = weak.lock()) window->Render();
++    }
++
++    ImGui_ImplOpenGL3_NewFrame();
++    ImGui_ImplSDL2_NewFrame();
++    ImGui::NewFrame();
++
++    auto main = Windows(Window::Kind::TOPLEVEL);
++    auto tools = Windows(Window::Kind::TOOL);
++    if(!main.empty() && main[0]->menuBar && ImGui::BeginMainMenuBar()) {
++        main[0]->menuBar->root.Draw();
++        ImGui::EndMainMenuBar();
++    }
++
++    const ImGuiViewport *view = ImGui::GetMainViewport();
++    float toolWidth = tools.empty() ? 0.0f : std::min(420.0f, view->WorkSize.x * 0.4f);
++    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
++                             ImGuiWindowFlags_NoSavedSettings |
++                             ImGuiWindowFlags_NoBringToFrontOnFocus |
++                             ImGuiWindowFlags_NoScrollWithMouse;
++    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
++    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
++    if(!main.empty()) {
++        ImGui::SetNextWindowPos(view->WorkPos);
++        ImGui::SetNextWindowSize(ImVec2(view->WorkSize.x - toolWidth, view->WorkSize.y));
++        ImGui::Begin("graphics", NULL, flags);
++        main[0]->Content();
++        ImGui::End();
++    }
++    if(!tools.empty()) {
++        ImGui::SetNextWindowPos(ImVec2(view->WorkPos.x + view->WorkSize.x - toolWidth,
++                                       view->WorkPos.y));
++        ImGui::SetNextWindowSize(ImVec2(toolWidth, view->WorkSize.y));
++        ImGui::Begin("text", NULL, flags);
++        tools[0]->Content();
++        ImGui::End();
++    }
++    ImGui::PopStyleVar(2);
++
++    if(openPopup) {
++        ImGui::OpenPopup("context");
++        openPopup = false;
++    }
++    if(popup) {
++        auto menu = popup;
++        if(ImGui::BeginPopup("context")) {
++            menu->Draw();
++            ImGui::EndPopup();
++        } else {
++            popup.reset();
++        }
++    }
++    if(modal) {
++        ImGui::OpenPopup("SolveSpace");
++        ImGui::SetNextWindowPos(view->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
++        if(ImGui::BeginPopupModal("SolveSpace", NULL, ImGuiWindowFlags_AlwaysAutoResize)) {
++            modal();
++            ImGui::EndPopup();
++        }
++    }
++
++    ImGui::Render();
++    int w, h;
++    SDL_GL_GetDrawableSize(sdlWindow, &w, &h);
++    glViewport(0, 0, w, h);
++    glClearColor(0, 0, 0, 1);
++    glClear(GL_COLOR_BUFFER_BIT);
++    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
++    SDL_GL_SwapWindow(sdlWindow);
++}
++
++static void Frame() {
++    Events();
++    RunTimers();
++    Draw();
++    SDL_Delay(8);
++}
++
++std::vector<std::string> InitGui(int argc, char **argv) {
++    std::vector<std::string> args(argv, argv + argc);
++    if(SDL_Init(SDL_INIT_VIDEO) != 0) FatalError(SDL_GetError());
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
++    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
++    sdlWindow = SDL_CreateWindow("SolveSpace", SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
++                                 1100, 700, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
++    if(!sdlWindow) FatalError(SDL_GetError());
++    glContext = SDL_GL_CreateContext(sdlWindow);
++    if(!glContext) FatalError(SDL_GetError());
++    IMGUI_CHECKVERSION();
++    ImGui::CreateContext();
++    ImGui::GetIO().IniFilename = NULL;
++    ImGui_ImplSDL2_InitForOpenGL(sdlWindow, glContext);
++    ImGui_ImplOpenGL3_Init("#version 300 es");
++    running = true;
++    return args;
++}
++
++void RunGui() {
++    while(running) {
++        RunPending();
++        if(running) Frame();
++    }
++}
++
++void ExitGui() {
++    running = false;
++}
++
++void ClearGui() {
++    pending.clear();
++    popup.reset();
++    ImGui_ImplOpenGL3_Shutdown();
++    ImGui_ImplSDL2_Shutdown();
++    ImGui::DestroyContext();
++    SDL_GL_DeleteContext(glContext);
++    SDL_DestroyWindow(sdlWindow);
++    SDL_Quit();
++}
++
++}
++}
+diff --git a/src/render/gl3shader.h b/src/render/gl3shader.h
+index 19f7312..8c059f8 100644
+--- a/src/render/gl3shader.h
++++ b/src/render/gl3shader.h
+@@ -6,7 +6,7 @@
+ #ifndef SOLVESPACE_GL3SHADER_H
+ #define SOLVESPACE_GL3SHADER_H
+ 
+-#if defined(WIN32) || defined(__EMSCRIPTEN__)
++#if defined(WIN32) || defined(__EMSCRIPTEN__) || defined(SOLVESPACE_GLES)
+ #   define GL_APICALL /*static linkage*/
+ #   define GL_GLEXT_PROTOTYPES
+ #   include <GLES2/gl2.h>
