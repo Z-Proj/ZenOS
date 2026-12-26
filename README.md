@@ -12,7 +12,7 @@
   </a>
 </h2>
 
-**ZenOS** is a 64-bit SMP preemptive operating system built from scratch in **C** and **x86_64 assembly**, bootstrapped with the **Limine** bootloader.
+**ZenOS** is a self-hosting 64-bit SMP preemptive operating system built from scratch in **C** and **x86_64 assembly**, bootstrapped with the **Limine** bootloader.
 
 ---
 
@@ -21,7 +21,7 @@
 - Fully local AI (currently Qwen2.5-1.5B, can be any), via [NqM](https://github.com/Rishies2010/NqM)!
 - **Linux 6.8 emulation** on ZenOS with [mini-rv32ima!](https://github.com/cnlohr/mini-rv32ima)
 - Port of **Minecraft Classic-compatible client** ([Classicube](https://www.classicube.net)) with **Multiplayer!**
-- Port of **LLVM** (clang, lld, llvmpipe etc) tools and **NASM, TinyCC**, etc!
+- Port of **LLVM** (clang, lld, llvmpipe etc) tools and **NASM (Can compile Zen on Zen), TinyCC**, etc!
 - **Web browsing** with [NetSurf](https://www.netsurf-browser.org/), and a **package manager** (zen)
 - Custom **compositor** (not magnificent but is neat, does the job)
 - Supports both **EFI** and **BIOS**, and can be installed to disk. COW support.
@@ -47,12 +47,13 @@
 
 - x86_64 monolithic
 - Preemptive RR SMP scheduler
+- VFS with devfs, procfs and shmfs
 
 #### Hardware & Drivers
 
 - [uACPI](https://github.com/uACPI/uACPI).
-- PS/2 / USB HID keyboard and mouse (xHCI)
-- SoundBlaster 16 (SB16), Audio Codec 97 (AC97), PC speaker
+- PS/2 / USB HID keyboard and mouse (xHCI), USB mass storage
+- SoundBlaster 16 (SB16), Audio Codec 97 (AC97) with software mixing, PC speaker
 - ATA disk driver (DMA/PIO, 28-bit LBA)
 - PCI, Intel e1000 Ethernet driver
 - RTC / HPET, etc.
@@ -74,7 +75,7 @@
 
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
-- **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), Shelf (file manager), Settings, System Info, clock
+- **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), Shelf (file manager), Settings, Process Manager, System Info, clock
 - **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), Calculator, [Lite XL](https://github.com/lite-xl/lite-xl) (code editor), [Kilo](https://github.com/antirez/kilo), [MuPDF](https://github.com/ArtifexSoftware/mupdf), [MPV](https://github.com/mpv-player/mpv)
 - **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima), [Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
@@ -86,7 +87,7 @@
 - **Math & Demos** - calc, primes, fibonacci, counter, hello, [FIGlet](https://github.com/cmatsuoka/figlet), gltri
 - **Compilers** - [Clang and LLD](https://github.com/llvm/llvm-project), [TinyCC](https://github.com/TinyCC/tinycc), [SmallerC](https://github.com/alexfru/SmallerC)
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
-- **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/)
+- **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/), [Git](https://git-scm.com) (HTTPS clone and fetch)
 - **Networking** - Surf (on [WPE WebKit](https://wpewebkit.org/)), [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via OpenSSL), zen package manager, ping
 - **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, SDL2, libc++, GStreamer, WPE WebKit, libsoup, Mesa (llvmpipe), SQLite, OpenSSL.
 - **System** - init, poweroff / reboot, install_zen (disk installer)

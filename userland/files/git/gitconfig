@@ -1,0 +1,8 @@
+[core]
+	fileMode = false
+	symlinks = false
+	createObject = rename
+[init]
+	defaultBranch = main
+[http]
+	sslCAInfo = /certs/ca-bundle.pem

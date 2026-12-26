@@ -7,40 +7,77 @@
 #include "../../userlib.h"
 
 #define IOC_GET_RATE 0x4102
-#define MAX_VOICES 16
+#define MAX_VOICES 4
 #define CHUNK 1024
-#define MASTER_GAIN 0.2f
+#define MASTER_GAIN 0.35f
 
-enum { V_TONE, V_BELL, V_SAW, V_NOISE };
+enum { V_SOFT = 1, V_MALLET };
 
 typedef struct {
     int kind;
     float freq;
-    float slide;
     float start;
     float dur;
     float amp;
 } voice_t;
 
-static voice_t voices[MAX_VOICES];
-static int nvoices;
-static float total;
-static uint32_t rng = 0x1234ABCDu;
+typedef struct {
+    const char *name;
+    voice_t voices[MAX_VOICES];
+} sound_t;
 
-static void add(int kind, float freq, float slide, float start, float dur, float amp)
-{
-    if (nvoices >= MAX_VOICES)
-        return;
-    voice_t *v = &voices[nvoices++];
-    v->kind = kind;
-    v->freq = freq;
-    v->slide = slide;
-    v->start = start;
-    v->dur = dur;
-    v->amp = amp;
-    if (start + dur > total)
-        total = start + dur;
-}
+static const sound_t sounds[] = {
+    {"boot", {{V_SOFT, 196.00f, 0.000f, 1.600f, 0.30f},
+        {V_SOFT, 293.66f, 0.080f, 1.520f, 0.22f},
+        {V_SOFT, 392.00f, 0.160f, 1.440f, 0.20f},
+        {V_MALLET, 587.33f, 0.320f, 1.200f, 0.14f}}},
+    {"shutdown", {{V_SOFT, 392.00f, 0.000f, 0.700f, 0.24f},
+        {V_SOFT, 293.66f, 0.180f, 0.800f, 0.24f},
+        {V_SOFT, 196.00f, 0.360f, 1.100f, 0.28f}}},
+    {"login", {{V_SOFT, 293.66f, 0.000f, 0.500f, 0.28f},
+        {V_SOFT, 440.00f, 0.140f, 0.800f, 0.26f}}},
+    {"logout", {{V_SOFT, 440.00f, 0.000f, 0.400f, 0.26f},
+        {V_SOFT, 293.66f, 0.140f, 0.700f, 0.28f}}},
+    {"lock", {{V_SOFT, 392.00f, 0.000f, 0.090f, 0.34f},
+        {V_SOFT, 293.66f, 0.080f, 0.160f, 0.34f}}},
+    {"unlock", {{V_SOFT, 293.66f, 0.000f, 0.090f, 0.34f},
+        {V_SOFT, 392.00f, 0.080f, 0.160f, 0.34f}}},
+    {"launch", {{V_MALLET, 587.33f, 0.000f, 0.120f, 0.30f}}},
+    {"close", {{V_MALLET, 392.00f, 0.000f, 0.120f, 0.30f}}},
+    {"notify", {{V_MALLET, 659.25f, 0.000f, 0.450f, 0.30f},
+        {V_MALLET, 880.00f, 0.120f, 0.600f, 0.26f}}},
+    {"message", {{V_MALLET, 783.99f, 0.000f, 0.180f, 0.30f},
+        {V_MALLET, 783.99f, 0.130f, 0.400f, 0.24f}}},
+    {"info", {{V_SOFT, 523.25f, 0.000f, 0.450f, 0.40f}}},
+    {"question", {{V_SOFT, 440.00f, 0.000f, 0.180f, 0.36f},
+        {V_SOFT, 587.33f, 0.150f, 0.380f, 0.34f}}},
+    {"warning", {{V_SOFT, 349.23f, 0.000f, 0.220f, 0.42f},
+        {V_SOFT, 349.23f, 0.240f, 0.380f, 0.40f}}},
+    {"error", {{V_SOFT, 220.00f, 0.000f, 0.320f, 0.46f},
+        {V_SOFT, 174.61f, 0.000f, 0.320f, 0.30f}}},
+    {"crash", {{V_SOFT, 196.00f, 0.000f, 0.250f, 0.44f},
+        {V_SOFT, 146.83f, 0.200f, 0.600f, 0.46f}}},
+    {"complete", {{V_MALLET, 523.25f, 0.000f, 0.250f, 0.28f},
+        {V_MALLET, 783.99f, 0.130f, 0.550f, 0.30f}}},
+    {"connect", {{V_SOFT, 392.00f, 0.000f, 0.150f, 0.34f},
+        {V_SOFT, 587.33f, 0.110f, 0.260f, 0.32f}}},
+    {"disconnect", {{V_SOFT, 587.33f, 0.000f, 0.150f, 0.34f},
+        {V_SOFT, 392.00f, 0.110f, 0.260f, 0.32f}}},
+    {"battery", {{V_SOFT, 329.63f, 0.000f, 0.160f, 0.40f},
+        {V_SOFT, 329.63f, 0.220f, 0.160f, 0.40f},
+        {V_SOFT, 261.63f, 0.440f, 0.420f, 0.42f}}},
+    {"trash", {{V_MALLET, 196.00f, 0.000f, 0.090f, 0.40f},
+        {V_MALLET, 146.83f, 0.070f, 0.180f, 0.36f}}},
+    {"screenshot", {{V_MALLET, 1046.50f, 0.000f, 0.050f, 0.30f},
+        {V_MALLET, 783.99f, 0.060f, 0.090f, 0.26f}}},
+    {"click", {{V_MALLET, 880.00f, 0.000f, 0.025f, 0.24f}}},
+    {"volume", {{V_MALLET, 659.25f, 0.000f, 0.070f, 0.30f}}},
+};
+
+#define NSOUNDS (sizeof(sounds) / sizeof(sounds[0]))
+
+static const voice_t *voices;
+static float total;
 
 static float fsin(float p)
 {
@@ -52,71 +89,38 @@ static float fsin(float p)
     return 0.775f * y + 0.225f * y * a;
 }
 
-static float noise(void)
-{
-    rng ^= rng << 13;
-    rng ^= rng >> 17;
-    rng ^= rng << 5;
-    return (float)(int32_t)rng / 2147483648.0f;
-}
-
 static float voice_sample(const voice_t *v, float t)
 {
     if (t < 0.0f || t >= v->dur)
         return 0.0f;
-    float env = t < 0.006f ? t / 0.006f : 1.0f;
+    float attack = v->kind == V_SOFT ? 0.018f : 0.004f;
+    if (attack > v->dur * 0.25f)
+        attack = v->dur * 0.25f;
     float k = 1.0f - t / v->dur;
-    env *= k * k;
-    float ph = v->freq * t + 0.5f * v->slide * t * t;
-    float s;
-    switch (v->kind) {
-    case V_BELL:
-        s = fsin(ph) + 0.5f * fsin(2.76f * ph) + 0.3f * fsin(5.4f * ph);
-        break;
-    case V_SAW:
-        s = 0.6f * (2.0f * (ph - (float)(int)ph) - 1.0f);
-        break;
-    case V_NOISE:
-        s = noise();
-        break;
-    default:
-        s = (fsin(ph) + 0.3f * fsin(2.0f * ph) + 0.12f * fsin(3.0f * ph)) * 0.7f;
-        break;
-    }
+    float env = k * k * k;
+    if (t < attack)
+        env *= t / attack;
+    float ph = v->freq * t;
+    float s = fsin(ph);
+    if (v->kind == V_SOFT)
+        s += 0.18f * fsin(2.0f * ph) + 0.05f * fsin(3.0f * ph);
+    else
+        s += 0.12f * k * k * fsin(4.0f * ph);
     return s * env * v->amp;
 }
 
 static int build(const char *name)
 {
-    if (!strcmp(name, "boot")) {
-        add(V_TONE, 174.61f, 0.0f, 0.00f, 1.85f, 0.22f);
-        add(V_TONE, 261.63f, 0.0f, 0.04f, 1.75f, 0.18f);
-        add(V_BELL, 349.23f, 0.0f, 0.02f, 1.15f, 0.32f);
-        add(V_BELL, 440.00f, 0.0f, 0.17f, 1.15f, 0.34f);
-        add(V_BELL, 523.25f, 0.0f, 0.32f, 1.25f, 0.36f);
-        add(V_BELL, 698.46f, 0.0f, 0.48f, 1.45f, 0.38f);
-        add(V_BELL, 783.99f, 0.0f, 0.64f, 1.55f, 0.30f);
-    } else if (!strcmp(name, "launch")) {
-        add(V_TONE, 659.25f, 0, 0.00f, 0.14f, 0.5f);
-        add(V_TONE, 987.77f, 0, 0.07f, 0.20f, 0.5f);
-    } else if (!strcmp(name, "close")) {
-        add(V_TONE, 987.77f, 0, 0.00f, 0.12f, 0.5f);
-        add(V_TONE, 659.25f, 0, 0.07f, 0.20f, 0.5f);
-    } else if (!strcmp(name, "crash")) {
-        add(V_SAW, 220.0f, -120.0f, 0.0f, 0.6f, 0.5f);
-        add(V_SAW, 233.0f, -125.0f, 0.0f, 0.6f, 0.5f);
-        add(V_TONE, 110.0f, -50.0f, 0.0f, 0.7f, 0.5f);
-        add(V_NOISE, 0.0f, 0.0f, 0.0f, 0.12f, 0.6f);
-    } else if (!strcmp(name, "notify")) {
-        add(V_BELL, 880.0f, 0, 0.00f, 0.6f, 0.6f);
-        add(V_BELL, 1320.0f, 0, 0.10f, 0.5f, 0.4f);
-    } else if (!strcmp(name, "error")) {
-        add(V_TONE, 330.0f, 0, 0.00f, 0.12f, 0.6f);
-        add(V_TONE, 262.0f, 0, 0.14f, 0.20f, 0.6f);
-    } else {
-        return -1;
+    for (size_t i = 0; i < NSOUNDS; i++) {
+        if (strcmp(sounds[i].name, name))
+            continue;
+        voices = sounds[i].voices;
+        for (int k = 0; k < MAX_VOICES && voices[k].kind; k++)
+            if (voices[k].start + voices[k].dur > total)
+                total = voices[k].start + voices[k].dur;
+        return 0;
     }
-    return 0;
+    return -1;
 }
 
 static int write_all(int fd, const void *buf, size_t n)
@@ -135,7 +139,9 @@ static int write_all(int fd, const void *buf, size_t n)
 int main(int argc, char *argv[])
 {
     if (argc < 2 || build(argv[1]) < 0) {
-        fputs("Usage: sfx <boot|launch|close|crash|notify|error> [device]\n", stdout);
+        fputs("Usage: sfx <name> [device]\n", stdout);
+        for (size_t i = 0; i < NSOUNDS; i++)
+            printf("  %s\n", sounds[i].name);
         return 1;
     }
     int dev = open(argc > 2 ? argv[2] : "/dev/dsp", O_WRONLY);
@@ -152,7 +158,7 @@ int main(int argc, char *argv[])
         for (uint32_t i = 0; i < n; i++) {
             float t = (float)(base + i) / (float)rate;
             float s = 0.0f;
-            for (int k = 0; k < nvoices; k++)
+            for (int k = 0; k < MAX_VOICES && voices[k].kind; k++)
                 s += voice_sample(&voices[k], t - voices[k].start);
             s *= MASTER_GAIN * 32767.0f;
             if (s > 32767.0f)

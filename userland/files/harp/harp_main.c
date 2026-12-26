@@ -262,8 +262,24 @@ static void load_sound_cfg(void)
     close(dev);
 }
 
+static void refresh_sfx_enabled(void)
+{
+    char path[96];
+    snprintf(path, sizeof(path), "%s/lib/harp/sound.cfg", drive_root);
+    FILE *fp = fopen(path, "r");
+    if (!fp)
+        return;
+    char line[64];
+    int v;
+    while (fgets(line, sizeof(line), fp))
+        if (sscanf(line, "sfx=%d", &v) == 1)
+            sfx_enabled = v != 0;
+    fclose(fp);
+}
+
 static void play_sfx(const char *name)
 {
+    refresh_sfx_enabled();
     if (!sfx_enabled)
         return;
     char path[64];
@@ -981,7 +997,7 @@ static int task_alive(uint32_t pid)
     return 0;
 }
 
-#define CFG_HEADER "#harp-cfg 3"
+#define CFG_HEADER "#harp-cfg 4"
 
 static void write_default_cfg(FILE *fp)
 {
@@ -1007,6 +1023,11 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/puzzles;0x8A4FBF;PZL;;Puzzles;0;Puzzles\n", drive_root);
     fprintf(fp, "%s/bin/mupdf;0xB03060;PDF;;MuPDF;0;MuPDF\n", drive_root);
     fprintf(fp, "%s/bin/sysinfo;0x1F6F8B;SYS;;System Info;0;System Info\n", drive_root);
+    fprintf(fp, "%s/bin/celestia;0x1B2A4A;CEL;;Celestia;0;Celestia\n", drive_root);
+    fprintf(fp, "%s/bin/solvespace;0x2E6F6F;CAD;;Solvespace;0;SolveSpace\n", drive_root);
+    fprintf(fp, "%s/bin/goxel;0x3F7D3F;VOX;;Goxel;0;Goxel\n", drive_root);
+    fprintf(fp, "%s/bin/milkytracker;0x5A4A8A;MOD;;Milky Tracker;0;MilkyTracker\n", drive_root);
+    fprintf(fp, "%s/bin/qemu;0xC2621A;VM;;QEMU;0;QEMU\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

@@ -90,7 +90,7 @@ doomgeneric is designed for it. You write one file that provides the platform ho
 
 ## Anything with dependencies
 
-NetSurf is the extreme case. `userland/files/netsurf` has one script per dependency (`build-zlib.sh`, `build-expat.sh`, `build-curl.sh`, `build-deps.sh` for the netsurf libraries), each of which clones the project (a pinned tag for zlib, expat and curl), builds it against the sysroot and installs it into a private prefix, `userland/temp/nsprefix`. That is the usual shape of a GUI port: everything up to the drawing layer comes from upstream, and a small backend talks to Harp.
+NetSurf is the extreme case. `userland/files/netsurf` has one script per dependency (`build-zlib.sh`, `build-expat.sh`, `build-deps.sh` for the netsurf libraries), each of which clones the project (a pinned tag for zlib and expat), builds it against the sysroot and installs it into a private prefix, `userland/temp/nsprefix`. libcurl is shared with other programs and comes from `userland/files/36-libcurl`. That is the usual shape of a GUI port: everything up to the drawing layer comes from upstream, and a small backend talks to Harp.
 
 ## Libraries
 

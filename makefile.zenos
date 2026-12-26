@@ -1,0 +1,35 @@
+CLANG_RES ?= /lib/clang/20
+CC = clang --no-default-config --target=x86_64-linux-gnu -resource-dir=$(CLANG_RES) --ld-path=/bin/ld.lld
+
+CFLAGS = -fno-omit-frame-pointer -Isrc/cpu/uACPI/include -Isrc/drv/net/lwip/include -mcmodel=kernel -m64 \
+         -march=x86-64 -mtune=generic -ffreestanding -fno-stack-protector -fno-pie -fno-pic \
+         -mno-red-zone -mno-sse -mno-sse2 -mno-mmx -mno-avx \
+         -fno-vectorize -fno-slp-vectorize -fno-tree-vectorize -fomit-frame-pointer \
+         -DFLANTERM_FB_DISABLE_BUMP_ALLOC -fno-unwind-tables -fno-asynchronous-unwind-tables \
+         -Wall -Wextra -Wno-missing-braces -O3 -MMD -MP
+
+LDFLAGS = -Wl,-T,linker.ld -fuse-ld=lld -nostdlib -static -Wl,--gc-sections
+
+C_SOURCES = $(shell find src -name "*.c")
+ASM_SOURCES = $(shell find src -name "*.asm")
+OBJ = $(C_SOURCES:.c=.o) $(ASM_SOURCES:.asm=.o)
+KERNEL = build/kernel.bin
+
+all: $(KERNEL)
+
+%.o: %.c
+	$(CC) $(CFLAGS) -c $< -o $@
+
+%.o: %.asm
+	nasm -f elf64 $< -o $@
+
+$(KERNEL): $(OBJ) linker.ld
+	@mkdir -p build
+	$(CC) $(LDFLAGS) $(OBJ) -o $@
+
+clean:
+	rm -rf build $(OBJ) $(C_SOURCES:.c=.d)
+
+-include $(C_SOURCES:.c=.d)
+
+.PHONY: all clean

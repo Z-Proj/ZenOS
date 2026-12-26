@@ -32,7 +32,7 @@ $(APP).elf: $(SDL_LIB) $(WORK)/.src
 	cd $(BUILD) && PKG_CONFIG=pkg-config PKG_CONFIG_LIBDIR=$(SDL_PREFIX)/lib/pkgconfig:$(PKG_CONFIG_LIBDIR) $(SRC)/configure $(QEMU_CROSS) \
 		--prefix=/usr --target-list=x86_64-softmmu --without-default-features --disable-download \
 		--disable-relocatable --disable-werror --enable-system --enable-tcg --enable-sdl --enable-pixman --enable-tools \
-		--with-coroutine=sigaltstack --extra-ldflags="$(QEMU_LDFLAGS)"
+		--with-coroutine=sigaltstack --disable-stack-protector -Doptimization=3 --extra-ldflags="$(QEMU_LDFLAGS)"
 	ninja -C $(BUILD) -j$(JOBS) $(BIN) qemu-img
 	llvm-strip -o $@ $(BUILD)/$(BIN)
 

@@ -18,7 +18,7 @@
 - [FreeType](https://freetype.org/) — Font rendering library.
 - [STB](https://github.com/nothings/stb) — Single-file libraries.
 - [BearSSL](https://bearssl.org/) — Implementation of the SSL/TLS protocol
-- [libcurl](https://curl.se/libcurl/) — URL transfer library used by NetSurf.
+- [libcurl](https://curl.se/libcurl/) — URL transfer library used by NetSurf, git
 - [zlib](https://zlib.net/) — Compression library.
 - [Expat](https://libexpat.github.io/) — XML parser.
 - [Mozilla CA bundle](https://curl.se/docs/caextract.html) — Root certificates, as extracted by the curl project.
@@ -85,28 +85,30 @@
 - [DOOM](https://github.com/id-Software/DOOM), and the [generic platform layer](https://github.com/ozkl/doomgeneric) — 3D FPS action game.
 - [ClassiCube](https://classicube.net) — A clean-room remake of 2009 Minecraft Alpha.
 - [NqM](https://github.com/Rishies2010/NqM) — CPU Inference engine for LLMs
+- [Qwen2.5](https://github.com/QwenLM/Qwen2.5) — The default model NqM runs.
 - [MPV](https://github.com/mpv-player/mpv) — Free (as in freedom) media player
 - [mini-rv32ima](https://github.com/cnlohr/mini-rv32ima) — RISC-V Emulator in C (rv32ima/Zifencei+Zicsr) with CLINT and MMIO.
 - [minimp3](https://github.com/lieff/minimp3) — Minimalistic MP3 decoder
 - [dr_flac](https://github.com/mackron/dr_libs) — Single-file FLAC decoder
 - [Peanut GB](https://github.com/deltabeard/peanut-gb) — Single file header Game Boy emulator library
 - [GNU Make](https://www.gnu.org/software/make/) — GNU build automation tool
+- [Git](https://github.com/git/git) — Version control, you are probably using it right now.
 - [MicroPython](https://micropython.org/) — A lean and efficient Python 3 implementation.
 - [QuickJS](https://bellard.org/quickjs/) — A small and embeddable JS engine.
 - [SQLite](https://sqlite.org/) — A self-contained, serverless, transactional SQL engine.
 - [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer.
 - [Lite XL](https://github.com/lite-xl/lite-xl) — A lightweight, extensible text editor.
-- [SDL2](https://github.com/libsdl-org/SDL) — Windowing, input and audio library used by Lite XL, Celestia, SolveSpace, Goxel, MilkyTracker and QEMU (zlib).
+- [SDL2](https://github.com/libsdl-org/SDL) — Windowing, input and audio library used by Lite XL, Celestia, SolveSpace, Goxel, MilkyTracker and QEMU.
 - [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library.
 - [Simon Tatham's Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) — Collection of small one-player puzzle games.
 - [MuPDF](https://github.com/ArtifexSoftware/mupdf) — PDF, XPS, EBook etc. viewer.
-- [Celestia](https://github.com/CelestiaProject/Celestia) — Real-time 3D space sim
+- [Celestia](https://github.com/CelestiaProject/Celestia) — Real-time 3D space sim, with data from [CelestiaContent](https://github.com/CelestiaProject/CelestiaContent)
 - [SolveSpace](https://github.com/solvespace/solvespace) — Parametric 2D/3D CAD
 - [Goxel](https://github.com/guillaumechereau/goxel) — 3D voxel editor.
 - [MilkyTracker](https://github.com/milkytracker/MilkyTracker) — Music tracker
 - [QEMU](https://www.qemu.org) — x86_64 machine emulator you all know
 - [Dear ImGui](https://github.com/ocornut/imgui) — Interface used by SolveSpace, Goxel
 - [Eigen](https://eigen.tuxfamily.org) — Used by Celestia and SolveSpace.
-- [{fmt}](https://github.com/fmtlib/fmt) (MIT) and [Boost](https://www.boost.org) — Used by Celestia.
+- [{fmt}](https://github.com/fmtlib/fmt) and [Boost](https://www.boost.org) — Used by Celestia.
 - [libdxfrw](https://github.com/solvespace/libdxfrw) and [mimalloc](https://github.com/microsoft/mimalloc) — Used by SolveSpace.
 - [keycodemapdb](https://github.com/qemu/keycodemapdb) and [SeaBIOS](https://www.seabios.org) — Keyboard maps and firmware used by QEMU.

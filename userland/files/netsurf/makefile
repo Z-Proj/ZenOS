@@ -11,7 +11,7 @@ STAGE   := $(NS_WORK)/stage
 CABUNDLE := $(NS_WORK)/ca-bundle.pem
 DEPS_STAMP := $(NS_WORK)/.deps-stamp
 ZLIB_STAMP := $(NS_PREFIX)/lib/libz.a
-CURL_STAMP := $(NS_PREFIX)/lib/libcurl.a
+CURL_STAMP := $(SYSROOT)/usr/lib/libcurl.a
 FT_STAMP := $(NS_PREFIX)/lib/pkgconfig/freetype2.pc
 NSGB_STAMP := $(NS_WORK)/hosttools/bin/nsgenbind
 NS_JS ?= YES
@@ -68,10 +68,10 @@ $(FT_STAMP):
 $(DEPS_STAMP): $(ZLIB_STAMP) $(FT_STAMP)
 	$(HERE)/build-deps.sh
 
-$(CURL_STAMP): $(DEPS_STAMP)
-	$(HERE)/build-curl.sh
+$(CURL_STAMP):
+	$(MAKE) -C $(HERE)/../36-libcurl
 
-$(NSGB_STAMP): $(CURL_STAMP)
+$(NSGB_STAMP): $(DEPS_STAMP)
 	$(HERE)/build-nsgenbind.sh
 
 $(NS_SRC)/Makefile:
@@ -82,7 +82,7 @@ $(CABUNDLE):
 	mkdir -p $(NS_WORK)
 	[ -f $@ ] || curl -fsSL -o $@ https://curl.se/ca/cacert.pem
 
-$(APP): $(CURL_STAMP) $(if $(filter YES,$(NS_JS)),$(NSGB_STAMP)) $(NS_SRC)/Makefile $(CABUNDLE)
+$(APP): $(DEPS_STAMP) $(CURL_STAMP) $(if $(filter YES,$(NS_JS)),$(NSGB_STAMP)) $(NS_SRC)/Makefile $(CABUNDLE)
 	$(HERE)/apply-ns.sh $(NS_SRC)
 	rm -rf $(STAGE)
 	$(MAKE) -C $(NS_SRC) $(NS_OPTS) -j$$(nproc)

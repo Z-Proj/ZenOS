@@ -56,8 +56,19 @@ install: all
 		find . -type f | sed 's|^\./||' | while read -r f; do \
 			$(FATMAN) $(VHD) import "$$f" "/lib/clang/$(VER)/include/$$f" >/dev/null || echo "failed: $$f"; \
 		done
+	$(MAKE) kernel-src
+
+kernel-src:
+	cd $(abspath ../../..) && for d in /ZenOS $$(find src -type d | sed 's|^|/ZenOS/|'); do \
+		$(abspath $(FATMAN)) $(abspath $(VHD)) mkdir $$d >/dev/null 2>&1 || true; \
+	done && for f in linker.ld $$(find src -type f ! -name '*.o' ! -name '*.d'); do \
+		$(abspath $(FATMAN)) $(abspath $(VHD)) delete /ZenOS/$$f >/dev/null 2>&1 || true; \
+		$(abspath $(FATMAN)) $(abspath $(VHD)) import $$f /ZenOS/$$f >/dev/null || exit 1; \
+	done && \
+	{ $(abspath $(FATMAN)) $(abspath $(VHD)) delete /ZenOS/makefile >/dev/null 2>&1 || true; } && \
+	$(abspath $(FATMAN)) $(abspath $(VHD)) import makefile.zenos /ZenOS/makefile >/dev/null
 
 clean:
 	rm -rf $(BUILD) $(STUB_ELFS)
 
-.PHONY: all install clean
+.PHONY: all install clean kernel-src

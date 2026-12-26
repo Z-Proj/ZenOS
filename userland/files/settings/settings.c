@@ -60,7 +60,7 @@
 #define HARP_BG_DEFAULT DRIVE_ROOT "/lib/harp/bg1.jpg"
 
 #define MAX_BOOT 40
-#define MAX_DOCK 24
+#define MAX_DOCK 48
 #define THUMB_W 240
 #define THUMB_H 135
 
@@ -583,7 +583,7 @@ static void save_dock(nk_harp_t *nh)
         snprintf(dock_status, sizeof(dock_status), "Save failed.");
         return;
     }
-    fprintf(fp, "#harp-cfg 2\n");
+    fprintf(fp, "#harp-cfg 4\n");
     fprintf(fp, "# path;color;label;args;icon;dock;name\n");
     fprintf(fp, "# icon : file name in /lib/harp/icons without .png (spaces become _), ui:name for a symbol from the icon theme, or - for auto\n");
     fprintf(fp, "# dock : 1 = pinned in the dock and listed in the app menu, 0 = app menu only\n");
@@ -849,7 +849,7 @@ static void render_sound(nk_harp_t *nh)
     nk_spacing(ctx, 1);
     nk_layout_row_dynamic(ctx, 26, 1);
     int sfx_before = snd_sfx;
-    nk_checkbox_label(ctx, "Play system sounds (startup, launch, crash)", &snd_sfx);
+    nk_checkbox_label(ctx, "Play system sounds (launch, close, crash)", &snd_sfx);
     if (snd_sfx != sfx_before)
         save_sound();
 
