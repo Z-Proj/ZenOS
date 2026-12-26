@@ -4041,6 +4041,32 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         }
     }
 
+    case SYSCALL_SETITIMER:
+    {
+        if ((int)arg1 != 0)
+            return -22;
+        const long *in = (const long *)arg2;
+        long *out = (long *)arg3;
+        uint64_t value = 0, interval = 0;
+        if (in)
+        {
+            if (in[0] < 0 || in[2] < 0 || (uint64_t)in[1] >= 1000000 || (uint64_t)in[3] >= 1000000)
+                return -22;
+            interval = (uint64_t)in[0] * SCHED_HZ + ((uint64_t)in[1] * SCHED_HZ + 999999) / 1000000;
+            value = (uint64_t)in[2] * SCHED_HZ + ((uint64_t)in[3] * SCHED_HZ + 999999) / 1000000;
+        }
+        uint64_t old_value = 0, old_interval = 0;
+        sched_itimer(in != NULL, value, interval, &old_value, &old_interval);
+        if (out)
+        {
+            out[0] = old_interval / SCHED_HZ;
+            out[1] = (old_interval % SCHED_HZ) * 1000000 / SCHED_HZ;
+            out[2] = old_value / SCHED_HZ;
+            out[3] = (old_value % SCHED_HZ) * 1000000 / SCHED_HZ;
+        }
+        return 0;
+    }
+
     case SYSCALL_SIGSUSPEND:
     {
         task_t *cur = sched_current_task();

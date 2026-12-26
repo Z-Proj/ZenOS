@@ -617,7 +617,7 @@ int fd_file::parse_modestring(const char *mode) {
 	while (*mode) {
 		if (*mode == '+') {
 			mode++; // This is already handled above.
-		} else if (*mode == 'b') {
+		} else if (*mode == 'b' || *mode == 't' || *mode == 'm' || *mode == 'c') {
 			mode++; // mlibc assumes that there is no distinction between text and binary.
 		} else if (*mode == 'e') {
 			flags |= O_CLOEXEC;

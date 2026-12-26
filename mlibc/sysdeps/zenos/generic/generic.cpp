@@ -1,3 +1,4 @@
+#include <sys/time.h>
 #include <asm/ioctls.h>
 #include <bits/ensure.h>
 #include <dirent.h>
@@ -1390,6 +1391,24 @@ int Sysdeps<Link>::operator()(const char *, const char *) {
 
 int Sysdeps<Linkat>::operator()(int, const char *, int, const char *, int) {
 	return EPERM;
+}
+
+int Sysdeps<Symlink>::operator()(const char *, const char *) {
+	return EPERM;
+}
+
+int Sysdeps<Symlinkat>::operator()(const char *, int, const char *) {
+	return EPERM;
+}
+
+int Sysdeps<SetItimer>::operator()(int which, const struct itimerval *new_value, struct itimerval *old_value) {
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_SETITIMER, which, (long)new_value, (long)old_value);
+	return sc_error(ret);
+}
+
+int Sysdeps<GetItimer>::operator()(int which, struct itimerval *curr_value) {
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_SETITIMER, which, 0, (long)curr_value);
+	return sc_error(ret);
 }
 
 int Sysdeps<Fsync>::operator()(int fd) {

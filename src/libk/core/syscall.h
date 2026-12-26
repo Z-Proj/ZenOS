@@ -379,6 +379,7 @@ typedef struct {
 #define SYSCALL_LSTAT           135
 #define SYSCALL_POWER           136
 #define SYSCALL_SIGSUSPEND      137
+#define SYSCALL_SETITIMER       200
 
 void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);

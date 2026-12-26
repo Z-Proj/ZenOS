@@ -587,6 +587,8 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
     }
     memset(task->sighandlers, 0, sizeof(task->sighandlers));
     task->sig_pending = 0;
+    task->itimer_next = 0;
+    task->itimer_interval = 0;
     task->sig_mask = 0;
     task->sas_sp = 0;
     task->sas_size = 0;
@@ -936,6 +938,16 @@ static task_t *find_next_task_locked(uint32_t cpu_index, int allow_idle_task)
     return NULL;
 }
 
+static void itimer_fire_locked(task_t *t, uint64_t now)
+{
+    t->itimer_next = t->itimer_interval ? now + t->itimer_interval : 0;
+    if (t->sighandlers[SIGALRM].handler == SIG_IGN)
+        return;
+    __atomic_fetch_or(&t->sig_pending, 1ull << SIGALRM, __ATOMIC_ACQ_REL);
+    if (!(t->sig_mask & (1ull << SIGALRM)) && t->state == TASK_BLOCKED && !t->stopped)
+        task_make_ready_locked(t);
+}
+
 static void wake_sleepers_locked(void)
 {
     if (!task_list_head)
@@ -948,6 +960,9 @@ static void wake_sleepers_locked(void)
         if (iter->state == TASK_BLOCKED && iter->sleeping &&
             (int64_t)(now - iter->wake_tick) >= 0)
             task_make_ready_locked(iter);
+        if (iter->itimer_next && iter->state != TASK_DEAD &&
+            (int64_t)(now - iter->itimer_next) >= 0)
+            itimer_fire_locked(iter, now);
         iter = iter->next;
     } while (iter != task_list_head);
 }
@@ -1955,6 +1970,8 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     fpu_save_state(child->fpu_state);
     memcpy(child->sighandlers, parent->sighandlers, sizeof(parent->sighandlers));
     child->sig_pending = 0;
+    child->itimer_next = 0;
+    child->itimer_interval = 0;
     child->sig_mask = parent->sig_mask;
     child->sig_trampoline = parent->sig_trampoline;
     child->sas_sp = parent->sas_sp;
@@ -2114,6 +2131,8 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb)
     fpu_save_state(child->fpu_state);
     memcpy(child->sighandlers, current->sighandlers, sizeof(current->sighandlers));
     child->sig_pending = 0;
+    child->itimer_next = 0;
+    child->itimer_interval = 0;
     child->sig_mask = current->sig_mask;
     child->sig_trampoline = current->sig_trampoline;
     child->sas_sp = 0;
@@ -2553,4 +2572,21 @@ int sched_nice(int which, uint64_t who, int *nice, int set)
     if (!set && !ret)
         *nice = best;
     return ret;
+}
+
+void sched_itimer(int set, uint64_t value, uint64_t interval, uint64_t *old_value, uint64_t *old_interval)
+{
+    task_t *t = sched_current_task();
+    if (!t)
+        return;
+    spinlock_acquire(&sched_lock);
+    uint64_t now = sched_now_ticks();
+    *old_value = t->itimer_next > now ? t->itimer_next - now : 0;
+    *old_interval = t->itimer_interval;
+    if (set)
+    {
+        t->itimer_next = value ? now + value : 0;
+        t->itimer_interval = value ? interval : 0;
+    }
+    spinlock_release(&sched_lock);
 }

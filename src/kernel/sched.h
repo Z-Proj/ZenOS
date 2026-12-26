@@ -93,6 +93,8 @@ typedef struct task
     int32_t running_cpu;
     int32_t last_cpu;
     uint64_t wake_tick;
+    uint64_t itimer_next;
+    uint64_t itimer_interval;
     uint8_t sleeping;
     uint8_t stopped;
     const void *wait_chan;
@@ -178,6 +180,7 @@ int sched_nice(int which, uint64_t who, int *nice, int set);
 int sched_wait_pid(int64_t pid, int *status, int options);
 pid_t sched_fork(uint64_t syscall_frame_ptr);
 int sched_signal(uint64_t pid, int sig);
+void sched_itimer(int set, uint64_t value, uint64_t interval, uint64_t *old_value, uint64_t *old_interval);
 int sched_signal_pgrp(uint64_t pgid, int sig);
 int sched_signal_all(int sig);
 int sched_proc_snapshot(uint64_t pid, proc_snap_t *out);
