@@ -224,6 +224,9 @@ deps:
 	check tar; \
 	check xz; \
 	check bzip2; \
+	check magick; \
+	check convert; \
+	check identify; \
 	checklib() { \
 		if pkg-config --exists $$1 >/dev/null 2>&1; then \
 			printf "  [OK]      %s (dev headers)\n" $$1; \
