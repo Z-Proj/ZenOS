@@ -19,14 +19,16 @@ $(WORK)/.src:
 	$(call checkout,$(SRC),https://github.com/qemu/qemu,$(QEMU_REV))
 	$(call checkout,$(SRC)/subprojects/keycodemapdb,https://github.com/qemu/keycodemapdb,$(KEYMAP_REV))
 	sed -i "/subdir('fp')/d" $(SRC)/tests/meson.build
+	sed -i "/config_host_data.set('CONFIG_LINUX'/d" $(SRC)/meson.build
+	sed -i 's/__linux__/CONFIG_LINUX/' $(SRC)/util/qemu-thread-posix.c $(SRC)/include/qemu/thread-posix.h
 	touch $@
 
 $(APP).elf: $(SDL_LIB) $(WORK)/.src
 	rm -rf $(BUILD)
 	mkdir -p $(BUILD)
-	cd $(BUILD) && PKG_CONFIG_LIBDIR=$(SDL_PREFIX)/lib/pkgconfig:$(PKG_CONFIG_LIBDIR) $(SRC)/configure $(QEMU_CROSS) \
+	cd $(BUILD) && PKG_CONFIG=pkg-config PKG_CONFIG_LIBDIR=$(SDL_PREFIX)/lib/pkgconfig:$(PKG_CONFIG_LIBDIR) $(SRC)/configure $(QEMU_CROSS) \
 		--prefix=/usr --target-list=x86_64-softmmu --without-default-features --disable-download \
-		--disable-relocatable --enable-system --enable-tcg --enable-sdl --enable-pixman --enable-tools \
+		--disable-relocatable --disable-werror --enable-system --enable-tcg --enable-sdl --enable-pixman --enable-tools \
 		--with-coroutine=sigaltstack --extra-ldflags="$(QEMU_LDFLAGS)"
 	ninja -C $(BUILD) -j$(JOBS) $(BIN) qemu-img
 	cp $(BUILD)/$(BIN) $@

@@ -98,6 +98,8 @@ install: $(LIB)
 	cp $(SRC_DIR)/pixman.h $(MLIBC_USR)/include/pixman-1/pixman.h
 	cp $(SRC_DIR)/pixman-version.h $(MLIBC_USR)/include/pixman-1/pixman-version.h
 	cp $(SRC_DIR)/pixman-version.h $(MLIBC_USR)/include/pixman-version.h
+	@mkdir -p $(MLIBC_USR)/lib/pkgconfig
+	printf 'prefix=$(MLIBC_USR)\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: Pixman\nDescription: Pixel manipulation library\nVersion: 0.44.0\nLibs: -L$${libdir} -lpixman\nLibs.private: -lm\nCflags: -I$${includedir}/pixman-1\n' > $(MLIBC_USR)/lib/pkgconfig/pixman-1.pc
 	$(FATMAN) $(VHD) mkdir /usr/lib
 	$(FATMAN) $(VHD) mkdir /usr/include/pixman-1
 	$(FATMAN) $(VHD) import $(LIB) /usr/lib/libpixman.a

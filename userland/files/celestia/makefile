@@ -38,7 +38,7 @@ $(WORK)/.src: zenos.patch
 $(APP).elf: $(SDL_LIB) $(WORK)/.deps $(WORK)/.src
 	$(CMAKE_APP) -S $(WORK)/src -B $(WORK)/build -DENABLE_SDL=ON -DENABLE_GLES=ON -DENABLE_NLS=OFF -DENABLE_CELX=OFF \
 		-DEigen3_DIR=$(DEPS)/share/eigen3/cmake -Dfmt_DIR=$(DEPS)/lib/cmake/fmt \
-		-DBoost_INCLUDE_DIR=$(WORK)/boost -DBoost_NO_BOOST_CMAKE=ON -DCMAKE_POLICY_DEFAULT_CMP0167=OLD \
+		-DBoost_DIR=$(CURDIR) -DBoost_INCLUDE_DIR=$(WORK)/boost \
 		-DCMAKE_CXX_STANDARD_LIBRARIES="$(GL_LIBS)"
 	cmake --build $(WORK)/build -j$(JOBS)
 	rm -rf $(STAGE)

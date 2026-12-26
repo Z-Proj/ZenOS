@@ -29,7 +29,7 @@ jobs:
           qemu-system-x86 qemu-utils qemu-block-extra \
           gdb socat cargo ruby unifdef \
           libglib2.0-dev libglib2.0-bin \
-          python3-mako python3-yaml python3-packaging \
+          python3-mako python3-yaml python3-packaging python3-distlib \
           zlib1g-dev ccache
 
     - name: ccache

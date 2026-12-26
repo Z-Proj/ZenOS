@@ -255,6 +255,7 @@ deps:
 	checkpy mako; \
 	checkpy yaml; \
 	checkpy packaging; \
+	checkpy distlib; \
 	checklib libpng; \
 	checklib zlib; \
 	if [ $$missing -ne 0 ]; then \

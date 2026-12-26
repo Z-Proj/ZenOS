@@ -55,7 +55,7 @@ COMMON_CPPFLAGS := \
 	-UFT_CONFIG_OPTION_USE_PNG
 
 COMMON_CFLAGS := \
-	-m64 -O3 -fPIE \
+	-m64 -O3 -fPIC \
 	-fomit-frame-pointer \
 	-flto \
 	-ffast-math \
