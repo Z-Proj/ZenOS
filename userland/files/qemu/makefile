@@ -23,6 +23,7 @@ $(WORK)/.src: makefile
 	sed -i 's/#if defined(__linux__)$$/#if 1/' $(SRC)/util/oslib-posix.c
 	sed -i '/#include "qemu\/osdep.h"/a #include <sys/syscall.h>' $(SRC)/util/oslib-posix.c
 	sed -i '/#include "qemu\/osdep.h"/a #include <sys/ioctl.h>' $(SRC)/block/file-posix.c
+	sed -i 's/^#ifdef CONFIG_LINUX$$/#if defined(CONFIG_LINUX) || defined(CONFIG_MEMFD)/' $(SRC)/util/memfd.c
 	touch $@
 
 $(APP).elf: $(SDL_LIB) $(WORK)/.src

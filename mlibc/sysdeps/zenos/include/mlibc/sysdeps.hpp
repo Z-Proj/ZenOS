@@ -88,6 +88,7 @@ struct ZenosSysdepTags :
 	Sigaction,
 	Sigprocmask,
 	Sigsuspend,
+	Sigtimedwait,
 	Sleep,
 	Socket,
 	Socketpair,

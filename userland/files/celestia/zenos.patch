@@ -30,3 +30,47 @@ index 1107043..7e26246 100644
      auto window = environment->createAppWindow(settings, std::move(celestiaCore), std::move(alerter));
      if (!window)
          return EXIT_FAILURE;
+diff --git a/src/celestia/sdl/appwindow.cpp b/src/celestia/sdl/appwindow.cpp
+index b3322376..18158f08 100644
+--- a/src/celestia/sdl/appwindow.cpp
++++ b/src/celestia/sdl/appwindow.cpp
+@@ -421,7 +421,7 @@ AppWindow::handleMouseButtonUpEvent(const SDL_MouseButtonEvent& event)
+             {
+                 SDL_ShowCursor(SDL_ENABLE);
+                 if (m_environment->warpsCursor())
+-                    SDL_WarpMouseInWindow(m_window.get(), m_lastX, m_lastY);
++                    SDL_SetRelativeMouseMode(SDL_FALSE);
+             }
+             m_environment->endDrag();
+         }
+@@ -465,26 +465,19 @@ AppWindow::handleMouseMotionEvent(const SDL_MouseMotionEvent& event)
+         return;
+ 
+     const bool warp = m_environment->warpsCursor();
+-    Sint32 dx = event.x - m_lastX;
+-    Sint32 dy = event.y - m_lastY;
++    Sint32 dx = event.xrel;
++    Sint32 dy = event.yrel;
+     if ((AlwaysHideDragCursor || warp) && SDL_ShowCursor(SDL_QUERY) == SDL_ENABLE)
+     {
+         SDL_ShowCursor(SDL_DISABLE);
+-        m_lastX = event.x;
+-        m_lastY = event.y;
++        if (warp)
++            SDL_SetRelativeMouseMode(SDL_TRUE);
+     }
+ 
+     float scaling = getScalingFactor(*m_appCore);
+     m_appCore->mouseMove(static_cast<float>(dx) * scaling,
+                          static_cast<float>(dy) * scaling,
+                          buttons);
+-    if (warp)
+-        SDL_WarpMouseInWindow(m_window.get(), m_lastX, m_lastY);
+-    else
+-    {
+-        m_lastX = event.x;
+-        m_lastY = event.y;
+-    }
+ }
+ 
+ void

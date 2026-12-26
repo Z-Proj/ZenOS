@@ -699,7 +699,6 @@ static void signal_deliver_on_return(task_t *task, uint64_t *frame, uint64_t *re
                 sched_stop_current();
                 continue;
             }
-            task_debug_note(task, "killed", "by signal", sig);
             task->exit_code = sig;
             task->term_sig = sig;
             task->state = TASK_DEAD;
@@ -1654,7 +1653,6 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         task_t *current = sched_current_task();
         if (current)
         {
-            task_debug_note(current, "exit", "status", (int)arg1);
             current->exit_code = (int)arg1;
             current->state = TASK_DEAD;
         }
@@ -3234,7 +3232,6 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (!msg || level > 4)
             return -1;
         log("%s", level, visibility, msg);
-        task_debug_note(sched_current_task(), "log", msg, level);
         return 0;
     }
 
@@ -4056,6 +4053,43 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         while (!signal_interrupts(cur))
             sched_wait_io(sched_io_seq(), 10);
         return (uint64_t)(int64_t)-4;
+    }
+
+    case SYSCALL_SIGTIMEDWAIT:
+    {
+        task_t *cur = sched_current_task();
+        uint64_t *set = (uint64_t *)arg1;
+        const timespec_t *ts = (const timespec_t *)arg2;
+        if (!cur || !user_range_mapped(cur, (uint64_t)set, sizeof(*set)) ||
+            (ts && !user_range_mapped(cur, (uint64_t)ts, sizeof(*ts))))
+            return (uint64_t)(int64_t)-14;
+        if (ts && (ts->tv_sec < 0 || ts->tv_nsec < 0 || ts->tv_nsec >= 1000000000))
+            return (uint64_t)(int64_t)-22;
+        uint64_t wanted = (*set << 1) & ~((1ull << SIGKILL) | (1ull << SIGSTOP));
+        uint64_t deadline = 0;
+        if (ts)
+        {
+            uint64_t ns_per_tick = 1000000000ull / SCHED_HZ;
+            uint64_t sec = (uint64_t)ts->tv_sec > 0xFFFFFFFFull ? 0xFFFFFFFFull : (uint64_t)ts->tv_sec;
+            deadline = sched_now_ticks() + sec * SCHED_HZ +
+                       ((uint64_t)ts->tv_nsec + ns_per_tick - 1) / ns_per_tick;
+        }
+        for (;;)
+        {
+            uint32_t seq = sched_io_seq();
+            uint64_t found = __atomic_load_n(&cur->sig_pending, __ATOMIC_ACQUIRE) & wanted;
+            if (found)
+            {
+                int sig = __builtin_ctzll(found);
+                __atomic_fetch_and(&cur->sig_pending, ~(1ull << sig), __ATOMIC_ACQ_REL);
+                return sig;
+            }
+            if (signal_interrupts(cur))
+                return (uint64_t)(int64_t)-4;
+            if (ts && sched_now_ticks() >= deadline)
+                return (uint64_t)(int64_t)-11;
+            sched_wait_io(seq, 5);
+        }
     }
 
     case SYSCALL_POWERINFO:
@@ -5168,7 +5202,6 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     default:
         log("Unknown syscall: %lu", 2, 0, num);
-        task_debug_note(sched_current_task(), "unknown", "syscall", (int)num);
         return -1;
     }
 }

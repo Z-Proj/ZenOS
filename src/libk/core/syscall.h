@@ -149,6 +149,7 @@
 #define SYSCALL_SETPRIORITY      141
 #define SYSCALL_GETPRIORITY      142
 #define SYSCALL_GETRUSAGE        143
+#define SYSCALL_SIGTIMEDWAIT     144
 
 #endif
 #ifndef ZEN_TCXONC

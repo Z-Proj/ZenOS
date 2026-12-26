@@ -29,9 +29,20 @@ typedef struct
 static SDL_Window *current;
 static int ctrl, alt;
 
+static int hv_relative(SDL_bool enabled)
+{
+    hv_window *z = current ? current->driverdata : NULL;
+    if (!z) {
+        return enabled ? SDL_SetError("No Harp window") : 0;
+    }
+    harp_set_mouse_capture(z->hw, enabled);
+    return 0;
+}
+
 static int hv_video_init(_THIS)
 {
     SDL_DisplayMode mode;
+    SDL_GetMouse()->SetRelativeMouseMode = hv_relative;
     SDL_zero(mode);
     mode.format = SDL_PIXELFORMAT_ARGB8888;
     mode.w = 1200;
@@ -290,6 +301,9 @@ static void hv_pump(_THIS)
         }
         case HARP_EVENT_FOCUS:
             SDL_SetKeyboardFocus(current);
+            if (SDL_GetRelativeMouseMode()) {
+                hv_relative(SDL_TRUE);
+            }
             SDL_SendWindowEvent(current, SDL_WINDOWEVENT_EXPOSED, 0, 0);
             break;
         case HARP_EVENT_BLUR:
@@ -306,11 +320,16 @@ static void hv_pump(_THIS)
         case HARP_EVENT_MOUSE_MOVE:
             SDL_SendMouseMotion(current, 0, 0, ev.x, ev.y);
             break;
+        case HARP_EVENT_MOUSE_RAW_MOVE:
+            SDL_SendMouseMotion(current, 0, 1, ev.x, ev.y);
+            break;
         case HARP_EVENT_MOUSE_BUTTON: {
             Uint8 b = ev.code == BTN_LEFT ? SDL_BUTTON_LEFT : ev.code == BTN_MIDDLE ? SDL_BUTTON_MIDDLE
                     : ev.code == BTN_RIGHT ? SDL_BUTTON_RIGHT : 0;
             if (b) {
-                SDL_SendMouseMotion(current, 0, 0, ev.x, ev.y);
+                if (!SDL_GetRelativeMouseMode()) {
+                    SDL_SendMouseMotion(current, 0, 0, ev.x, ev.y);
+                }
                 SDL_SendMouseButton(current, 0, ev.value ? SDL_PRESSED : SDL_RELEASED, b);
             }
             break;

@@ -759,7 +759,7 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 			return 0;
 		}
 		default:
-			return ENOSYS;
+			return EINVAL;
 	}
 }
 
@@ -1067,6 +1067,22 @@ int Sysdeps<Sigsuspend>::operator()(const sigset_t *set) {
 	uint64_t mask = static_cast<uint64_t>(*set);
 	long ret = zenos_do_syscall1(ZENOS_SYSCALL_SIGSUSPEND, reinterpret_cast<long>(&mask));
 	return sc_error(ret);
+}
+
+int Sysdeps<Sigtimedwait>::operator()(const sigset_t *__restrict set, siginfo_t *__restrict info,
+		const struct timespec *__restrict timeout, int *out_signal) {
+	uint64_t mask = static_cast<uint64_t>(*set);
+	long ret = zenos_do_syscall2(ZENOS_SYSCALL_SIGTIMEDWAIT, reinterpret_cast<long>(&mask),
+			reinterpret_cast<long>(timeout));
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	if(info) {
+		*info = siginfo_t{};
+		info->si_signo = ret;
+	}
+	*out_signal = ret;
+	return 0;
 }
 
 void Sysdeps<Yield>::operator()() {

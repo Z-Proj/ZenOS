@@ -65,12 +65,42 @@ ssize_t writev(int fd, const struct iovec *iovs, int iovc) {
 	return written;
 }
 
-ssize_t preadv(int, const struct iovec *, int, off_t) {
-	__ensure(!"Not implemented");
-	__builtin_unreachable();
+ssize_t preadv(int fd, const struct iovec *iovs, int iovc, off_t offset) {
+	if (iovc < 0 || iovc > IOV_MAX) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	ssize_t total = 0;
+	for (int i = 0; i < iovc; i++) {
+		if (!iovs[i].iov_len)
+			continue;
+		ssize_t done = pread(fd, iovs[i].iov_base, iovs[i].iov_len, offset + total);
+		if (done < 0)
+			return total ? total : -1;
+		total += done;
+		if (static_cast<size_t>(done) < iovs[i].iov_len)
+			break;
+	}
+	return total;
 }
 
-ssize_t pwritev(int, const struct iovec *, int, off_t) {
-	__ensure(!"Not implemented");
-	__builtin_unreachable();
+ssize_t pwritev(int fd, const struct iovec *iovs, int iovc, off_t offset) {
+	if (iovc < 0 || iovc > IOV_MAX) {
+		errno = EINVAL;
+		return -1;
+	}
+
+	ssize_t total = 0;
+	for (int i = 0; i < iovc; i++) {
+		if (!iovs[i].iov_len)
+			continue;
+		ssize_t done = pwrite(fd, iovs[i].iov_base, iovs[i].iov_len, offset + total);
+		if (done < 0)
+			return total ? total : -1;
+		total += done;
+		if (static_cast<size_t>(done) < iovs[i].iov_len)
+			break;
+	}
+	return total;
 }
