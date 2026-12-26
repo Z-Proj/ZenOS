@@ -126,6 +126,9 @@ static int hv_gl_swap(_THIS, SDL_Window *window)
     hv_window *z = window->driverdata;
     Uint32 *p;
     int x, y;
+    if (!z->hw) {
+        return 0;
+    }
     if (z->sw == z->w && z->sh == z->h) {
         p = SDL_realloc(z->pix, (size_t)z->w * z->h * 4);
         if (!p) {
@@ -176,23 +179,49 @@ static int hv_create(_THIS, SDL_Window *window)
     }
     z->w = window->w;
     z->h = window->h;
-    z->hw = harp_open(window->title ? window->title : "SDL", 40, 30, z->w, z->h);
-    if (!z->hw) {
-        SDL_free(z);
-        return SDL_SetError("Cannot open a Harp window");
-    }
-    harp_set_resizable(z->hw, 320, 240);
     window->driverdata = z;
+    return 0;
+}
+
+static void hv_show(_THIS, SDL_Window *window)
+{
+    hv_window *z = window->driverdata;
+    if (!z) {
+        return;
+    }
+    if (!z->hw) {
+        z->hw = harp_open(window->title ? window->title : "SDL", 40, 30, z->w, z->h);
+        if (!z->hw) {
+            SDL_SetError("Cannot open a Harp window");
+            return;
+        }
+        harp_set_resizable(z->hw, 320, 240);
+    }
     current = window;
     SDL_SetKeyboardFocus(window);
     SDL_SetMouseFocus(window);
-    return 0;
+    SDL_SendWindowEvent(window, SDL_WINDOWEVENT_EXPOSED, 0, 0);
+}
+
+static void hv_hide(_THIS, SDL_Window *window)
+{
+    hv_window *z = window->driverdata;
+    if (z && z->hw) {
+        harp_close(z->hw);
+        z->hw = NULL;
+    }
+    if (SDL_GetKeyboardFocus() == window) {
+        SDL_SetKeyboardFocus(NULL);
+    }
+    if (current == window) {
+        current = NULL;
+    }
 }
 
 static void hv_title(_THIS, SDL_Window *window)
 {
     hv_window *z = window->driverdata;
-    if (z && window->title) {
+    if (z && z->hw && window->title) {
         harp_retitle(z->hw, window->title);
     }
 }
@@ -206,22 +235,30 @@ static void hv_destroy(_THIS, SDL_Window *window)
             eglDestroySurface(dpy, z->surf);
         }
 #endif
-        harp_close(z->hw);
+        if (z->hw) {
+            harp_close(z->hw);
+        }
         SDL_free(z->pix);
         SDL_free(z);
     }
     window->driverdata = NULL;
-    current = NULL;
+    if (current == window) {
+        current = NULL;
+    }
 }
 
 static int hv_fb_create(_THIS, SDL_Window *window, Uint32 *format, void **pixels, int *pitch)
 {
     hv_window *z = window->driverdata;
-    if (harp_resize(z->hw, window->w, window->h) != 0) {
-        return SDL_SetError("Cannot resize the Harp window");
+    z->w = window->w;
+    z->h = window->h;
+    if (z->hw) {
+        if (harp_resize(z->hw, window->w, window->h) != 0) {
+            return SDL_SetError("Cannot resize the Harp window");
+        }
+        z->w = z->hw->w;
+        z->h = z->hw->h;
     }
-    z->w = z->hw->w;
-    z->h = z->hw->h;
 #ifdef HARP_GLES
     z->fb = 1;
 #endif
@@ -239,6 +276,9 @@ static int hv_fb_create(_THIS, SDL_Window *window, Uint32 *format, void **pixels
 static void hv_present(hv_window *z)
 {
     int i;
+    if (!z->hw) {
+        return;
+    }
 #ifdef HARP_GLES
     if (z->surf && !z->fb) {
         harp_flush_rect(z->hw, 0, 0, z->w, z->h);
@@ -283,61 +323,69 @@ static void hv_key(const harp_event_t *ev)
 static void hv_pump(_THIS)
 {
     harp_event_t ev;
-    while (current && current->driverdata && harp_poll_event(((hv_window *)current->driverdata)->hw, &ev)) {
+    SDL_Window *win, *next;
+    for (win = _this->windows; win; win = next) {
+    next = win->next;
+    while (win->driverdata && harp_poll_event(((hv_window *)win->driverdata)->hw, &ev)) {
         switch (ev.type) {
         case HARP_EVENT_CLOSE_REQ:
-            SDL_SendWindowEvent(current, SDL_WINDOWEVENT_CLOSE, 0, 0);
+            SDL_SendWindowEvent(win, SDL_WINDOWEVENT_CLOSE, 0, 0);
             break;
         case HARP_EVENT_RESIZE: {
-            hv_window *z = current->driverdata;
+            hv_window *z = win->driverdata;
             if (harp_resize(z->hw, ev.w, ev.h) == 0) {
                 z->w = z->hw->w;
                 z->h = z->hw->h;
                 SDL_free(z->pix);
                 z->pix = NULL;
-                SDL_SendWindowEvent(current, SDL_WINDOWEVENT_RESIZED, z->w, z->h);
+                SDL_SendWindowEvent(win, SDL_WINDOWEVENT_RESIZED, z->w, z->h);
             }
             break;
         }
         case HARP_EVENT_FOCUS:
-            SDL_SetKeyboardFocus(current);
+            current = win;
+            SDL_SetKeyboardFocus(win);
+            SDL_SetMouseFocus(win);
             if (SDL_GetRelativeMouseMode()) {
                 hv_relative(SDL_TRUE);
             }
-            SDL_SendWindowEvent(current, SDL_WINDOWEVENT_EXPOSED, 0, 0);
+            SDL_SendWindowEvent(win, SDL_WINDOWEVENT_EXPOSED, 0, 0);
             break;
         case HARP_EVENT_BLUR:
-            ctrl = alt = 0;
-            SDL_ResetKeyboard();
-            SDL_SetKeyboardFocus(NULL);
+            if (SDL_GetKeyboardFocus() == win) {
+                ctrl = alt = 0;
+                SDL_ResetKeyboard();
+                SDL_SetKeyboardFocus(NULL);
+            }
             break;
         case HARP_EVENT_EXPOSE:
-            hv_present(current->driverdata);
+            hv_present(win->driverdata);
             break;
         case HARP_EVENT_KEY:
             hv_key(&ev);
             break;
         case HARP_EVENT_MOUSE_MOVE:
-            SDL_SendMouseMotion(current, 0, 0, ev.x, ev.y);
+            SDL_SendMouseMotion(win, 0, 0, ev.x, ev.y);
             break;
         case HARP_EVENT_MOUSE_RAW_MOVE:
-            SDL_SendMouseMotion(current, 0, 1, ev.x, ev.y);
+            SDL_SendMouseMotion(win, 0, 1, ev.x, ev.y);
             break;
         case HARP_EVENT_MOUSE_BUTTON: {
             Uint8 b = ev.code == BTN_LEFT ? SDL_BUTTON_LEFT : ev.code == BTN_MIDDLE ? SDL_BUTTON_MIDDLE
                     : ev.code == BTN_RIGHT ? SDL_BUTTON_RIGHT : 0;
             if (b) {
                 if (!SDL_GetRelativeMouseMode()) {
-                    SDL_SendMouseMotion(current, 0, 0, ev.x, ev.y);
+                    SDL_SendMouseMotion(win, 0, 0, ev.x, ev.y);
                 }
-                SDL_SendMouseButton(current, 0, ev.value ? SDL_PRESSED : SDL_RELEASED, b);
+                SDL_SendMouseButton(win, 0, ev.value ? SDL_PRESSED : SDL_RELEASED, b);
             }
             break;
         }
         case HARP_EVENT_MOUSE_WHEEL:
-            SDL_SendMouseWheel(current, 0, 0, (float)ev.value, SDL_MOUSEWHEEL_NORMAL);
+            SDL_SendMouseWheel(win, 0, 0, (float)ev.value, SDL_MOUSEWHEEL_NORMAL);
             break;
         }
+    }
     }
 }
 
@@ -358,6 +406,8 @@ static SDL_VideoDevice *hv_device(void)
     d->CreateSDLWindow = hv_create;
     d->SetWindowTitle = hv_title;
     d->DestroyWindow = hv_destroy;
+    d->ShowWindow = hv_show;
+    d->HideWindow = hv_hide;
     d->CreateWindowFramebuffer = hv_fb_create;
     d->UpdateWindowFramebuffer = hv_fb_update;
     d->DestroyWindowFramebuffer = hv_fb_destroy;
