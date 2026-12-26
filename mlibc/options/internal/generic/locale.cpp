@@ -715,6 +715,14 @@ bool applyCategory(int category, frg::string_view name, localeinfo *info) {
 	return false;
 }
 
+static frg::string_view environmentLocaleName(int category) {
+	for (const char *variable : {"LC_ALL", lcNames[category], "LANG"}) {
+		if (auto value = getenv(variable); value && *value)
+			return value;
+	}
+	return "C";
+}
+
 // Load a locale definition for the categories in mask.
 // If `base` points to a nullptr, a new locale object is initialized, which defaults to C locale.
 // Otherwise, the locale object in `base` is modified.
@@ -749,6 +757,9 @@ int loadLocale(int category_mask, frg::string_view name, localeinfo **base) {
 			}
 			return frg::string_view{name};
 		}();
+
+		if (!cat_name.size())
+			cat_name = environmentLocaleName(mlibc_cat);
 
 		if (cat_name == "POSIX" || cat_name == "C") {
 			info->resetCategory(mlibc_cat);

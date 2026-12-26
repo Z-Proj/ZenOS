@@ -27,7 +27,7 @@ endef
 define import_tree
 	cd $(1) && find . -mindepth 1 -type d | sort | while read d; do \
 		$(abspath $(FATMAN)) $(abspath $(VHD)) mkdir $(2)/$${d#./} >/dev/null 2>&1 || true; done
-	cd $(1) && find . -type f | while read f; do \
+	cd $(1) && find -L . -type f | while read f; do \
 		$(abspath $(FATMAN)) $(abspath $(VHD)) delete $(2)/$${f#./} >/dev/null 2>&1 || true; \
 		$(abspath $(FATMAN)) $(abspath $(VHD)) import "$$f" "$(2)/$${f#./}" || exit 1; done
 endef

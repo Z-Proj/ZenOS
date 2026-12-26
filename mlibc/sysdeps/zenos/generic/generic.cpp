@@ -1521,6 +1521,10 @@ int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, 
 	__builtin_unreachable();
 }
 
+pid_t Sysdeps<FutexTid>::operator()() {
+	return zenos_do_syscall0(ZENOS_SYSCALL_GETTID);
+}
+
 pid_t Sysdeps<GetTid>::operator()() {
 	return zenos_do_syscall0(ZENOS_SYSCALL_GETTID);
 }

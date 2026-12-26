@@ -14,13 +14,15 @@ QEMU_LDFLAGS ?= $(subst ;, ,$(GL_LIBS))
 
 all: $(APP).elf
 
-$(WORK)/.src:
+$(WORK)/.src: makefile
 	rm -rf $(SRC)
 	$(call checkout,$(SRC),https://github.com/qemu/qemu,$(QEMU_REV))
 	$(call checkout,$(SRC)/subprojects/keycodemapdb,https://github.com/qemu/keycodemapdb,$(KEYMAP_REV))
 	sed -i "/subdir('fp')/d" $(SRC)/tests/meson.build
-	sed -i "/config_host_data.set('CONFIG_LINUX'/d" $(SRC)/meson.build
-	sed -i 's/__linux__/CONFIG_LINUX/' $(SRC)/util/qemu-thread-posix.c $(SRC)/include/qemu/thread-posix.h
+	sed -i "s/^host_os = .*/host_os = 'zenos'\\nadd_project_arguments('-U__linux__', '-U__linux', '-Ulinux', native: false, language: 'c')/" $(SRC)/meson.build
+	sed -i 's/#if defined(__linux__)$$/#if 1/' $(SRC)/util/oslib-posix.c
+	sed -i '/#include "qemu\/osdep.h"/a #include <sys/syscall.h>' $(SRC)/util/oslib-posix.c
+	sed -i '/#include "qemu\/osdep.h"/a #include <sys/ioctl.h>' $(SRC)/block/file-posix.c
 	touch $@
 
 $(APP).elf: $(SDL_LIB) $(WORK)/.src
@@ -31,11 +33,12 @@ $(APP).elf: $(SDL_LIB) $(WORK)/.src
 		--disable-relocatable --disable-werror --enable-system --enable-tcg --enable-sdl --enable-pixman --enable-tools \
 		--with-coroutine=sigaltstack --extra-ldflags="$(QEMU_LDFLAGS)"
 	ninja -C $(BUILD) -j$(JOBS) $(BIN) qemu-img
-	cp $(BUILD)/$(BIN) $@
+	llvm-strip -o $@ $(BUILD)/$(BIN)
 
 install: all
 	$(FATMAN) $(VHD) delete /bin/$(APP) || true
 	$(FATMAN) $(VHD) import $(APP).elf /bin/$(APP)
+	llvm-strip $(BUILD)/qemu-img
 	$(FATMAN) $(VHD) delete /bin/qemu-img || true
 	$(FATMAN) $(VHD) import $(BUILD)/qemu-img /bin/qemu-img
 	$(FATMAN) $(VHD) mkdir /usr/share || true

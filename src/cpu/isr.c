@@ -295,8 +295,6 @@ void task_debug_note(task_t *task, const char *what, const char *text, int value
     if (!task)
         return;
     task_t *leader = task->is_thread && task->group_leader ? task->group_leader : task;
-    if (!strstr(leader->name, "WPE"))
-        return;
 
     char msg[256];
     snprintf(msg, sizeof(msg), "ZenOS: %s (pid %d tid %d) %s %s %d\n",

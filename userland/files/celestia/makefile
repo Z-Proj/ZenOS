@@ -35,11 +35,11 @@ $(WORK)/.src: zenos.patch
 	$(call checkout,$(WORK)/content,https://github.com/CelestiaProject/CelestiaContent,$(CONTENT_REV))
 	touch $@
 
-$(APP).elf: $(SDL_LIB) $(WORK)/.deps $(WORK)/.src
+$(APP).elf: $(SDL_LIB) $(WORK)/.deps $(WORK)/.src makefile
 	$(CMAKE_APP) -S $(WORK)/src -B $(WORK)/build -DENABLE_SDL=ON -DENABLE_GLES=ON -DENABLE_NLS=OFF -DENABLE_CELX=OFF \
 		-DEigen3_DIR=$(DEPS)/share/eigen3/cmake -Dfmt_DIR=$(DEPS)/lib/cmake/fmt \
 		-DBoost_DIR=$(CURDIR) -DBoost_INCLUDE_DIR=$(WORK)/boost \
-		-DCMAKE_CXX_STANDARD_LIBRARIES="$(GL_LIBS)"
+		-DCMAKE_CXX_STANDARD_LIBRARIES="$(GL_LIBS) $(SYSROOT)/usr/lib/libicudata.a"
 	cmake --build $(WORK)/build -j$(JOBS)
 	rm -rf $(STAGE)
 	DESTDIR=$(STAGE) cmake --install $(WORK)/build
@@ -54,7 +54,10 @@ install: all
 	$(FATMAN) $(VHD) mkdir /usr/share || true
 	$(FATMAN) $(VHD) mkdir /usr/share/celestia || true
 	$(call import_tree,$(STAGE)/usr/share/celestia,/usr/share/celestia)
-	$(call import_tree,$(STAGE)/usr/lib,/usr/lib)
+	$(FATMAN) $(VHD) mkdir /usr/lib || true
+	llvm-strip -o $(SYSROOT)/usr/lib/libcelestia.so.1.7 $(STAGE)/usr/lib/libcelestia.so.1.7
+	$(FATMAN) $(VHD) delete /usr/lib/libcelestia.so.1.7 || true
+	$(FATMAN) $(VHD) import $(SYSROOT)/usr/lib/libcelestia.so.1.7 /usr/lib/libcelestia.so.1.7
 
 clean:
 	rm -rf $(APP).elf $(WORK)

@@ -34,6 +34,7 @@ struct ZenosSysdepTags :
 	Ftruncate,
 	FutexWait,
 	FutexWake,
+	FutexTid,
 	GetTid,
 	Tgkill,
 	GetAffinity,
