@@ -14,6 +14,7 @@
  */
 
 #include "syscall.h"
+#include "perm.h"
 #include "power.h"
 #include "elf.h"
 #include "../debug/log.h"
@@ -1982,6 +1983,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return (uint64_t)(int64_t)-22;
         if (sig == 0)
             return 0;
+        if (perm_signal(arg2))
+            return (uint64_t)(int64_t)-1;
         return sched_signal(arg2, sig) == 0 ? 0 : (uint64_t)(int64_t)-3;
     }
 
@@ -2108,6 +2111,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         int flags = (int)arg2;
         if (!filename)
             return -22;
+        {
+            int pr = perm_open(filename, flags);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         task_t *cur = sched_current_task();
         if (!cur || !cur->fd_table)
             return -9;
@@ -2505,6 +2513,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *filename = (const char *)arg1;
         if (!filename)
             return -22;
+        {
+            int pr = perm_create(filename, 1);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         if (vfs_stat(filename) == 0)
             return -17;
         return vfs_create(filename) < 0 ? -2 : 0;
@@ -2515,6 +2528,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *filename = (const char *)arg1;
         if (!filename)
             return -22;
+        {
+            int pr = perm_remove(filename);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         int ret = vfs_delete(filename);
         if (ret == 0)
             return 0;
@@ -2534,6 +2552,16 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *new_path = (const char *)arg2;
         if (!old_path || !new_path)
             return -22;
+        {
+            int pr = vfs_stat(new_path) == 0 ? perm_remove(new_path) : perm_create(new_path, 0);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
+        {
+            int pr = perm_remove(old_path);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         int ret = vfs_rename(old_path, new_path);
         if (ret == 0 || ret < -1)
             return ret;
@@ -2761,7 +2789,46 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
     case SYSCALL_GETGID:
     case SYSCALL_GETEUID:
     case SYSCALL_GETEGID:
+    {
+        cred_t *c = perm_cred();
+        if (!c)
+            return 0;
+        return num == SYSCALL_GETUID ? c->uid : num == SYSCALL_GETGID ? c->gid : num == SYSCALL_GETEUID ? c->euid : c->egid;
+    }
+
+    case SYSCALL_SETRESUID:
+        return (uint64_t)(int64_t)perm_setresuid((uint32_t)arg1, (uint32_t)arg2, (uint32_t)arg3);
+
+    case SYSCALL_SETRESGID:
+        return (uint64_t)(int64_t)perm_setresgid((uint32_t)arg1, (uint32_t)arg2, (uint32_t)arg3);
+
+    case SYSCALL_GETRESUID:
+    case SYSCALL_GETRESGID:
+    {
+        cred_t *c = perm_cred();
+        uint32_t *r = (uint32_t *)arg1, *e = (uint32_t *)arg2, *sv = (uint32_t *)arg3;
+        task_t *t = sched_current_task();
+        if (!c || !user_range_mapped(t, arg1, 4) || !user_range_mapped(t, arg2, 4) || !user_range_mapped(t, arg3, 4))
+            return (uint64_t)-22;
+        int user = num == SYSCALL_GETRESUID;
+        *r = user ? c->uid : c->gid;
+        *e = user ? c->euid : c->egid;
+        *sv = user ? c->suid : c->sgid;
         return 0;
+    }
+
+    case SYSCALL_SETGROUPS:
+        if (arg1 && (arg1 > CRED_GROUPS || !user_range_mapped(sched_current_task(), arg2, arg1 * 4)))
+            return (uint64_t)-22;
+        return (uint64_t)(int64_t)perm_setgroups((size_t)arg1, (const uint32_t *)arg2);
+
+    case SYSCALL_GETGROUPS:
+        if (arg1 && !user_range_mapped(sched_current_task(), arg2, (arg1 > CRED_GROUPS ? CRED_GROUPS : arg1) * 4))
+            return (uint64_t)-22;
+        return (uint64_t)(int64_t)perm_getgroups((size_t)arg1, (uint32_t *)arg2);
+
+    case SYSCALL_ACCESS:
+        return arg1 ? (uint64_t)(int64_t)perm_real_access((const char *)arg1, (int)arg2) : (uint64_t)-22;
 
     case SYSCALL_READLINK:
     {
@@ -2770,6 +2837,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         size_t size = (size_t)arg3;
         if (!path || !buf)
             return -22;
+        {
+            int pr = perm_access(path, 0, 0);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         int n = vfs_readlink(path, buf, size);
         if (n >= 0)
             return n;
@@ -2782,6 +2854,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         stat_t *st = (stat_t *)arg2;
         if (!path || !st)
             return -22;
+        {
+            int pr = perm_access(path, 0, 0);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         vfs_attr_t la;
         int ld = vfs_getattr(path, 0, &la);
         if (ld > 0)
@@ -2810,6 +2887,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         stat_t *st = (stat_t *)arg2;
         if (!path || !st)
             return -22;
+        {
+            int pr = perm_access(path, 0, 1);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         if (unix_sock_path_exists(path))
         {
             memset(st, 0, sizeof(*st));
@@ -2971,6 +3053,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *path = (const char *)arg1;
         if (!path)
             return -22;
+        {
+            int pr = perm_access(path, PERM_X, 1);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         if (vfs_chdir(path) == 0)
             return 0;
         return vfs_stat(path) < 0 ? -2 : -20;
@@ -2991,6 +3078,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *path = (const char *)arg1;
         if (!path)
             return -22;
+        {
+            int pr = vfs_stat(path) == 0 ? 0 : perm_create(path, 0);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         if (vfs_mkdir(path) == 0)
             return 0;
         return vfs_stat(path) == 0 ? -17 : -2;
@@ -3001,6 +3093,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *path = (const char *)arg1;
         if (!path)
             return -22;
+        {
+            int pr = perm_remove(path);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         if (vfs_rmdir(path) == 0)
             return 0;
         if (vfs_stat(path) < 0)
@@ -3678,6 +3775,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *path = (const char *)arg1;
         if (!path)
             return -22;
+        {
+            int pr = perm_access(path, PERM_W, 1) ? perm_owner(path, 1) : 0;
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         if (vfs_stat(path) < 0)
             return -2;
         uint64_t mtime = arg2;
@@ -3762,6 +3864,12 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             return (uint64_t)(int64_t)-22;
         task_t *kc = sched_current_task();
         int kr;
+        if (spid > 0 && perm_signal((uint64_t)spid))
+            return (uint64_t)(int64_t)-1;
+        if (spid == -1 && !perm_is_root())
+            return (uint64_t)(int64_t)-1;
+        if ((spid == 0 || spid < -1) && perm_signal(spid ? (uint64_t)(-spid) : (kc ? kc->pgid : 0)))
+            return (uint64_t)(int64_t)-1;
         if (spid > 0)
             kr = sched_signal((uint64_t)spid, sig);
         else if (spid == -1)
@@ -3931,6 +4039,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         const char *path = (const char *)arg1;
         if (!path)
             return -22;
+        {
+            int pr = perm_access(path, PERM_R, 1);
+            if (pr)
+                return (uint64_t)(int64_t)pr;
+        }
         task_t *cur = sched_current_task();
         if (!cur || !cur->fd_table)
             return -9;
@@ -4425,16 +4538,41 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
     }
 
     case SYSCALL_SYMLINK:
-        return (arg1 && arg2) ? (uint64_t)(int64_t)vfs_symlink((const char *)arg1, (const char *)arg2) : (uint64_t)-22;
+        {
+            if (!arg1 || !arg2)
+                return (uint64_t)-22;
+            int pr = perm_create((const char *)arg2, 0);
+            return (uint64_t)(int64_t)(pr ? pr : vfs_symlink((const char *)arg1, (const char *)arg2));
+        }
 
     case SYSCALL_LINK:
-        return (arg1 && arg2) ? (uint64_t)(int64_t)vfs_link((const char *)arg1, (const char *)arg2) : (uint64_t)-22;
+        {
+            if (!arg1 || !arg2)
+                return (uint64_t)-22;
+            int pr = perm_owner((const char *)arg1, 0);
+            if (!pr)
+                pr = perm_create((const char *)arg2, 0);
+            return (uint64_t)(int64_t)(pr ? pr : vfs_link((const char *)arg1, (const char *)arg2));
+        }
 
     case SYSCALL_CHMOD:
-        return arg1 ? (uint64_t)(int64_t)vfs_chmod((const char *)arg1, (uint32_t)arg2) : (uint64_t)-22;
+        {
+            if (!arg1)
+                return (uint64_t)-22;
+            uint32_t mode = (uint32_t)arg2;
+            int pr = perm_chmod((const char *)arg1, &mode);
+            return (uint64_t)(int64_t)(pr ? pr : vfs_chmod((const char *)arg1, mode));
+        }
 
     case SYSCALL_CHOWN:
-        return arg1 ? (uint64_t)(int64_t)vfs_chown((const char *)arg1, (uint32_t)arg2, (uint32_t)arg3) : (uint64_t)-22;
+        {
+            if (!arg1)
+                return (uint64_t)-22;
+            int pr = perm_chown((const char *)arg1, (uint32_t)arg2, (uint32_t)arg3);
+            if (!pr && !(pr = vfs_chown((const char *)arg1, (uint32_t)arg2, (uint32_t)arg3)))
+                perm_chown_done((const char *)arg1);
+            return (uint64_t)(int64_t)pr;
+        }
 
     case SYSCALL_SETITIMER:
     {

@@ -40,7 +40,7 @@ static const page_t pages[PAGES] = {
       {"play", "Choose what launches at boot in Startup Apps"}},
      "gears", "Open Settings", "/bin/settings"},
     {"download", "Install Zen to disk", "Boot from the ISO to get started", 255, 159, 67,
-     {{"terminal", "Run zinstall in the Console"},
+     {{"terminal", "Run install_zen in the Console"},
       {"database", "Pick a target disk of at least 512 MB"},
       {"folder", "Choose MBR or GPT, then ext4 or FAT32"},
       {"alert-triangle", "The target disk gets completely erased"}},

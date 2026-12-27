@@ -15,6 +15,7 @@
 
 #include "../drv/local_apic.h"
 #include "sched.h"
+#include "../libk/core/perm.h"
 #include "../drv/vga.h"
 #include "../libk/core/mem.h"
 #include "../libk/core/socket.h"
@@ -577,6 +578,8 @@ task_t *task_create_user_from_parent(void (*entry)(void), const char *name, page
     if (parent)
     {
         task->umask = task_vm_owner(parent)->umask;
+        task->cred = task_vm_owner(parent)->cred;
+        perm_exec_commit(&task->cred);
         strncpy(task->cwd, parent->cwd, sizeof(task->cwd) - 1);
         task->cwd[sizeof(task->cwd) - 1] = '\0';
     }
@@ -658,6 +661,26 @@ static void reap_push_pending_locked(task_t *t)
 {
     t->next = reap_pending;
     reap_pending = t;
+}
+
+int sched_get_cred(uint64_t pid, cred_t *out)
+{
+    int rc = -1;
+    spinlock_acquire(&sched_lock);
+    task_t *t = task_list_head;
+    if (t)
+        do
+        {
+            if (t->pid == pid && t->state != TASK_DEAD)
+            {
+                *out = task_vm_owner(t)->cred;
+                rc = 0;
+                break;
+            }
+            t = t->next;
+        } while (t != task_list_head);
+    spinlock_release(&sched_lock);
+    return rc;
 }
 
 task_t *task_vm_owner(task_t *t)
@@ -1986,6 +2009,7 @@ pid_t sched_fork(uint64_t syscall_frame_ptr)
     child->user_fs_base = parent->user_fs_base;
     child->user_gs_base = parent->user_gs_base;
     child->umask = task_vm_owner(parent)->umask;
+    child->cred = task_vm_owner(parent)->cred;
     strncpy(child->cwd, parent->cwd, sizeof(child->cwd) - 1);
     child->cwd[sizeof(child->cwd) - 1] = '\0';
 

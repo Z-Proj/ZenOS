@@ -11,6 +11,7 @@ int tfs_begin(const char *path);
 int tfs_write(const void *buf, uint32_t n);
 int tfs_end(void);
 int tfs_finish(void);
+int tfs_perm(const char *path, unsigned mode, unsigned uid, unsigned gid);
 
 extern int tfs_use_ext;
 

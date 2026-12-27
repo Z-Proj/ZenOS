@@ -7,6 +7,7 @@
 #include <ext4_super.h>
 #include <string.h>
 #include "ext_ops.h"
+#include "../../../libk/core/perm.h"
 #include "../fat.h"
 #include "../ata.h"
 #include "../../rtc.h"
@@ -517,6 +518,13 @@ static const vfs_file_ops_t file_ops = {
     .release = h_release,
 };
 
+static void own(const char *p)
+{
+    cred_t *c = perm_cred();
+    if (c && (c->euid || c->egid))
+        ext4_owner_set(p, c->euid, c->egid);
+}
+
 static int op_open(void *data, const char *path, int write, fd_entry_t *out)
 {
     ext_fs_t *fs = data;
@@ -542,6 +550,7 @@ static int op_open(void *data, const char *path, int write, fd_entry_t *out)
     if (!exists)
     {
         ext4_mode_set(full_a, 0644);
+        own(full_a);
         touch(fs, res_a);
     }
     if (lookup(fs, res_a, &ino, &in))
@@ -734,6 +743,7 @@ static int op_mkdir(void *data, const char *path)
     LOCKED(0, uint32_t ino; struct ext4_inode in;
            if (lookup(fs, res_a, &ino, &in) && ext4_dir_mk(full(fs, res_a, full_a)) == EOK) {
                ext4_mode_set(full_a, 0755);
+               own(full_a);
                touch(fs, res_a);
                r = 0;
            })
@@ -803,8 +813,10 @@ static int op_symlink(void *data, const char *target, const char *path)
     LOCKED(0, uint32_t ino; struct ext4_inode in;
            if (!lookup(fs, res_a, &ino, &in))
                r = -17;
-           else if (ext4_fsymlink(target, full(fs, res_a, full_a)) == EOK)
-               r = 0;)
+           else if (ext4_fsymlink(target, full(fs, res_a, full_a)) == EOK) {
+               own(full_a);
+               r = 0;
+           })
 }
 
 static int op_link(void *data, const char *path, const char *new_path)

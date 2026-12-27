@@ -3,7 +3,7 @@ FATFS = ../../../src/drv/disk/fatfs
 LWEXT4 = ../../../src/drv/disk/ext/lwext4
 EXT_OBJS = $(patsubst $(LWEXT4)/src/%.c,lw_%.o,$(wildcard $(LWEXT4)/src/*.c))
 OBJS = install.o tfs.o ff_u.o ffu_u.o extfs_u.o $(EXT_OBJS)
-CPPFLAGS += -I$(FATFS) -I$(LWEXT4)/include -I../../../tools
+CPPFLAGS += -I$(FATFS) -I$(LWEXT4)/include -I../../../tools -I../../include
 
 include ../../mlibc_app.mk
 

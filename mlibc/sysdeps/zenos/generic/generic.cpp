@@ -597,9 +597,7 @@ int Sysdeps<Renameat>::operator()(int olddirfd, const char *old_path, int newdir
 }
 
 int Sysdeps<Access>::operator()(const char *path, int mode) {
-	(void)mode;
-	struct stat st{};
-	return sysdep<Stat>(fsfd_target::path, -1, path, 0, &st);
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_ACCESS, (long)path, mode));
 }
 
 int Sysdeps<Faccessat>::operator()(int dirfd, const char *pathname, int mode, int flags) {
@@ -1483,42 +1481,58 @@ int Sysdeps<Tcsetwinsize>::operator()(int fd, const struct winsize *winsz) {
 	return sysdep<Ioctl>(fd, TIOCSWINSZ, const_cast<struct winsize *>(winsz), &result);
 }
 
-int Sysdeps<SetUid>::operator()(uid_t uid) {
-	return uid ? EPERM : 0;
+int Sysdeps<SetResuid>::operator()(uid_t r, uid_t e, uid_t s) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESUID, r, e, s));
 }
 
-int Sysdeps<SetEuid>::operator()(uid_t euid) {
-	return euid ? EPERM : 0;
+int Sysdeps<SetReuid>::operator()(uid_t r, uid_t e) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESUID, r, e, e));
 }
 
-int Sysdeps<SetGid>::operator()(gid_t gid) {
-	return gid ? EPERM : 0;
+int Sysdeps<SetUid>::operator()(uid_t id) {
+	bool root = !zenos_do_syscall0(ZENOS_SYSCALL_GETEUID);
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESUID, root ? id : (uid_t)-1, id, root ? id : (uid_t)-1));
 }
 
-int Sysdeps<SetEgid>::operator()(gid_t egid) {
-	return egid ? EPERM : 0;
+int Sysdeps<SetEuid>::operator()(uid_t id) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESUID, (uid_t)-1, id, (uid_t)-1));
 }
 
-int Sysdeps<GetResuid>::operator()(uid_t *ruid, uid_t *euid, uid_t *suid) {
-	*ruid = *euid = *suid = 0;
-	return 0;
+int Sysdeps<GetResuid>::operator()(uid_t *r, uid_t *e, uid_t *s) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_GETRESUID, (long)r, (long)e, (long)s));
 }
 
-int Sysdeps<GetResgid>::operator()(gid_t *rgid, gid_t *egid, gid_t *sgid) {
-	*rgid = *egid = *sgid = 0;
-	return 0;
+int Sysdeps<SetResgid>::operator()(gid_t r, gid_t e, gid_t s) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESGID, r, e, s));
+}
+
+int Sysdeps<SetRegid>::operator()(gid_t r, gid_t e) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESGID, r, e, e));
+}
+
+int Sysdeps<SetGid>::operator()(gid_t id) {
+	bool root = !zenos_do_syscall0(ZENOS_SYSCALL_GETEUID);
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESGID, root ? id : (gid_t)-1, id, root ? id : (gid_t)-1));
+}
+
+int Sysdeps<SetEgid>::operator()(gid_t id) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_SETRESGID, (gid_t)-1, id, (gid_t)-1));
+}
+
+int Sysdeps<GetResgid>::operator()(gid_t *r, gid_t *e, gid_t *s) {
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_GETRESGID, (long)r, (long)e, (long)s));
 }
 
 int Sysdeps<GetGroups>::operator()(size_t size, gid_t *list, int *ret) {
-	(void)size;
-	(void)list;
-	*ret = 0;
+	long n = zenos_do_syscall2(ZENOS_SYSCALL_GETGROUPS, size, (long)list);
+	if(n < 0)
+		return -n;
+	*ret = n;
 	return 0;
 }
 
 int Sysdeps<SetGroups>::operator()(size_t size, const gid_t *list) {
-	(void)list;
-	return size ? EPERM : 0;
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_SETGROUPS, size, (long)list));
 }
 
 int Sysdeps<PosixMadvise>::operator()(void *addr, size_t length, int advice) {
@@ -1558,12 +1572,16 @@ int Sysdeps<Fchmodat>::operator()(int fd, const char *pathname, mode_t mode, int
 }
 
 int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, gid_t group, int flags) {
-	(void)flags;
 	char rbuf[FD_PATH_LEN];
 	const char *rp;
 	int re = resolve_at(dirfd, pathname, rbuf, sizeof(rbuf), &rp);
 	if(re)
 		return re;
+	struct stat st{};
+	if((flags & AT_SYMLINK_NOFOLLOW)
+			&& !sysdep<Stat>(fsfd_target::path, -1, rp, AT_SYMLINK_NOFOLLOW, &st)
+			&& S_ISLNK(st.st_mode))
+		return 0;
 	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_CHOWN, (long)rp, owner, group));
 }
 

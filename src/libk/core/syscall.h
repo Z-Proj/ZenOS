@@ -390,6 +390,13 @@ typedef struct {
 #define SYSCALL_SYMLINK          201
 #define SYSCALL_LINK             202
 #define SYSCALL_CHMOD            203
+#define SYSCALL_SETRESUID 205
+#define SYSCALL_SETRESGID 206
+#define SYSCALL_GETRESUID 207
+#define SYSCALL_GETRESGID 208
+#define SYSCALL_SETGROUPS 209
+#define SYSCALL_GETGROUPS 210
+#define SYSCALL_ACCESS 211
 #define SYSCALL_CHOWN            204
 
 void init_syscalls(void);

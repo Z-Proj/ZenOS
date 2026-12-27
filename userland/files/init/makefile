@@ -47,7 +47,7 @@ install: $(APP)
 	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 	$(VHD_MAN) $(VHD) mkdir /etc || true
 	$(VHD_MAN) $(VHD) mkdir /root || true
-	for f in passwd group services; do \
+	for f in passwd group shadow services; do \
 		$(VHD_MAN) $(VHD) delete /etc/$$f || true; \
 		$(VHD_MAN) $(VHD) import $$f /etc/$$f || exit 1; \
 	done

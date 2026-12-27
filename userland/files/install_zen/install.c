@@ -8,6 +8,7 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <sys/ioctl.h>
+#include <zauth.h>
 #include "include/zblk.h"
 #include "inst.h"
 
@@ -522,7 +523,7 @@ static void copy_dir(const char *src, const char *dst, int depth)
     {
         if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
             continue;
-        if (depth == 0 && (!strcmp(e->d_name, "dev") || !strcmp(e->d_name, "mnt")))
+        if (depth == 0 && (!strcmp(e->d_name, "dev") || !strcmp(e->d_name, "mnt") || !strcmp(e->d_name, "home")))
             continue;
         char s[512], t[512];
         join(s, sizeof(s), src, e->d_name);
@@ -552,6 +553,63 @@ static void copy_dir(const char *src, const char *dst, int depth)
     closedir(d);
 }
 
+static int put_file(const char *path, const char *text, unsigned mode)
+{
+    if (tfs_begin(path) || tfs_write(text, (uint32_t)strlen(text)) || tfs_end())
+        return -1;
+    return tfs_perm(path, mode, 0, 0);
+}
+
+static int write_accounts(const char *name, const char *hash)
+{
+    char buf[512], home[64];
+    snprintf(home, sizeof(home), "/home/%s", name);
+    if (tfs_mkdir("/etc") || tfs_mkdir("/root") || tfs_mkdir("/tmp") || tfs_mkdir("/home") || tfs_mkdir(home))
+        return -1;
+    snprintf(buf, sizeof(buf), "root:x:0:0:root:/root:/bin/sh\n%s:x:1000:1000:%s:%s:/bin/sh\n", name, name, home);
+    if (put_file("/etc/passwd", buf, 0644))
+        return -1;
+    snprintf(buf, sizeof(buf), "root:x:0:\nwheel:x:10:%s\n%s:x:1000:\n", name, name);
+    if (put_file("/etc/group", buf, 0644))
+        return -1;
+    snprintf(buf, sizeof(buf), "root:!:0:0:99999:7:::\n%s:%s:0:0:99999:7:::\n", name, hash);
+    if (put_file("/etc/shadow", buf, 0600))
+        return -1;
+    static const char *suid[] = {"/bin/sudo", "/bin/pls", "/bin/su", "/bin/passwd"};
+    for (int i = 0; i < 4; i++)
+        tfs_perm(suid[i], 04755, 0, 0);
+    tfs_perm("/root", 0700, 0, 0);
+    tfs_perm("/tmp", 01777, 0, 0);
+    return tfs_perm(home, 0750, 1000, 1000);
+}
+
+static int ask_account(char *name, size_t n, char *hash)
+{
+    char a[256], b[256];
+    for (;;)
+    {
+        if (z_readline("\nUsername [zenuser]: ", name, n, 0))
+            return -1;
+        if (!*name)
+            snprintf(name, n, "zenuser");
+        if (z_valid_name(name) && strcmp(name, "root") && strcmp(name, "wheel"))
+            break;
+        printf("Use lowercase letters, digits, '_' or '-', starting with a letter.\n");
+    }
+    for (;;)
+    {
+        if (z_readline("Password: ", a, sizeof(a), 1) || z_readline("Retype password: ", b, sizeof(b), 1))
+            return -1;
+        if (*a && !strcmp(a, b))
+            break;
+        printf("Passwords are empty or do not match.\n");
+    }
+    int rc = z_hash_new(a, hash);
+    memset(a, 0, sizeof(a));
+    memset(b, 0, sizeof(b));
+    return rc;
+}
+
 static int open_disk(int n)
 {
     char p[32];
@@ -579,6 +637,12 @@ int main(void)
     srand((unsigned)time(NULL) ^ (unsigned)clock());
 
     printf("\n=> ZenOS Disk Installer\n\n");
+
+    if (geteuid())
+    {
+        printf("Root privileges required: run 'sudo install_zen'.\n");
+        return 1;
+    }
 
     int cdn = find_cd();
     if (cdn < 0)
@@ -648,6 +712,10 @@ int main(void)
     }
     int want_ext = line[0] == '1';
     root_type = want_ext ? 0x83 : 0x0C;
+
+    char user[32], hash[Z_HASH_LEN];
+    if (ask_account(user, sizeof(user), hash))
+        return 1;
 
     uint64_t total = dk->info.sectors;
     if (total > MAX_LBA28)
@@ -724,6 +792,9 @@ int main(void)
     step(6, "Copying system files");
     copy_dir(SRC_ROOT, "/", 0);
     printf("\r%-70s\n  %lu files, %llu KB copied, %lu errors\n", "", n_files, (unsigned long long)(n_bytes / 1024), n_errs);
+
+    if (write_accounts(user, hash))
+        return fail("cannot create user accounts");
 
     step(7, "Finalizing filesystem");
     tfs_finish();

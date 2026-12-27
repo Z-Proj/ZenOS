@@ -164,14 +164,15 @@ enum
     PAGE_APPEARANCE,
     PAGE_POWER,
     PAGE_ABOUT,
+    PAGE_USERS,
     PAGE_COUNT
 };
 
 static const char *page_names[PAGE_COUNT] = {
-    "Boot Apps", "Wallpaper", "Dock", "Desktop", "Sound", "Appearance", "Power", "About PC"};
+    "Boot Apps", "Wallpaper", "Dock", "Desktop", "Sound", "Appearance", "Power", "About PC", "Users"};
 
 static const char *page_icons[PAGE_COUNT] = {
-    "play", "image", "toolbar", "monitor", "volume", "brush", "power", "info"};
+    "play", "image", "toolbar", "monitor", "volume", "brush", "power", "info", "user"};
 
 static char appearance_status[96];
 
@@ -241,12 +242,18 @@ static void load_boot(void)
     snprintf(boot_status, sizeof(boot_status), "Loaded %d entries.", boot_count);
 }
 
+#include "users_page.h"
+
 static void save_boot(void)
 {
-    mkdir(DRIVE_ROOT "/sys", 0755);
-    FILE *fp = fopen(BOOT_PATH, "w");
+    if (users_job.pid)
+        return;
+    strcpy(users_tmp, "/tmp/initrun.XXXXXX");
+    int fd = mkstemp(users_tmp);
+    FILE *fp = fd < 0 ? NULL : fdopen(fd, "w");
     if (!fp)
     {
+        users_tmp[0] = '\0';
         snprintf(boot_status, sizeof(boot_status), "Save failed.");
         return;
     }
@@ -262,7 +269,7 @@ static void save_boot(void)
             fprintf(fp, "# %s\n", e->text);
     }
     fclose(fp);
-    snprintf(boot_status, sizeof(boot_status), "Saved. Applies on reboot.");
+    users_admin_run("Change startup applications", "/bin/cp", users_tmp, BOOT_PATH, NULL, "", "Saved. Applies on reboot.");
 }
 
 static void render_boot(nk_harp_t *nh)
@@ -348,7 +355,7 @@ static void render_boot(nk_harp_t *nh)
     }
     if (zicon_nk_button_tip(ctx, "floppy-disk", ZICON_NK_SMALL, "Save"))
         save_boot();
-    nk_label(ctx, boot_status, NK_TEXT_LEFT);
+    nk_label(ctx, users_status[0] ? users_status : boot_status, NK_TEXT_LEFT);
 }
 
 static char wall_path[128] = HARP_BG_DEFAULT;
@@ -1094,6 +1101,8 @@ int main(int argc, char **argv)
     {
         nk_harp_feed_events(nh);
         g_preview_show = 0;
+        if (users_poll())
+            nk_harp_request_redraw(nh);
 
         if (page == PAGE_ABOUT)
         {
@@ -1151,6 +1160,9 @@ int main(int argc, char **argv)
                     break;
                 case PAGE_ABOUT:
                     render_about(nh);
+                    break;
+                case PAGE_USERS:
+                    render_users(nh);
                     break;
                 }
                 nk_group_end(&nh->ctx);

@@ -15,6 +15,7 @@
 
 #include "../debug/serial.h"
 #include "elf.h"
+#include "perm.h"
 #include "../string.h"
 #include "../debug/log.h"
 #include "../../drv/vga.h"
@@ -515,6 +516,14 @@ static int resolve_exec(const char *path, char ***argv, int *argc, char **out_pa
     memcpy(cur, path, strlen(path) + 1);
 
     for (int depth = 0; depth < 4; depth++) {
+        int denied = perm_access(cur, PERM_X, 1);
+        vfs_attr_t attr;
+        if (!denied && vfs_getattr(cur, 1, &attr) >= 0 && (attr.mode & 0170000) == 0100000 && !(attr.mode & 0111))
+            denied = -13;
+        if (denied) {
+            kfree(cur);
+            return denied;
+        }
         fd_entry_t file;
         memset(&file, 0, sizeof(file));
         if (vfs_stat(cur) < 0 || vfs_open_entry(cur, 0, &file) < 0) {
@@ -740,6 +749,7 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         exec_lock_release();
         return resolve_rc;
     }
+    perm_exec_prepare(resolved);
     kfree(kfilename);
     kfilename = resolved;
 
@@ -869,6 +879,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         exec_lock_release();
         return resolve_rc;
     }
+    perm_exec_prepare(resolved);
     char script_path[512];
     strncpy(script_path, resolved, sizeof(script_path) - 1);
     script_path[sizeof(script_path) - 1] = '\0';
@@ -1001,6 +1012,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         free_page_directory(old_pml4);
     }
 
+    perm_exec_commit(&task->cred);
     exec_lock_release();
     exec_enter_user(task->regs.rip, user_rsp);
 }

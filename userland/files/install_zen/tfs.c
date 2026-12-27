@@ -170,6 +170,11 @@ int tfs_end(void)
     return f_close(&t_fil) == FR_OK ? 0 : -1;
 }
 
+int tfs_perm(const char *path, unsigned mode, unsigned uid, unsigned gid)
+{
+    return tfs_use_ext ? extfs_perm(path, mode, uid, gid) : 0;
+}
+
 int tfs_finish(void)
 {
     if (tfs_use_ext)

@@ -1,3 +1,7 @@
+#include <fcntl.h>
+#include <pwd.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include <signal.h>
 #include "../../userlib.h"
 
@@ -135,12 +139,54 @@ static void _power_down(int restart)
         zen_shutdown();
 }
 
+static void _perm(const char *path, mode_t mode, uid_t uid, gid_t gid)
+{
+    chown(path, uid, gid);
+    chmod(path, mode);
+}
+
+static void _secure_system(void)
+{
+    static const char *suid[] = {"/bin/sudo", "/bin/pls", "/bin/su", "/bin/passwd"};
+    for (int i = 0; i < 4; i++)
+        _perm(suid[i], 04755, 0, 0);
+    mkdir("/root", 0700);
+    mkdir("/tmp", 0777);
+    mkdir("/home", 0755);
+    _perm("/root", 0700, 0, 0);
+    _perm("/tmp", 01777, 0, 0);
+    _perm("/home", 0755, 0, 0);
+    _perm("/etc/passwd", 0644, 0, 0);
+    _perm("/etc/group", 0644, 0, 0);
+    _perm("/etc/shadow", 0600, 0, 0);
+
+    struct passwd *pw;
+    int primary = 1;
+    setpwent();
+    while ((pw = getpwent())) {
+        if (pw->pw_uid < 1000)
+            continue;
+        mkdir(pw->pw_dir, 0750);
+        _perm(pw->pw_dir, 0750, pw->pw_uid, pw->pw_gid);
+        if (primary) {
+            static const char *cfg[] = {"/lib/harp", "/lib/harp/harp.cfg", "/lib/harp/wallpaper.cfg", "/lib/harp/sound.cfg", "/sys/icons.conf"};
+            close(open(cfg[4], O_WRONLY | O_CREAT, 0644));
+            for (int i = 0; i < 5; i++)
+                chown(cfg[i], pw->pw_uid, pw->pw_gid);
+            primary = 0;
+        }
+    }
+    endpwent();
+}
+
 int main(int argc, char *argv[])
 {
     if (argc != 1 || _strcmp(argv[0], "kernel") != 0) {
         MSG("\x1b[38;2;255;50;50mInit: kernel-only. Err: INVALID_SIGN\x1b[0m\n");
         _exit_proc(1);
     }
+
+    _secure_system();
 
     signal(SIGTERM, _on_power);
     signal(SIGUSR2, _on_power);

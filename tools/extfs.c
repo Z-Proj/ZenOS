@@ -147,6 +147,13 @@ int extfs_end(void)
     return 0;
 }
 
+int extfs_perm(const char *path, uint32_t mode, uint32_t uid, uint32_t gid)
+{
+    if (ext4_owner_set(full(path), uid, gid) != EOK)
+        return -1;
+    return ext4_mode_set(full(path), mode) == EOK ? 0 : -1;
+}
+
 int extfs_remove(const char *path, int recursive)
 {
     ext4_dir d;

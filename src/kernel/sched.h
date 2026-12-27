@@ -43,6 +43,16 @@ typedef enum
     TASK_DEAD
 } task_state_t;
 
+#define CRED_GROUPS 16
+
+typedef struct cred
+{
+    uint32_t uid, euid, suid;
+    uint32_t gid, egid, sgid;
+    uint32_t ngroups;
+    uint32_t groups[CRED_GROUPS];
+} cred_t;
+
 typedef struct task
 {
     uint64_t pid;
@@ -101,6 +111,7 @@ typedef struct task
     char cwd[256];
     char exe[256];
     uint32_t umask;
+    cred_t cred;
     uint8_t fpu_state[FPU_STATE_SIZE] __attribute__((aligned(FPU_STATE_ALIGN)));
     uint64_t utime;
     uint64_t stime;
@@ -174,6 +185,7 @@ pid_t sched_clone_thread(uint64_t entry, uint64_t stack, uint64_t tcb);
 task_t *task_vm_owner(task_t *t);
 void sched_kill_other_threads(task_t *self);
 uint64_t task_tgid(task_t *t);
+int sched_get_cred(uint64_t pid, cred_t *out);
 uint32_t sched_futex_wake(volatile uint32_t *uaddr, uint32_t count);
 int sched_kill(uint64_t pid);
 int sched_policy_of(uint64_t pid, int policy);

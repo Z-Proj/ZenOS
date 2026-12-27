@@ -12,6 +12,7 @@ int extfs_mkdir(const char *path);
 int extfs_begin(const char *path);
 int extfs_write(const void *buf, uint32_t n);
 int extfs_end(void);
+int extfs_perm(const char *path, uint32_t mode, uint32_t uid, uint32_t gid);
 int extfs_remove(const char *path, int recursive);
 int extfs_export(const char *path, int (*sink)(const void *buf, uint32_t n, void *arg), void *arg);
 int extfs_list(const char *path, void (*each)(const char *name, int is_dir));

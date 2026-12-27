@@ -110,7 +110,7 @@ interactive:
 	@MAKE="$(MAKE)" ISO="$(ISO_IMAGE)" bash tools/interactive.sh
 
 init:
-	@printf "/bin/harp\n/bin/welcome\n# /bin/ash" > init.run
+	@printf "/bin/login /bin/harp /bin/welcome\n# /bin/ash" > init.run
 	./vhd_man ZenOS.vhd mkdir /sys
 	./vhd_man ZenOS.vhd import init.run /sys/init.run
 	@rm init.run
