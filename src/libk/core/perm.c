@@ -46,7 +46,7 @@ int perm_in_group(uint32_t gid)
 static int enforced(void)
 {
     vfs_attr_t a;
-    return vfs_getattr("/", 1, &a) >= 0;
+    return vfs_permattr("/", 1, &a) >= 0;
 }
 
 static int may(const cred_t *c, const vfs_attr_t *a, int mask)
@@ -68,6 +68,11 @@ static int walk(const cred_t *c, const char *path, char *real, int follow)
     int depth = 0, rc = 0;
     vfs_resolve_abs(path, todo, PATH_SZ);
 restart:
+    if (c->euid && strchr(todo, '\\'))
+    {
+        kfree(buf);
+        return -22;
+    }
     strcpy(real, "/");
     size_t pos = 1;
     while (todo[pos])
@@ -76,7 +81,7 @@ restart:
         while (todo[end] && todo[end] != '/')
             end++;
         vfs_attr_t a;
-        if (vfs_getattr(real, 1, &a) >= 0 && c->euid && !may(c, &a, PERM_X))
+        if (vfs_permattr(real, 1, &a) >= 0 && c->euid && !may(c, &a, PERM_X))
         {
             rc = -13;
             break;
@@ -93,7 +98,7 @@ restart:
         memcpy(next + len, todo + pos, end - pos);
         next[len + (end - pos)] = '\0';
         int last = !todo[end];
-        if ((!last || follow) && vfs_getattr(next, 0, &a) >= 0 && (a.mode & S_FMT) == S_LNK)
+        if ((!last || follow) && vfs_permattr(next, 0, &a) >= 0 && (a.mode & S_FMT) == S_LNK)
         {
             int n = vfs_readlink(next, target, PATH_SZ - 1);
             if (n <= 0 || ++depth > 40)
@@ -142,7 +147,7 @@ static int check(const cred_t *c, const char *path, int mask, int follow)
     if (is_disk(real))
         return -13;
     vfs_attr_t a;
-    if (vfs_getattr(real, follow, &a) < 0)
+    if (vfs_permattr(real, follow, &a) < 0)
         return 0;
     return may(c, &a, mask) ? 0 : -13;
 }
@@ -164,7 +169,7 @@ int perm_real_access(const char *path, int mask)
     c.egid = c.gid;
     int rc = check(&c, path, mask, 1);
     vfs_attr_t a;
-    if (!rc && c.uid == 0 && (mask & PERM_X) && vfs_getattr(path, 1, &a) >= 0 &&
+    if (!rc && c.uid == 0 && (mask & PERM_X) && vfs_permattr(path, 1, &a) >= 0 &&
         (a.mode & S_FMT) == S_REG && !(a.mode & 0111))
         return -13;
     return rc;
@@ -192,7 +197,7 @@ int perm_create(const char *path, int follow)
         return rc;
     parent_of(real);
     vfs_attr_t a;
-    if (vfs_getattr(real, 1, &a) < 0)
+    if (vfs_permattr(real, 1, &a) < 0)
         return 0;
     return may(c, &a, PERM_W | PERM_X) ? 0 : -13;
 }
@@ -209,10 +214,10 @@ int perm_remove(const char *path)
     if ((rc = walk(c, path, real, 0)))
         return rc;
     vfs_attr_t file, dir;
-    if (vfs_getattr(real, 0, &file) < 0)
+    if (vfs_permattr(real, 0, &file) < 0)
         return 0;
     parent_of(real);
-    if (vfs_getattr(real, 1, &dir) >= 0 && (dir.mode & 01000) && c->euid != file.uid && c->euid != dir.uid)
+    if (vfs_permattr(real, 1, &dir) >= 0 && (dir.mode & 01000) && c->euid != file.uid && c->euid != dir.uid)
         return -1;
     return 0;
 }
@@ -224,7 +229,7 @@ int perm_owner(const char *path, int follow)
     if (rc || !c || c->euid == 0)
         return rc;
     vfs_attr_t a;
-    if (vfs_getattr(path, follow, &a) < 0)
+    if (vfs_permattr(path, follow, &a) < 0)
         return 0;
     return a.uid == c->euid ? 0 : -1;
 }
@@ -246,7 +251,7 @@ int perm_chmod(const char *path, uint32_t *mode)
 {
     int rc = perm_owner(path, 1);
     vfs_attr_t a;
-    if (!rc && !perm_is_root() && vfs_getattr(path, 1, &a) >= 0 && !perm_in_group(a.gid))
+    if (!rc && !perm_is_root() && vfs_permattr(path, 1, &a) >= 0 && !perm_in_group(a.gid))
         *mode &= ~02000u;
     return rc;
 }
@@ -267,7 +272,7 @@ int perm_chown(const char *path, uint32_t uid, uint32_t gid)
 void perm_chown_done(const char *path)
 {
     vfs_attr_t a;
-    if (vfs_getattr(path, 1, &a) >= 0 && (a.mode & S_FMT) == S_REG && (a.mode & 06000))
+    if (vfs_permattr(path, 1, &a) >= 0 && (a.mode & S_FMT) == S_REG && (a.mode & 06000))
         vfs_chmod(path, a.mode & 01777);
 }
 
@@ -275,7 +280,7 @@ void perm_exec_prepare(const char *path)
 {
     vfs_attr_t a;
     exec_has_uid = exec_has_gid = 0;
-    if (vfs_getattr(path, 1, &a) < 0)
+    if (vfs_permattr(path, 1, &a) < 0)
         return;
     if (a.mode & 04000)
     {
@@ -355,6 +360,15 @@ int perm_getgroups(size_t n, uint32_t *list)
         return -22;
     memcpy(list, c->groups, c->ngroups * sizeof(*list));
     return (int)c->ngroups;
+}
+
+int perm_can_power(void)
+{
+    vfs_attr_t a;
+    cred_t *c = perm_cred();
+    if (!c || c->euid == 0)
+        return 1;
+    return vfs_permattr("/dev/input/event0", 1, &a) >= 0 && a.uid == c->uid;
 }
 
 int perm_signal(uint64_t pid)

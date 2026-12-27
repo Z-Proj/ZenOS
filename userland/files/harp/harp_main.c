@@ -44,6 +44,7 @@
 #include <linux/input.h>
 
 #include "../../userlib.h"
+#include "harp_lock.h"
 #include "harp_proto.h"
 #include "harp_wm.h"
 #include "libfont.h"
@@ -1397,6 +1398,14 @@ static void reap_spawned_children(void)
 
 int main(int argc, char *argv[])
 {
+    int greet_fd = -1;
+    if (argc == 3 && !strcmp(argv[1], "--greet"))
+    {
+        greet_fd = atoi(argv[2]);
+        argc = 1;
+    }
+    int unlocked = greet_fd < 0 && getenv("HARP_UNLOCKED");
+    unsetenv("HARP_UNLOCKED");
     if (argc > 2)
     {
         printf("Invalid number of arguments passed.\n1 || 2 args expected.");
@@ -1404,22 +1413,28 @@ int main(int argc, char *argv[])
     }
     get_drive_root_from_cwd();
     build_font_path();
-    build_screenshot_dir();
-    build_bg_cfg_path();
-    ensure_launcher_cfg();
-    load_launcher_cfg();
-    desktop_scan(drive_root);
-    if (argc == 2)
-    {
-        strncpy(bg_path, argv[1], sizeof(bg_path) - 1);
-        bg_path[sizeof(bg_path) - 1] = '\0';
-        save_bg_path(bg_path);
-    }
+    if (greet_fd >= 0)
+        snprintf(font_path, sizeof(font_path), "/lib/fonts/default.ttf");
+    if (greet_fd >= 0)
+        snprintf(bg_path, sizeof(bg_path), "/lib/harp/bg1.jpg");
     else
     {
-        load_bg_path();
+        build_screenshot_dir();
+        build_bg_cfg_path();
+        ensure_launcher_cfg();
+        load_launcher_cfg();
+        desktop_scan(drive_root);
+        if (argc == 2)
+        {
+            strncpy(bg_path, argv[1], sizeof(bg_path) - 1);
+            bg_path[sizeof(bg_path) - 1] = '\0';
+            save_bg_path(bg_path);
+        }
+        else
+        {
+            load_bg_path();
+        }
     }
-    zen_fbclaim();
     if (zen_fbinfo(&fb) != 0)
         return 1;
     SCR_W = (uint32_t)fb.width;
@@ -1446,6 +1461,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    zen_fbclaim();
     bake_bgbuf();
     bake_bgblur();
 
@@ -1464,7 +1480,8 @@ int main(int argc, char *argv[])
     font_prime_ascii(s_font, 16);
 
     draw_init(backbuf, bgbuf, bgblur, s_font);
-    load_system_icons();
+    if (greet_fd < 0)
+        load_system_icons();
 
     int kbd_fd = open("/dev/input/event0", O_RDONLY);
     int mouse_fd = open("/dev/input/event1", O_RDONLY);
@@ -1476,7 +1493,27 @@ int main(int argc, char *argv[])
         return 1;
     }
     input_init(kbd_fd, mouse_fd, SCR_W / 2, SCR_H / 2);
-    load_sound_cfg();
+    if (greet_fd < 0)
+        load_sound_cfg();
+    if (!unlocked)
+    {
+        char who[64];
+        int ok = lock_run((uint32_t *)(uintptr_t)fb.addr, fb.pitch, backbuf, greet_fd >= 0, who, sizeof(who));
+        if (greet_fd >= 0)
+        {
+            if (ok)
+                write(greet_fd, who, strlen(who));
+            socket_close(ev_sock);
+            socket_delete(WM_SOCK);
+            return ok ? 0 : 1;
+        }
+        if (!ok)
+        {
+            socket_close(ev_sock);
+            socket_delete(WM_SOCK);
+            return 1;
+        }
+    }
     play_sfx("boot");
 
     damage_all();

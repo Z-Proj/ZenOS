@@ -43,6 +43,7 @@ int      vfs_readdir_entry (fd_entry_t *e, char *name_out, int *is_dir_out);
 int      vfs_closedir_entry(fd_entry_t *e);
 
 void     vfs_set_boot_drive(int d);
+int      vfs_permattr(const char *path, int follow, vfs_attr_t *out);
 int      vfs_getattr(const char *path, int follow, vfs_attr_t *out);
 int      vfs_symlink(const char *target, const char *path);
 int      vfs_link   (const char *path, const char *new_path);

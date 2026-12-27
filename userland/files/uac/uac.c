@@ -8,7 +8,7 @@
 #include "nk_harp.h"
 
 #define UAC_W 440
-#define UAC_H 300
+#define UAC_H 340
 
 static int is_admin(void)
 {
@@ -56,11 +56,16 @@ int main(int argc, char **argv)
     while (!isatty(0) && dlen < (ssize_t)sizeof(data) && (k = read(0, data + dlen, sizeof(data) - (size_t)dlen)) > 0)
         dlen += k;
 
-    char command[256] = "";
+    char command[1024] = "";
     for (int a = i; a < argc; a++)
     {
         size_t used = strlen(command);
-        snprintf(command + used, sizeof(command) - used, "%s%s", a > i ? " " : "", argv[a]);
+        int w = snprintf(command + used, sizeof(command) - used, "%s%s", a > i ? " " : "", argv[a]);
+        if (w < 0 || (size_t)w >= sizeof(command) - used)
+        {
+            fprintf(stderr, "uac: command too long to display\n");
+            return 2;
+        }
     }
 
     int admin = !getuid() || is_admin();
@@ -101,8 +106,16 @@ int main(int argc, char **argv)
             nk_label(ctx, "Do you want to allow this action?", NK_TEXT_LEFT);
             nk_layout_row_dynamic(ctx, 34, 1);
             nk_label_wrap(ctx, what);
-            nk_layout_row_dynamic(ctx, 34, 1);
-            nk_label_wrap(ctx, command);
+            nk_layout_row_dynamic(ctx, 74, 1);
+            if (nk_group_begin(ctx, "command", NK_WINDOW_BORDER))
+            {
+                for (size_t o = 0, total = strlen(command); o < total; o += 44)
+                {
+                    nk_layout_row_dynamic(ctx, 16, 1);
+                    nk_text(ctx, command + o, total - o < 44 ? (int)(total - o) : 44, NK_TEXT_LEFT);
+                }
+                nk_group_end(ctx);
+            }
             if (!admin)
             {
                 nk_layout_row_dynamic(ctx, 18, 1);

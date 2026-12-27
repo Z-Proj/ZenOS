@@ -236,8 +236,12 @@ static bool kbd_send_command(uint8_t cmd)
     return false;
 }
 
+extern int ft_claimed(void);
+
 static void buffer_put_char(char c)
 {
+    if (ft_claimed())
+        return;
     uint64_t rflags = spinlock_acquire_irqsave(&kbdlock);
     if (key_buffer.count < 255) {
         key_buffer.buffer[key_buffer.head] = c;
@@ -328,6 +332,8 @@ extern int tty_console_intercept(char c);
 
 static void kbd_emit(char c)
 {
+    if (ft_claimed())
+        return;
     if (tty_console_intercept(c))
         return;
     buffer_put_char(c);

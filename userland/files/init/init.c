@@ -145,10 +145,25 @@ static void _perm(const char *path, mode_t mode, uid_t uid, gid_t gid)
     chmod(path, mode);
 }
 
+static void _own_file(const char *path, uid_t uid, gid_t gid)
+{
+    struct stat st;
+    if (lstat(path, &st) && errno == ENOENT)
+    {
+        close(open(path, O_WRONLY | O_CREAT | O_EXCL, 0644));
+        if (lstat(path, &st))
+            return;
+    }
+    else if (lstat(path, &st))
+        return;
+    if (S_ISREG(st.st_mode) && st.st_nlink <= 1)
+        chown(path, uid, gid);
+}
+
 static void _secure_system(void)
 {
-    static const char *suid[] = {"/bin/sudo", "/bin/pls", "/bin/su", "/bin/passwd"};
-    for (int i = 0; i < 4; i++)
+    static const char *suid[] = {"/bin/sudo", "/bin/pls", "/bin/su", "/bin/passwd", "/bin/checkpass"};
+    for (int i = 0; i < 5; i++)
         _perm(suid[i], 04755, 0, 0);
     mkdir("/root", 0700);
     mkdir("/tmp", 0777);
@@ -169,10 +184,14 @@ static void _secure_system(void)
         mkdir(pw->pw_dir, 0750);
         _perm(pw->pw_dir, 0750, pw->pw_uid, pw->pw_gid);
         if (primary) {
-            static const char *cfg[] = {"/lib/harp", "/lib/harp/harp.cfg", "/lib/harp/wallpaper.cfg", "/lib/harp/sound.cfg", "/sys/icons.conf"};
-            close(open(cfg[4], O_WRONLY | O_CREAT, 0644));
-            for (int i = 0; i < 5; i++)
-                chown(cfg[i], pw->pw_uid, pw->pw_gid);
+            static const char *cfg[] = {"/lib/harp/harp.cfg", "/lib/harp/wallpaper.cfg", "/lib/harp/sound.cfg", "/sys/icons.conf"};
+            struct stat st;
+            chown("/lib/harp", 0, 0);
+            mkdir("/lib/harp/scrshot", 0755);
+            if (!lstat("/lib/harp/scrshot", &st) && S_ISDIR(st.st_mode))
+                chown("/lib/harp/scrshot", pw->pw_uid, pw->pw_gid);
+            for (int i = 0; i < 4; i++)
+                _own_file(cfg[i], pw->pw_uid, pw->pw_gid);
             primary = 0;
         }
     }

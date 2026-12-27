@@ -201,23 +201,48 @@ static inline int z_readline(const char *prompt, char *buf, size_t n, int secret
     int tty = 0;
     fputs(prompt, stdout);
     fflush(stdout);
-    if (secret && !tcgetattr(0, &old))
+    if (!tcgetattr(0, &old))
     {
         t = old;
-        t.c_lflag &= ~(tcflag_t)ECHO;
-        tty = !tcsetattr(0, TCSAFLUSH, &t);
+        t.c_lflag &= ~(tcflag_t)(ECHO | ICANON);
+        t.c_cc[VMIN] = 1;
+        t.c_cc[VTIME] = 0;
+        tty = !tcsetattr(0, secret ? TCSAFLUSH : TCSANOW, &t);
     }
     size_t len = 0;
     char c;
     ssize_t r;
     while ((r = read(0, &c, 1)) == 1 && c != '\n' && c != '\r')
-        if (len + 1 < n)
+    {
+        if (tty && (c == '\b' || c == 127))
+        {
+            if (len)
+            {
+                len--;
+                if (!secret)
+                {
+                    fputs("\b \b", stdout);
+                    fflush(stdout);
+                }
+            }
+            continue;
+        }
+        if (len + 1 < n && (!tty || (unsigned char)c >= 32))
+        {
             buf[len++] = c;
+            if (tty && !secret)
+            {
+                fputc(c, stdout);
+                fflush(stdout);
+            }
+        }
+    }
     buf[len] = '\0';
     if (tty)
     {
-        tcsetattr(0, TCSAFLUSH, &old);
+        tcsetattr(0, TCSANOW, &old);
         fputc('\n', stdout);
+        fflush(stdout);
     }
     return r == 1 ? 0 : -1;
 }

@@ -23,6 +23,8 @@
 #include "../../libk/core/shm.h"
 #include "ata.h"
 #include "../../libk/string.h"
+#include "../../libk/spinlock.h"
+#include "../../libk/core/perm.h"
 #include "../../libk/debug/log.h"
 #include "../../libk/core/fd.h"
 #include "../../libk/core/unix_sock.h"
@@ -658,6 +660,145 @@ int vfs_create(const char *path)
     return m->ops->create(m->fs_data, rel);
 }
 
+#define OVL_MAX 128
+#define OVL_PATH 160
+
+typedef struct
+{
+    char path[OVL_PATH];
+    uint32_t uid, gid, mode;
+    int used;
+} ovl_t;
+
+static ovl_t ovl[OVL_MAX];
+static spinlock_t ovl_lock;
+
+static int ovl_key(const char *in, char *out)
+{
+    size_t n = 0;
+    for (;; in++)
+    {
+        char c = *in == '\\' ? '/' : *in;
+        if (!c || c == '/')
+        {
+            while (n && (out[n - 1] == '.' || out[n - 1] == ' '))
+                n--;
+            if (c && n && out[n - 1] == '/')
+                continue;
+        }
+        if (n >= OVL_PATH - 1)
+            return -1;
+        if (!c)
+            break;
+        out[n++] = (c >= 'A' && c <= 'Z') ? c + 32 : c;
+    }
+    if (n > 1 && out[n - 1] == '/')
+        n--;
+    out[n] = '\0';
+    return 0;
+}
+
+static ovl_t *ovl_find(const char *key)
+{
+    for (int i = 0; i < OVL_MAX; i++)
+        if (ovl[i].used && !strcmp(ovl[i].path, key))
+            return &ovl[i];
+    return NULL;
+}
+
+static void ovl_default(const char *p, vfs_attr_t *a)
+{
+    uint32_t mode = 0755;
+    if (!strncmp(p, "/dev/", 5))
+    {
+        if (!strcmp(p, "/dev/shm"))
+            mode = 01777;
+        else if (!strncmp(p, "/dev/input/", 11) || !strncmp(p, "/dev/hd", 7) || !strncmp(p, "/dev/sr", 7))
+            mode = 0600;
+        else if (strcmp(p, "/dev/input") && strcmp(p, "/dev/pts"))
+            mode = 0666;
+    }
+    a->uid = a->gid = 0;
+    a->mode = 0100000 | mode;
+    a->nlink = 1;
+}
+
+static void ovl_get(const char *key, vfs_attr_t *a)
+{
+    char p[OVL_PATH];
+    strcpy(p, key);
+    ovl_default(key, a);
+    spinlock_acquire(&ovl_lock);
+    for (int up = 0;; up++)
+    {
+        ovl_t *e = ovl_find(p);
+        if (e)
+        {
+            a->uid = e->uid;
+            a->gid = e->gid;
+            a->mode = 0100000 | (up ? e->mode & 0777 : e->mode);
+            if (up && (e->mode & 01000))
+            {
+                cred_t *c = perm_cred();
+                a->uid = c ? c->uid : 0;
+            }
+            break;
+        }
+        char *s = p, *last = p;
+        for (; *s; s++)
+            if (*s == '/')
+                last = s;
+        if (last == p)
+            break;
+        *last = '\0';
+    }
+    spinlock_release(&ovl_lock);
+}
+
+static int ovl_set(const char *path, uint32_t uid, uint32_t gid, uint32_t mode)
+{
+    char key[OVL_PATH];
+    vfs_attr_t a;
+    memset(&a, 0, sizeof(a));
+    if (ovl_key(path, key))
+        return -36;
+    ovl_get(key, &a);
+    spinlock_acquire(&ovl_lock);
+    ovl_t *e = ovl_find(key);
+    for (int i = 0; !e && i < OVL_MAX; i++)
+        if (!ovl[i].used)
+            e = &ovl[i];
+    if (e)
+    {
+        strcpy(e->path, key);
+        e->uid = uid == (uint32_t)-1 ? a.uid : uid;
+        e->gid = gid == (uint32_t)-1 ? a.gid : gid;
+        e->mode = mode == (uint32_t)-1 ? a.mode & 07777 : mode & 07777;
+        e->used = 1;
+    }
+    spinlock_release(&ovl_lock);
+    return e ? 0 : -28;
+}
+
+static void ovl_move(const char *from, const char *to)
+{
+    char a[OVL_PATH], b[OVL_PATH] = "";
+    if (ovl_key(from, a) || (to && ovl_key(to, b)))
+        return;
+    spinlock_acquire(&ovl_lock);
+    ovl_t *src = ovl_find(a), *dst = to ? ovl_find(b) : NULL;
+    if (src)
+    {
+        if (dst && dst != src)
+            dst->used = 0;
+        if (to)
+            strcpy(src->path, b);
+        else
+            src->used = 0;
+    }
+    spinlock_release(&ovl_lock);
+}
+
 int vfs_delete(const char *path)
 {
     char rpath[512]; resolve_path(path, rpath, sizeof(rpath));
@@ -666,7 +807,10 @@ int vfs_delete(const char *path)
     const char *rel = NULL;
     vfs_mount_t *m = vfs_mount_find(rpath, &rel);
     if (!m || !m->ops->unlink) return -1;
-    return m->ops->unlink(m->fs_data, rel);
+    int r = m->ops->unlink(m->fs_data, rel);
+    if (!r && !m->ops->getattr)
+        ovl_move(rpath, NULL);
+    return r;
 }
 
 int vfs_rename(const char *old_path, const char *new_path)
@@ -687,7 +831,10 @@ int vfs_rename(const char *old_path, const char *new_path)
         return -18;
     if (!old_m->ops->rename)
         return -95;
-    return old_m->ops->rename(old_m->fs_data, old_rel, new_rel);
+    int r = old_m->ops->rename(old_m->fs_data, old_rel, new_rel);
+    if (!r && !old_m->ops->getattr)
+        ovl_move(old_rpath, new_rpath);
+    return r;
 }
 
 int vfs_utime(const char *path, uint64_t mtime)
@@ -714,7 +861,10 @@ int vfs_rmdir(const char *path)
     const char *rel = NULL;
     vfs_mount_t *m = vfs_mount_find(rpath, &rel);
     if (!m || !m->ops->rmdir) return -1;
-    return m->ops->rmdir(m->fs_data, rel);
+    int r = m->ops->rmdir(m->fs_data, rel);
+    if (!r && !m->ops->getattr)
+        ovl_move(rpath, NULL);
+    return r;
 }
 
 int vfs_stat(const char *path)
@@ -829,11 +979,29 @@ int vfs_link(const char *path, const char *new_path)
     return ma->ops->link ? ma->ops->link(ma->fs_data, ra, rb) : -1;
 }
 
+int vfs_permattr(const char *path, int follow, vfs_attr_t *out)
+{
+    char rpath[512], key[OVL_PATH];
+    const char *rel = NULL;
+    vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (!m)
+        return -95;
+    if (m->ops->getattr)
+        return vfs_getattr(path, follow, out);
+    memset(out, 0, sizeof(*out));
+    if (ovl_key(rpath, key))
+        ovl_default("/", out);
+    else
+        ovl_get(key, out);
+    return 0;
+}
+
 int vfs_chmod(const char *path, uint32_t mode)
 {
     char rpath[512];
     const char *rel = NULL;
     vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (m && !m->ops->getattr) return vfs_stat(path) ? -2 : ovl_set(rpath, (uint32_t)-1, (uint32_t)-1, mode);
     if (!m || !m->ops->chmod) return vfs_stat(path) ? -2 : 0;
     return m->ops->chmod(m->fs_data, rel, mode) ? -2 : 0;
 }
@@ -843,6 +1011,7 @@ int vfs_chown(const char *path, uint32_t uid, uint32_t gid)
     char rpath[512];
     const char *rel = NULL;
     vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (m && !m->ops->getattr) return vfs_stat(path) ? -2 : ovl_set(rpath, uid, gid, (uint32_t)-1);
     if (!m || !m->ops->chown) return vfs_stat(path) ? -2 : 0;
     return m->ops->chown(m->fs_data, rel, uid, gid) ? -2 : 0;
 }

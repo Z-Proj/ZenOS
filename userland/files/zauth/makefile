@@ -41,7 +41,7 @@ $(APP): $(OBJS)
 		$(OBJS) -l:libc.a \
 		$(MLIBC_USR)/lib/crtn.o -o $(APP).elf
 
-NAMES = login sudo pls su passwd useradd userdel usermod groupadd groupdel
+NAMES = login checkpass sudo pls su passwd useradd userdel usermod groupadd groupdel
 
 install: $(APP)
 	$(VHD_MAN) $(VHD) mkdir /bin || true

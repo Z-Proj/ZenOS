@@ -188,6 +188,13 @@ static void update_mods(uint16_t code, int32_t value)
     }
 }
 
+static void (*s_sink)(int key);
+
+void input_set_key_sink(void (*sink)(int key))
+{
+    s_sink = sink;
+}
+
 int input_pump_keyboard(void)
 {
     if (s_kbd_fd < 0) return 0;
@@ -200,7 +207,11 @@ int input_pump_keyboard(void)
         if (n != (int)sizeof(ev)) break;
         if (ev.type == EV_KEY) {
             update_mods((uint16_t)ev.code, ev.value);
-            if (ev.code == KEY_LEFTMETA || ev.code == KEY_RIGHTMETA) {
+            if (s_sink) {
+                int k = translate_key((uint16_t)ev.code, s_mods, ev.value);
+                if (k) s_sink(k);
+            }
+            else if (ev.code == KEY_LEFTMETA || ev.code == KEY_RIGHTMETA) {
                 if (ev.value == 1) s_super = 1;
             }
             else if (ev.code == KEY_TAB && ev.value == 1 && (s_mods & HARP_MOD_ALT))

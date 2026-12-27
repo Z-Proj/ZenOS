@@ -561,6 +561,11 @@ void ft_claim(uint64_t pid)
     flanterm = false;
 }
 
+int ft_claimed(void)
+{
+    return ft_owned;
+}
+
 void ft_release(uint64_t pid)
 {
     if (ft_owned && ft_owner_pid == pid)

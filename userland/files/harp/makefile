@@ -9,7 +9,7 @@ INSTALL_PATH ?= /bin/$(APP)
 CC  := clang
 LD  := ld.lld
 
-SRCS = harp_main.c harp_wm.c harp_draw.c harp_anim.c harp_menu.c harp_input.c harp_desktop.c harp_ctx.c harp_stb_image_impl.c harp_stb_image_write_impl.c
+SRCS = harp_main.c harp_wm.c harp_draw.c harp_anim.c harp_menu.c harp_input.c harp_desktop.c harp_ctx.c harp_lock.c harp_stb_image_impl.c harp_stb_image_write_impl.c
 OBJS = $(SRCS:.c=.o)
 
 COMMON_CPPFLAGS := \
@@ -90,6 +90,7 @@ install: $(APP)
 	$(VHD_MAN) $(VHD) mkdir /lib/harp/desktop || true
 	$(VHD_MAN) $(VHD) mkdir /root || true
 	$(VHD_MAN) $(VHD) mkdir /root/Desktop || true
+	$(VHD_MAN) $(VHD) mkdir /lib/harp/skel || true
 	for f in assets/desktop/*.png assets/desktop/LICENSE; do \
 		$(VHD_MAN) $(VHD) delete "/lib/harp/desktop/$${f##*/}" || true; \
 		$(VHD_MAN) $(VHD) import "$$f" "/lib/harp/desktop/$${f##*/}"; \
@@ -97,6 +98,8 @@ install: $(APP)
 	for f in assets/shortcuts/*.app; do \
 		$(VHD_MAN) $(VHD) delete "/root/Desktop/$${f##*/}" || true; \
 		$(VHD_MAN) $(VHD) import "$$f" "/root/Desktop/$${f##*/}"; \
+		$(VHD_MAN) $(VHD) delete "/lib/harp/skel/$${f##*/}" || true; \
+		$(VHD_MAN) $(VHD) import "$$f" "/lib/harp/skel/$${f##*/}"; \
 	done
 	for o in power restart network; do \
 		$(VHD_MAN) $(VHD) delete /lib/harp/other/$$o.png || true; \

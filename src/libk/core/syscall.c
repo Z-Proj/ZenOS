@@ -3720,6 +3720,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     case SYSCALL_SHUTDOWN:
     {
+        if (!perm_can_power())
+            return (uint64_t)-1;
         shutdown();
         for (;;)
         {
@@ -3729,6 +3731,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
     case SYSCALL_REBOOT:
     {
+        if (!perm_can_power())
+            return (uint64_t)-1;
         reboot();
         for (;;)
         {
@@ -3845,9 +3849,11 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
     case SYSCALL_FB_CLAIM:
     {
         task_t *current = sched_current_task();
-        if (!current)
+        if (!current || !perm_can_power())
             return -1;
         ft_claim(current->pid);
+        while (get_key())
+            ;
         return 0;
     }
 

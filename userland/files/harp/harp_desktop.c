@@ -108,10 +108,45 @@ static unsigned long hash(unsigned long h, const char *s)
     return h;
 }
 
+static void seed_desktop(const char *root)
+{
+    char skel[128];
+    snprintf(skel, sizeof(skel), "%s/lib/harp/skel", root);
+    DIR *d = opendir(skel);
+    if (!d || mkdir(desk, 0755))
+    {
+        if (d)
+            closedir(d);
+        return;
+    }
+    struct dirent *de;
+    while ((de = readdir(d)))
+    {
+        if (de->d_name[0] == '.')
+            continue;
+        char from[512], to[512], buf[512];
+        snprintf(from, sizeof(from), "%s/%s", skel, de->d_name);
+        snprintf(to, sizeof(to), "%s/%s", desk, de->d_name);
+        FILE *in = fopen(from, "rb");
+        FILE *out = in ? fopen(to, "wb") : NULL;
+        size_t n;
+        while (out && (n = fread(buf, 1, sizeof(buf), in)) > 0)
+            fwrite(buf, 1, n, out);
+        if (out)
+            fclose(out);
+        if (in)
+            fclose(in);
+    }
+    closedir(d);
+}
+
 void desktop_scan(const char *root)
 {
     snprintf(drive, sizeof(drive), "%s", root);
-    snprintf(desk, sizeof(desk), "%s/root/Desktop", root);
+    const char *home = getenv("HOME");
+    snprintf(desk, sizeof(desk), "%s%s/Desktop", root, home && home[0] == '/' && home[1] ? home : "/root");
+    if (access(desk, F_OK))
+        seed_desktop(root);
 
     DIR *d = opendir(desk);
     unsigned long sig = 5381;

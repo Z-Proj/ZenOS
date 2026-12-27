@@ -53,3 +53,4 @@ int input_consume_esc(void);
 void input_set_kbd_grab(int on);
 
 int translate_key(uint16_t code, uint32_t modifiers, int32_t value);
+void input_set_key_sink(void (*sink)(int key));

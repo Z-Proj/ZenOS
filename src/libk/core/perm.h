@@ -28,5 +28,6 @@ int perm_setgroups(size_t n, const uint32_t *list);
 int perm_getgroups(size_t n, uint32_t *list);
 int perm_real_access(const char *path, int mask);
 int perm_signal(uint64_t pid);
+int perm_can_power(void);
 
 #endif

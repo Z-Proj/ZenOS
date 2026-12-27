@@ -3,7 +3,15 @@
 #include <dirent.h>
 #include <sys/stat.h>
 
-#define DESK_DIR DRIVE_ROOT "/root/Desktop"
+static const char *desk_dir(void)
+{
+    static char path[192];
+    const char *home = getenv("HOME");
+    snprintf(path, sizeof(path), "%s%s/Desktop", DRIVE_ROOT, home && home[0] == '/' && home[1] ? home : "/root");
+    return path;
+}
+
+#define DESK_DIR desk_dir()
 #define DESK_ICONS DRIVE_ROOT "/lib/harp/icons"
 #define MAX_DESK 48
 #define MAX_DESK_ICONS 64
@@ -92,7 +100,6 @@ static void save_desktop(void)
             }
     }
 
-    mkdir(DRIVE_ROOT "/root", 0755);
     mkdir(DESK_DIR, 0755);
 
     for (int i = 0; i < desk_gone_count; i++)

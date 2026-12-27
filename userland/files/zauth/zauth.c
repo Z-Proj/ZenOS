@@ -3,6 +3,7 @@
 #include <grp.h>
 #include <pwd.h>
 #include <signal.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <zauth.h>
@@ -80,11 +81,26 @@ static void db_put(const char *path, const char *name, const char *line)
         strcat(out, rest + 1);
     if (strlen(out) >= DB_MAX - 1)
         die("account database full");
-    int fd = open(path, O_WRONLY | O_TRUNC);
+    char tmp[64];
+    mode_t mode = strcmp(path, "/etc/shadow") ? 0644 : 0600;
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    unlink(tmp);
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0600);
     size_t n = strlen(out);
-    if (fd < 0 || write(fd, out, n) != (ssize_t)n)
+    if (fd < 0 || chmod(tmp, mode) || write(fd, out, n) != (ssize_t)n)
         die("cannot write account database");
+    fsync(fd);
     close(fd);
+    if (rename(tmp, path))
+        die("cannot replace account database");
+}
+
+static void db_lock(void)
+{
+    int fd = open("/etc/.pwd.lock", O_WRONLY | O_CREAT, 0600);
+    if (fd < 0 || flock(fd, LOCK_EX))
+        die("cannot lock account database");
+    fcntl(fd, F_SETFD, FD_CLOEXEC);
 }
 
 static int verify(const char *user, const char *pass)
@@ -119,15 +135,22 @@ static int ask_verify(const char *user, const char *prompt)
     return ok;
 }
 
-static void set_password(const char *user)
+static void read_hash(char h[Z_HASH_LEN])
 {
-    char a[256], b[256], h[Z_HASH_LEN], line[256];
+    char a[256], b[256];
     if (z_readline("New password: ", a, sizeof(a), 1) || z_readline("Retype password: ", b, sizeof(b), 1))
         die("aborted");
     if (!*a || strcmp(a, b))
         die("passwords empty or different");
     if (z_hash_new(a, h))
         die("cannot hash password");
+    memset(a, 0, sizeof(a));
+    memset(b, 0, sizeof(b));
+}
+
+static void store_password(const char *user, const char *h)
+{
+    char line[256];
     snprintf(line, sizeof(line), "%s:%s:0:0:99999:7:::", user, h);
     db_put("/etc/shadow", user, line);
 }
@@ -215,6 +238,63 @@ static void session(const struct passwd *pw, int argc, char **argv)
     _exit(0);
 }
 
+static const char *base_name(const char *p)
+{
+    const char *s = strrchr(p, '/');
+    return s ? s + 1 : p;
+}
+
+static int do_checkpass(int argc, char **argv)
+{
+    if (argc != 2)
+        return 2;
+    if (geteuid() && seteuid(0))
+        die("not installed setuid root");
+    if (getuid())
+    {
+        struct passwd *me = getpwuid(getuid());
+        if (!me || strcmp(me->pw_name, argv[1]))
+            return 1;
+    }
+    return ask_verify(argv[1], "") != 1;
+}
+
+static int greet(char *harp, char *user, size_t n)
+{
+    int fd[2], st = 0;
+    if (pipe(fd))
+        return 0;
+    pid_t p = fork();
+    if (!p)
+    {
+        char num[12];
+        close(fd[0]);
+        snprintf(num, sizeof(num), "%d", fd[1]);
+        execl(harp, harp, "--greet", num, (char *)NULL);
+        _exit(127);
+    }
+    close(fd[1]);
+    if (p > 0)
+        FOCUS(p);
+    ssize_t r = p > 0 ? read(fd[0], user, n - 1) : -1;
+    close(fd[0]);
+    if (p > 0)
+        waitpid(p, &st, 0);
+    FOCUS(getpid());
+    if (r <= 0 || !WIFEXITED(st) || WEXITSTATUS(st))
+        return 0;
+    user[r] = '\0';
+    return 1;
+}
+
+static void own_input(uid_t uid, gid_t gid)
+{
+    static const char *nodes[] = {"/dev/input/event0", "/dev/input/event1", "/dev/input/mice"};
+    for (int i = 0; i < 3; i++)
+        if (chown(nodes[i], uid, gid))
+            perror(nodes[i]);
+}
+
 static int do_login(int argc, char **argv)
 {
     if (getuid())
@@ -223,26 +303,36 @@ static int do_login(int argc, char **argv)
     {
         char user[64];
         FOCUS(getpid());
-        if (z_readline("\nZenOS login: ", user, sizeof(user), 0))
+        tcflush(0, TCIFLUSH);
+        int graphical = argc > 1 && !strcmp(base_name(argv[1]), "harp") && greet(argv[1], user, sizeof(user));
+        if (graphical)
+            setenv("HARP_UNLOCKED", "1", 1);
+        else
         {
-            sleep(1);
-            continue;
-        }
-        if (!*user)
-            continue;
-        if (ask_verify(user, "Password: ") != 1)
-        {
-            puts("Login incorrect");
-            continue;
+            unsetenv("HARP_UNLOCKED");
+            if (z_readline("\nZenOS login: ", user, sizeof(user), 0))
+            {
+                sleep(1);
+                continue;
+            }
+            if (!*user)
+                continue;
+            if (ask_verify(user, "Password: ") != 1)
+            {
+                puts("Login incorrect");
+                continue;
+            }
         }
         struct passwd *pw = getpwnam(user);
         if (!pw)
             continue;
+        own_input(pw->pw_uid, pw->pw_gid);
         pid_t p = fork();
         if (!p)
             session(pw, argc, argv);
         if (p > 0)
             waitpid(p, NULL, 0);
+        own_input(0, 0);
     }
 }
 
@@ -358,7 +448,12 @@ static int do_passwd(int argc, char **argv)
         die("not installed setuid root");
     if (ruid && ask_verify(name, "Current password: ") != 1)
         die("authentication failed");
-    set_password(name);
+    char h[Z_HASH_LEN];
+    read_hash(h);
+    db_lock();
+    if (!getpwnam(name))
+        die("unknown user");
+    store_password(name, h);
     return 0;
 }
 
@@ -389,10 +484,29 @@ static void set_member(const char *group, const char *user, int add)
         db_put("/etc/group", group, line);
 }
 
+static int id_owns_home(unsigned id)
+{
+    DIR *d = opendir("/home");
+    struct dirent *e;
+    int used = 0;
+    while (d && !used && (e = readdir(d)))
+    {
+        char path[288];
+        struct stat st;
+        if (e->d_name[0] == '.')
+            continue;
+        snprintf(path, sizeof(path), "/home/%s", e->d_name);
+        used = !lstat(path, &st) && (st.st_uid == id || st.st_gid == id);
+    }
+    if (d)
+        closedir(d);
+    return used;
+}
+
 static unsigned free_id(void)
 {
     unsigned id = 1000;
-    while (getpwuid(id) || getgrgid(id))
+    while (getpwuid(id) || getgrgid(id) || id_owns_home(id))
         id++;
     return id;
 }
@@ -423,15 +537,22 @@ static int do_useradd(int argc, char **argv)
                 die("unknown group");
         free(check);
     }
-    unsigned id = free_id();
+    char h[Z_HASH_LEN];
+    read_hash(h);
+    db_lock();
+    if (getpwnam(name) || getgrnam(name))
+        die("name already exists");
     char line[256], home[64];
     snprintf(home, sizeof(home), "/home/%s", name);
+    struct stat st;
+    if (!lstat(home, &st))
+        die("home directory already exists, move it first");
+    unsigned id = free_id();
     snprintf(line, sizeof(line), "%s:x:%u:", name, id);
     db_put("/etc/group", name, line);
     snprintf(line, sizeof(line), "%s:x:%u:%u::%s:/bin/sh", name, id, id, home);
     db_put("/etc/passwd", name, line);
-    snprintf(line, sizeof(line), "%s:!:0:0:99999:7:::", name);
-    db_put("/etc/shadow", name, line);
+    store_password(name, h);
     for (char *g = list ? strtok(list, ",") : NULL; g; g = strtok(NULL, ","))
     {
         char *copy = strdup(g);
@@ -443,7 +564,6 @@ static int do_useradd(int argc, char **argv)
         die("cannot create home directory");
     chmod(home, 0750);
     chown(home, id, id);
-    set_password(name);
     return 0;
 }
 
@@ -459,6 +579,7 @@ static int do_userdel(int argc, char **argv)
     need_root();
     if (argc != 2)
         die("usage: userdel name");
+    db_lock();
     struct passwd *pw = getpwnam(argv[1]);
     if (!pw || !pw->pw_uid)
         die("unknown or protected user");
@@ -482,14 +603,20 @@ static int do_userdel(int argc, char **argv)
         set_member(names[n], argv[1], 0);
     db_put("/etc/shadow", argv[1], NULL);
     db_put("/etc/passwd", argv[1], NULL);
+    char home[64], kept[96];
+    unsigned id = (unsigned)pw->pw_uid;
+    snprintf(home, sizeof(home), "/home/%s", argv[1]);
+    snprintf(kept, sizeof(kept), "/home/%s.deleted-%u", argv[1], id);
     db_put("/etc/group", argv[1], NULL);
-    printf("home directory of %s was kept\n", argv[1]);
+    if (!rename(home, kept))
+        printf("home directory kept as %s\n", kept);
     return 0;
 }
 
 static int do_usermod(int argc, char **argv)
 {
     need_root();
+    db_lock();
     if (argc != 4 || (strcmp(argv[1], "-aG") && strcmp(argv[1], "-rG")) || !getpwnam(argv[3]))
         die("usage: usermod -aG|-rG group user");
     int add = argv[1][1] == 'a';
@@ -502,6 +629,7 @@ static int do_usermod(int argc, char **argv)
 static int do_groupadd(int argc, char **argv)
 {
     need_root();
+    db_lock();
     if (argc != 2 || !z_valid_name(argv[1]) || getgrnam(argv[1]))
         die("usage: groupadd newname");
     char line[64];
@@ -513,6 +641,7 @@ static int do_groupadd(int argc, char **argv)
 static int do_groupdel(int argc, char **argv)
 {
     need_root();
+    db_lock();
     struct group *g = argc == 2 ? getgrnam(argv[1]) : NULL;
     if (!g || !g->gr_gid || !strcmp(argv[1], "wheel"))
         die("unknown or protected group");
@@ -533,7 +662,7 @@ int main(int argc, char **argv)
     {
         const char *name;
         int (*fn)(int, char **);
-    } cmds[] = {{"login", do_login}, {"sudo", do_sudo}, {"pls", do_sudo}, {"su", do_su}, {"passwd", do_passwd},
+    } cmds[] = {{"login", do_login}, {"checkpass", do_checkpass}, {"sudo", do_sudo}, {"pls", do_sudo}, {"su", do_su}, {"passwd", do_passwd},
                 {"useradd", do_useradd}, {"userdel", do_userdel}, {"usermod", do_usermod},
                 {"groupadd", do_groupadd}, {"groupdel", do_groupdel}};
     int fd;

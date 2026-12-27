@@ -33,6 +33,7 @@ void clr(void);
 void ft_run(bool set);
 void ft_claim(uint64_t pid);
 void ft_release(uint64_t pid);
+int ft_claimed(void);
 void printc(char c);
 void font(uint32_t num);
 void prints(const char *str);
