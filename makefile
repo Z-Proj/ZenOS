@@ -107,51 +107,7 @@ app:
 	bash $(USER_DIR)/build_elf.sh $(APP)
 
 interactive:
-	@set -e; \
-	ask() { \
-		printf '%s [%s]: ' "$$1" "$$2"; \
-		read -r ans || ans=; \
-		ans=$${ans:-$$2}; \
-		case "$$ans" in [yY]*) return 0;; *) return 1;; esac; \
-	}; \
-	echo "Kernel ISO is always built."; \
-	check=0; disk=0; libc=0; ini=0; sync=0; apps=; \
-	if ask "Check host dependencies?" n; then check=1; fi; \
-	if ask "Create missing disk images?" y; then disk=1; fi; \
-	if ask "Build mlibc?" y; then libc=1; fi; \
-	if ask "Install init.run?" y; then ini=1; fi; \
-	bash $(USER_DIR)/gen_apps.sh; \
-	list=$$(sed -n 's/^\([^0-9=][^=]*\)=[yn]$$/\1/p' $(USER_DIR)/apps.sel); \
-	i=0; for a in $$list; do i=$$((i+1)); printf '%3d) %-14s' $$i $$a; [ $$((i%4)) -ne 0 ] || echo; done; echo; \
-	printf 'Apps: numbers or names, "all" (enabled ones), or empty for none: '; \
-	read -r pick || pick=; \
-	if [ "$$pick" = all ]; then \
-		apps=$$(sed -n 's/=y$$//p' $(USER_DIR)/apps.sel); \
-	else \
-		for p in $$pick; do \
-			case "$$p" in \
-				*[!0-9]*) n=$$p;; \
-				*) n=$$(echo "$$list" | sed -n "$${p}p");; \
-			esac; \
-			[ -n "$$n" ] && [ -f "$(USER_DIR)/files/$$n/makefile" ] || { echo "Unknown app: $$p"; exit 1; }; \
-			apps="$$apps $$n"; \
-		done; \
-	fi; \
-	if ask "Sync sysroot to VHD?" y; then sync=1; fi; \
-	if [ -n "$$apps" ] && [ ! -e $(USER_DIR)/sysroot/usr/lib/libc.so ]; then libc=1; fi; \
-	if [ -n "$$apps" ] || [ $$libc = 1 ] || [ $$ini = 1 ] || [ $$sync = 1 ]; then \
-		vhd=1; [ -f ZenOS.vhd ] || disk=1; \
-	else vhd=0; fi; \
-	[ $$check = 0 ] || $(MAKE) deps; \
-	[ $$vhd = 0 ] || $(MAKE) vhdman; \
-	[ $$disk = 0 ] || $(MAKE) disks; \
-	$(MAKE) $(ISO_IMAGE); \
-	[ $$libc = 0 ] || $(MAKE) mlibc; \
-	[ $$ini = 0 ] || $(MAKE) init; \
-	status=0; \
-	[ -z "$$apps" ] || bash $(USER_DIR)/build_elf.sh $$apps || status=1; \
-	[ $$sync = 0 ] || $(MAKE) sync_vhd || status=1; \
-	exit $$status
+	@MAKE="$(MAKE)" ISO="$(ISO_IMAGE)" bash tools/interactive.sh
 
 init:
 	@printf "/bin/harp\n/bin/welcome\n# /bin/ash" > init.run
@@ -243,6 +199,7 @@ clean:
 deps:
 	@echo "Checking ZenOS build dependencies..."
 	@missing=0; \
+	PATH="$$PATH:/usr/sbin:/sbin"; \
 	check() { \
 		if command -v $$1 >/dev/null 2>&1; then \
 			printf "  [OK]      %s\n" $$1; \
@@ -256,6 +213,11 @@ deps:
 	check nasm; \
 	check xorriso; \
 	check qemu-system-x86_64; \
+	check qemu-img; \
+	check qemu-nbd; \
+	check wipefs; \
+	check mkfs.ext4; \
+	check mkfs.fat; \
 	check gdb; \
 	check socat; \
 	check basename; \
@@ -288,8 +250,12 @@ deps:
 	check tar; \
 	check xz; \
 	check bzip2; \
-	check magick; \
-	check convert; \
+	if command -v magick >/dev/null 2>&1 || command -v convert >/dev/null 2>&1; then \
+		printf "  [OK]      ImageMagick\n"; \
+	else \
+		printf "  [NO] ImageMagick\n"; \
+		missing=1; \
+	fi; \
 	check identify; \
 	checklib() { \
 		if pkg-config --exists $$1 >/dev/null 2>&1; then \
@@ -325,6 +291,7 @@ deps:
 	checkpy distlib; \
 	checklib libpng; \
 	checklib zlib; \
+	checkpy curses; \
 	if [ $$missing -ne 0 ]; then \
 		echo ""; \
 		echo "Some dependencies are missing."; \

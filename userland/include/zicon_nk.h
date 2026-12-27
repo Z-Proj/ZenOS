@@ -4,6 +4,7 @@
 #include <string.h>
 #include "nuklear.h"
 #include "zicon.h"
+#include "nk_tip.h"
 
 #define ZICON_NK_SMALL 16
 #define ZICON_NK_MEDIUM 24
@@ -11,7 +12,9 @@
 #define ZICON_NK_PAD 8.0f
 #define ZICON_NK_GAP 7.0f
 
-static inline struct nk_image zicon_nk_image_styled(const char *name, int size, zicon_style_t style)
+#ifdef ZUI_IMPL
+
+struct nk_image zicon_nk_image_styled(const char *name, int size, zicon_style_t style)
 {
     struct nk_image img;
     memset(&img, 0, sizeof(img));
@@ -22,12 +25,12 @@ static inline struct nk_image zicon_nk_image_styled(const char *name, int size, 
     return img;
 }
 
-static inline struct nk_image zicon_nk_image(const char *name, int size)
+struct nk_image zicon_nk_image(const char *name, int size)
 {
     return zicon_nk_image_styled(name, size, ZICON_DEFAULT);
 }
 
-static inline void zicon_nk_icon(struct nk_context *ctx, const char *name, int size, struct nk_color tint)
+void zicon_nk_icon(struct nk_context *ctx, const char *name, int size, struct nk_color tint)
 {
     struct nk_rect b;
     if (!nk_widget(&b, ctx))
@@ -44,17 +47,17 @@ static inline void zicon_nk_icon(struct nk_context *ctx, const char *name, int s
     nk_draw_image(nk_window_get_canvas(ctx), r, &img, tint);
 }
 
-static inline struct nk_color zicon_nk_item_color(const struct nk_style_item *it)
+struct nk_color zicon_nk_item_color(const struct nk_style_item *it)
 {
     return it->type == NK_STYLE_ITEM_COLOR ? it->data.color : nk_rgba(0, 0, 0, 0);
 }
 
-static inline float zicon_nk_text_w(const struct nk_user_font *f, const char *s, int len)
+float zicon_nk_text_w(const struct nk_user_font *f, const char *s, int len)
 {
     return f->width(f->userdata, f->height, s, len);
 }
 
-static inline int zicon_nk_fit_text(const struct nk_user_font *f, const char *s, float avail,
+int zicon_nk_fit_text(const struct nk_user_font *f, const char *s, float avail,
                                     char *out, int cap, float *w)
 {
     int len = (int)strlen(s);
@@ -82,7 +85,7 @@ static inline int zicon_nk_fit_text(const struct nk_user_font *f, const char *s,
     return len + 2;
 }
 
-static inline int zicon_nk_paint(struct nk_context *ctx, struct nk_rect b, struct nk_color fg,
+int zicon_nk_paint(struct nk_context *ctx, struct nk_rect b, struct nk_color fg,
                                  const char *name, int size, const char *label, nk_flags align)
 {
     struct nk_command_buffer *cv = nk_window_get_canvas(ctx);
@@ -119,7 +122,7 @@ static inline int zicon_nk_paint(struct nk_context *ctx, struct nk_rect b, struc
     return whole;
 }
 
-static inline int zicon_nk_press(struct nk_context *ctx, struct nk_rect b, int live, int *hover, int *down)
+int zicon_nk_press(struct nk_context *ctx, struct nk_rect b, int live, int *hover, int *down)
 {
     const struct nk_input *in = &ctx->input;
     int click_in = live && nk_input_has_mouse_click_in_rect(in, NK_BUTTON_LEFT, b);
@@ -128,7 +131,7 @@ static inline int zicon_nk_press(struct nk_context *ctx, struct nk_rect b, int l
     return *hover && click_in && nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT);
 }
 
-static inline int zicon_nk_button_in(struct nk_context *ctx, const struct nk_style_button *st,
+int zicon_nk_button_in(struct nk_context *ctx, const struct nk_style_button *st,
                                      const char *name, int size, const char *label,
                                      nk_flags align, const char *tip)
 {
@@ -151,30 +154,30 @@ static inline int zicon_nk_button_in(struct nk_context *ctx, const struct nk_sty
     int whole = zicon_nk_paint(ctx, b, fg, name, size, label, align);
     if (hover) {
         if (tip && tip[0])
-            nk_tooltip(ctx, tip);
+            nk_tip_set(tip);
         else if (!whole && label)
-            nk_tooltip(ctx, label);
+            nk_tip_set(label);
     }
     return clicked;
 }
 
-static inline int zicon_nk_button(struct nk_context *ctx, const char *name, int size)
+int zicon_nk_button(struct nk_context *ctx, const char *name, int size)
 {
     return zicon_nk_button_in(ctx, &ctx->style.button, name, size, NULL, NK_TEXT_CENTERED, NULL);
 }
 
-static inline int zicon_nk_button_tip(struct nk_context *ctx, const char *name, int size, const char *tip)
+int zicon_nk_button_tip(struct nk_context *ctx, const char *name, int size, const char *tip)
 {
     return zicon_nk_button_in(ctx, &ctx->style.button, name, size, NULL, NK_TEXT_CENTERED, tip);
 }
 
-static inline int zicon_nk_button_label(struct nk_context *ctx, const char *name, int size,
+int zicon_nk_button_label(struct nk_context *ctx, const char *name, int size,
                                         const char *label, nk_flags align)
 {
     return zicon_nk_button_in(ctx, &ctx->style.button, name, size, label, align, NULL);
 }
 
-static inline int zicon_nk_selectable_in(struct nk_context *ctx, const char *name, int size,
+int zicon_nk_selectable_in(struct nk_context *ctx, const char *name, int size,
                                          const char *label, nk_flags align, nk_bool *value,
                                          const char *tip)
 {
@@ -203,28 +206,28 @@ static inline int zicon_nk_selectable_in(struct nk_context *ctx, const char *nam
     int whole = zicon_nk_paint(ctx, b, fg, name, size, label, align);
     if (hover) {
         if (tip && tip[0])
-            nk_tooltip(ctx, tip);
+            nk_tip_set(tip);
         else if (!whole && label)
-            nk_tooltip(ctx, label);
+            nk_tip_set(label);
     }
     if (clicked && value)
         *value = !*value;
     return clicked;
 }
 
-static inline int zicon_nk_selectable(struct nk_context *ctx, const char *name, int size,
+int zicon_nk_selectable(struct nk_context *ctx, const char *name, int size,
                                       const char *label, nk_flags align, nk_bool *value)
 {
     return zicon_nk_selectable_in(ctx, name, size, label, align, value, NULL);
 }
 
-static inline int zicon_nk_selectable_tip(struct nk_context *ctx, const char *name, int size,
+int zicon_nk_selectable_tip(struct nk_context *ctx, const char *name, int size,
                                           const char *tip, nk_bool *value)
 {
     return zicon_nk_selectable_in(ctx, name, size, NULL, NK_TEXT_CENTERED, value, tip);
 }
 
-static inline int zicon_nk_contextual_item(struct nk_context *ctx, const char *name, int size,
+int zicon_nk_contextual_item(struct nk_context *ctx, const char *name, int size,
                                            const char *label, nk_flags align)
 {
     int clicked = zicon_nk_button_in(ctx, &ctx->style.contextual_button, name, size, label, align, NULL);
@@ -233,7 +236,7 @@ static inline int zicon_nk_contextual_item(struct nk_context *ctx, const char *n
     return clicked;
 }
 
-static inline void zicon_nk_label(struct nk_context *ctx, const char *name, int size,
+void zicon_nk_label(struct nk_context *ctx, const char *name, int size,
                                   const char *text, nk_flags align, struct nk_color tint)
 {
     nk_layout_row_template_begin(ctx, (float)size + 8.0f);
@@ -244,4 +247,36 @@ static inline void zicon_nk_label(struct nk_context *ctx, const char *name, int 
     nk_label(ctx, text, align);
 }
 
+#else
+
+struct nk_image zicon_nk_image_styled(const char *name, int size, zicon_style_t style);
+struct nk_image zicon_nk_image(const char *name, int size);
+void zicon_nk_icon(struct nk_context *ctx, const char *name, int size, struct nk_color tint);
+struct nk_color zicon_nk_item_color(const struct nk_style_item *it);
+float zicon_nk_text_w(const struct nk_user_font *f, const char *s, int len);
+int zicon_nk_fit_text(const struct nk_user_font *f, const char *s, float avail,
+                                    char *out, int cap, float *w);
+int zicon_nk_paint(struct nk_context *ctx, struct nk_rect b, struct nk_color fg,
+                                 const char *name, int size, const char *label, nk_flags align);
+int zicon_nk_press(struct nk_context *ctx, struct nk_rect b, int live, int *hover, int *down);
+int zicon_nk_button_in(struct nk_context *ctx, const struct nk_style_button *st,
+                                     const char *name, int size, const char *label,
+                                     nk_flags align, const char *tip);
+int zicon_nk_button(struct nk_context *ctx, const char *name, int size);
+int zicon_nk_button_tip(struct nk_context *ctx, const char *name, int size, const char *tip);
+int zicon_nk_button_label(struct nk_context *ctx, const char *name, int size,
+                                        const char *label, nk_flags align);
+int zicon_nk_selectable_in(struct nk_context *ctx, const char *name, int size,
+                                         const char *label, nk_flags align, nk_bool *value,
+                                         const char *tip);
+int zicon_nk_selectable(struct nk_context *ctx, const char *name, int size,
+                                      const char *label, nk_flags align, nk_bool *value);
+int zicon_nk_selectable_tip(struct nk_context *ctx, const char *name, int size,
+                                          const char *tip, nk_bool *value);
+int zicon_nk_contextual_item(struct nk_context *ctx, const char *name, int size,
+                                           const char *label, nk_flags align);
+void zicon_nk_label(struct nk_context *ctx, const char *name, int size,
+                                  const char *text, nk_flags align, struct nk_color tint);
+
+#endif
 #endif

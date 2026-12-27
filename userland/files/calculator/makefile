@@ -1,5 +1,5 @@
 APP = calculator
-LDLIBS = -l:libnuklear.so ../../sysroot/usr/lib/libfont.a ../../sysroot/usr/lib/libfreetype.a
+LDLIBS = -l:libzui.so -l:libnuklear.so
 CPPFLAGS = -I ../../include
 
 include ../../mlibc_app.mk

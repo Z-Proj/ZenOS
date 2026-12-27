@@ -12,6 +12,7 @@
 #include "harp_api.h"
 #include "libfont.h"
 #include "zicon.h"
+#include "nk_tip.h"
 
 #define NK_FONT_SIZE 14
 #define NK_BASELINE(top) ((top) + NK_FONT_SIZE)
@@ -45,6 +46,8 @@ typedef struct
     int animating;
     nk_harp_fade_t fades[NK_HARP_FADES];
 } nk_harp_t;
+
+#ifdef ZUI_IMPL
 
 static nk_harp_t *g_nh = NULL;
 
@@ -378,6 +381,61 @@ static uint32_t nk_harp_fade(nk_harp_t *nh, int x, int y, int w, int h, uint32_t
     return cur;
 }
 
+static void nk_harp_draw_tip(nk_harp_t *nh)
+{
+    if (!nk_tip_text[0])
+        return;
+    char lines[6][192];
+    int count = 0, widest = 0;
+    int max_w = nh->win->w - 28;
+    const char *s = nk_tip_text;
+    while (*s && count < 6)
+    {
+        int len = 0, brk = 0;
+        char *line = lines[count];
+        while (s[len] && s[len] != '\n')
+        {
+            line[len] = s[len];
+            line[len + 1] = '\0';
+            if (len > 0 && font_measure(nh->font, NK_FONT_SIZE, line) > max_w)
+                break;
+            if (s[len] == ' ')
+                brk = len;
+            len++;
+        }
+        if (s[len] && s[len] != '\n' && brk)
+            len = brk;
+        line[len] = '\0';
+        int lw = font_measure(nh->font, NK_FONT_SIZE, line);
+        if (lw > widest)
+            widest = lw;
+        count++;
+        s += len;
+        if (*s == ' ' || *s == '\n')
+            s++;
+    }
+
+    int lh = NK_FONT_SIZE + 4;
+    int w = widest + 20, h = count * lh + 10;
+    int mx = (int)nh->ctx.input.mouse.pos.x, my = (int)nh->ctx.input.mouse.pos.y;
+    int x = mx + 12, y = my + 18;
+    if (x + w > nh->win->w - 4)
+        x = nh->win->w - 4 - w;
+    if (y + h > nh->win->h - 4)
+        y = my - h - 8;
+    if (x < 4)
+        x = 4;
+    if (y < 4)
+        y = 4;
+
+    nk_harp_set_scissor(nh, 0, 0, nh->win->w, nh->win->h);
+    nk_harp_fill_rrect(nh, x, y, w, h, 8, 0xFF41454E);
+    nk_harp_fill_rrect(nh, x + 1, y + 1, w - 2, h - 2, 7, 0xFF20232A);
+    for (int i = 0; i < count; i++)
+        nk_harp_draw_text(nh, x + 10, y + 5 + i * lh, w - 20, lh, lines[i], (int)strlen(lines[i]),
+                          NK_FONT_SIZE, 0xFFE6E8EB, 0xFF20232A);
+}
+
 static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
 {
     nh->need_flush = 0;
@@ -522,6 +580,7 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
                 break;
             }
         }
+        nk_harp_draw_tip(nh);
         nh->sync_countdown = 2;
         if (nh->animating)
             nh->force_redraw = 1;
@@ -537,23 +596,23 @@ static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
     }
 }
 
-static inline void nk_harp_flush(nk_harp_t *nh)
+void nk_harp_flush(nk_harp_t *nh)
 {
     if (nh->need_flush)
         harp_flush(nh->win);
 }
 
-static void nk_harp_render(nk_harp_t *nh)
+void nk_harp_render(nk_harp_t *nh)
 {
     nk_harp_render_ex(nh, 0);
 }
 
-static void nk_harp_render_full(nk_harp_t *nh)
+void nk_harp_render_full(nk_harp_t *nh)
 {
     nk_harp_render_ex(nh, 1);
 }
 
-static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
+nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
                                const char *font_path)
 {
     nk_harp_t *nh = (nk_harp_t *)calloc(1, sizeof(nk_harp_t));
@@ -798,13 +857,13 @@ static nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     return nh;
 }
 
-static inline void nk_harp_set_resizable(nk_harp_t *nh, int min_w, int min_h)
+void nk_harp_set_resizable(nk_harp_t *nh, int min_w, int min_h)
 {
     if (nh && nh->win)
         harp_set_resizable(nh->win, min_w, min_h);
 }
 
-static void nk_harp_apply_resize(nk_harp_t *nh, int w, int h)
+void nk_harp_apply_resize(nk_harp_t *nh, int w, int h)
 {
     if (w <= 0 || h <= 0 || (w == nh->win->w && h == nh->win->h))
         return;
@@ -828,8 +887,9 @@ static void nk_harp_apply_resize(nk_harp_t *nh, int w, int h)
     nh->need_flush = 1;
 }
 
-static void nk_harp_feed_events(nk_harp_t *nh)
+void nk_harp_feed_events(nk_harp_t *nh)
 {
+    nk_tip_text[0] = '\0';
     nk_input_begin(&nh->ctx);
     nh->had_event = 0;
     harp_event_t ev;
@@ -890,13 +950,13 @@ static void nk_harp_feed_events(nk_harp_t *nh)
     }
 }
 
-static void nk_harp_request_redraw(nk_harp_t *nh)
+void nk_harp_request_redraw(nk_harp_t *nh)
 {
     if (nh)
         nh->force_redraw = 1;
 }
 
-static void nk_harp_free(nk_harp_t *nh)
+void nk_harp_free(nk_harp_t *nh)
 {
     if (!nh)
         return;
@@ -907,3 +967,18 @@ static void nk_harp_free(nk_harp_t *nh)
     free(nh);
     g_nh = NULL;
 }
+
+#else
+
+void nk_harp_flush(nk_harp_t *nh);
+void nk_harp_render(nk_harp_t *nh);
+void nk_harp_render_full(nk_harp_t *nh);
+nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
+                               const char *font_path);
+void nk_harp_set_resizable(nk_harp_t *nh, int min_w, int min_h);
+void nk_harp_apply_resize(nk_harp_t *nh, int w, int h);
+void nk_harp_feed_events(nk_harp_t *nh);
+void nk_harp_request_redraw(nk_harp_t *nh);
+void nk_harp_free(nk_harp_t *nh);
+
+#endif

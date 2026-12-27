@@ -30,7 +30,12 @@ jobs:
           gdb socat cargo ruby unifdef \
           libglib2.0-dev libglib2.0-bin \
           python3-mako python3-yaml python3-packaging python3-distlib \
-          zlib1g-dev ccache imagemagick
+          zlib1g-dev ccache imagemagick \
+          cmake git curl perl patch \
+          dosfstools e2fsprogs util-linux
+
+    - name: Checking dependencies...
+      run: make deps
 
     - name: ccache
       uses: hendrikmuhs/ccache-action@v1

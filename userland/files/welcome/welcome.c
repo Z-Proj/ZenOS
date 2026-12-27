@@ -6,51 +6,84 @@
 #include "nk_harp.h"
 #include "zicon_nk.h"
 
-#define WIN_W 460
-#define WIN_H 320
-#define PAGES 6
-#define LINES 6
+#define WIN_W 620
+#define WIN_H 400
+#define SIDE 56
+#define PAGES 7
+#define TIPS 4
 
-static const char *titles[PAGES] = {"Welcome App 1", "Page 2", "Page 3", "Page 4", "Page 5", "Page 6"};
+typedef struct
+{
+    const char *icon;
+    const char *text;
+} tip_t;
 
-static const char *body[PAGES][LINES] = {
-    {"1",
-     "",
-     "",
-     "",
-     "",
-     ""},
-    {"",
-     "2",
-     "",
-     "",
-     "",
-     ""},
-    {"",
-     "",
-     "3",
-     "",
-     "",
-     ""},
-    {"",
-     "",
-     "",
-     "4",
-     "",
-     ""},
-    {"",
-     "",
-     "",
-     "",
-     "5",
-     ""},
-    {"",
-     "",
-     "",
-     "",
-     "",
-     "6"},
+typedef struct
+{
+    const char *icon, *title, *sub;
+    unsigned char r, g, b;
+    tip_t tips[TIPS];
+    const char *app_icon, *app_label, *app_path;
+} page_t;
+
+static const page_t pages[PAGES] = {
+    {"sparkles", "Welcome to Zen", "A self-hosting 64-bit OS, written in C and ASM", 76, 137, 255,
+     {{"bolt", "SMP with a preemptive scheduler"},
+      {"layout", "Harp, its own desktop and compositor"},
+      {"code", "Build software right on the machine"},
+      {"gauge", "Daily tools, kept light and quick"}},
+     "info", "System info", "/bin/sysinfo"},
+    {"compass", "Getting around", "Harp is fast, simple and yours to tweak", 168, 120, 255,
+     {{"search", "Press Super Key to open the menu"},
+      {"window", "Open, minimize and close apps from the dock"},
+      {"toolbar", "Arrange dock and menu apps in Settings"},
+      {"play", "Choose what launches at boot in Startup Apps"}},
+     "gears", "Open Settings", "/bin/settings"},
+    {"download", "Install Zen to disk", "Boot from the ISO to get started", 255, 159, 67,
+     {{"terminal", "Run zinstall in the Console"},
+      {"database", "Pick a target disk of at least 512 MB"},
+      {"folder", "Choose MBR or GPT, then ext4 or FAT32"},
+      {"alert-triangle", "The target disk gets completely erased"}},
+     "terminal", "Open Console", "/bin/console"},
+    {"package", "Install apps", "The zen package manager does the heavy lifting", 46, 204, 137,
+     {{"refresh", "zen update  fetches the package lists"},
+      {"search", "zen search <term>  finds packages"},
+      {"plus-circle", "zen install <pkg>  installs one"},
+      {"trash", "zen remove <pkg>  removes it"}},
+     "terminal", "Open Console", "/bin/console"},
+    {"globe", "Zen, online", "(Only for systems with E1000)", 38, 198, 218,
+     {{"network", "Wired networking as of current"},
+      {"browser", "Browse the web with Surf or NetSurf"},
+      {"download", "You can also use curl / wget"},
+      {"signal", "ping checks whether you are connected"}},
+     "browser", "Open Surf", "/bin/surf"},
+    {"wrench", "Troubleshooting", "Quick fixes for the usual suspects", 255, 99, 112,
+     {{"x-circle", "App stuck? End it from Process Manager"},
+      {"network", "VBox / QEMU network: Intel PRO/1000 MT"},
+      {"volume", "VBox / QEMU audio: SoundBlaster 16 or AC'97"},
+      {"hand-pointer", "Pointer: PS/2, USB Mouse / tablet"}},
+     "gauge", "Process Manager", "/bin/procman"},
+    {"award", "You're all set", "Go build something cool", 255, 205, 70,
+     {{"brush", "Make it yours with wallpapers and icon styles"},
+      {"gamepad", "Try the games demos, and Settings"},
+      {"code", "Write and compile your own programs"},
+      {"heart", "Thanks for running Zen!"}},
+     "brush", "Personalize", "/bin/settings"},
 };
+
+static void text(struct nk_context *c, const struct nk_user_font *f, float x, float y,
+                 float w, const char *s, struct nk_color fg)
+{
+    nk_draw_text(nk_window_get_canvas(c), nk_rect(x, y, w, f->height + 4), s,
+                 (int)strlen(s), f, nk_rgba(0, 0, 0, 0), fg);
+}
+
+static void icon(struct nk_context *c, const char *name, int size, float x, float y, struct nk_color tint)
+{
+    struct nk_image img = zicon_nk_image(name, size);
+    if (img.handle.ptr)
+        nk_draw_image(nk_window_get_canvas(c), nk_rect(x, y, size, size), &img, tint);
+}
 
 int main(int argc, char **argv)
 {
@@ -68,46 +101,97 @@ int main(int argc, char **argv)
     memset(&fb, 0, sizeof(fb));
     zen_fbinfo(&fb);
 
-    nk_harp_t *nh = nk_harp_init("Welcome", (fb.width - WIN_W)/ 2, (fb.height - WIN_H) / 2, WIN_W, WIN_H, "/lib/fonts/default.ttf");
+    nk_harp_t *nh = nk_harp_init("Welcome", (fb.width - WIN_W) / 2, (fb.height - WIN_H) / 2, WIN_W, WIN_H, "/lib/fonts/default.ttf");
     if (!nh) return 1;
-    nk_harp_set_resizable(nh, 380, 300);
+    nk_harp_set_resizable(nh, 560, 380);
 
-    int page = 0, done = 0;
+    struct nk_context *c = &nh->ctx;
+    struct nk_user_font big = nh->nk_font;
+    big.height = 24;
+    c->style.window.padding = nk_vec2(0, 0);
+    c->style.selectable.normal = nk_style_item_color(nk_rgba(0, 0, 0, 0));
+
+    int page = 0, done = 0, failed = 0;
     while (!nh->close_req && !done) {
         nk_harp_feed_events(nh);
         int next = page;
-        struct nk_context *c = &nh->ctx;
+        float w = nh->win->w, h = nh->win->h;
+        const page_t *p = &pages[page];
+        struct nk_color accent = nk_rgb(p->r, p->g, p->b);
 
-        if (nk_begin(c, "Welcome", nk_rect(0, 0, nh->win->w, nh->win->h),
-                     NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
-            nk_layout_row_dynamic(c, 40, 1);
-            nk_label_colored(c, titles[page], NK_TEXT_CENTERED, nk_rgb(76, 137, 255));
+        if (nk_input_is_key_pressed(&c->input, NK_KEY_LEFT) && next > 0) next--;
+        if (nk_input_is_key_pressed(&c->input, NK_KEY_RIGHT) && next < PAGES - 1) next++;
+        nk_input_key(c, NK_KEY_LEFT, 0);
+        nk_input_key(c, NK_KEY_RIGHT, 0);
 
-            nk_layout_row_dynamic(c, 22, 1);
-            for (int i = 0; i < LINES; i++)
-                nk_label(c, body[page][i], NK_TEXT_LEFT);
+        nk_window_set_bounds(c, "Welcome", nk_rect(0, 0, w, h));
+        if (nk_begin(c, "Welcome", nk_rect(0, 0, w, h), NK_WINDOW_NO_SCROLLBAR)) {
+            struct nk_command_buffer *cv = nk_window_get_canvas(c);
+            nk_fill_rect(cv, nk_rect(0, 0, SIDE, h), 0, nk_rgb(20, 22, 26));
+            nk_fill_rect(cv, nk_rect(SIDE, 0, w - SIDE, 96), 0, nk_rgba(p->r, p->g, p->b, 30));
+            nk_fill_rect(cv, nk_rect(SIDE, 94, w - SIDE, 2), 0, accent);
+            nk_fill_circle(cv, nk_rect(SIDE + 20, 14, 68, 68), nk_rgba(p->r, p->g, p->b, 55));
+            icon(c, p->icon, 48, SIDE + 30, 24, accent);
+            text(c, &big, SIDE + 104, 24, w - SIDE - 112, p->title, nk_rgb(255, 255, 255));
+            text(c, &nh->nk_font, SIDE + 104, 58, w - SIDE - 112, p->sub, nk_rgb(160, 165, 175));
 
-            int gap = nh->win->h - 2 * 8 - 40 - LINES * 22 - 32 - 8 * 6 - 4;
-            nk_layout_row_dynamic(c, gap > 1 ? gap : 1, 1);
-            nk_label(c, "", NK_TEXT_LEFT);
-
-            nk_layout_row_template_begin(c, 32);
-            nk_layout_row_template_push_static(c, 90);
-            nk_layout_row_template_push_dynamic(c);
-            nk_layout_row_template_push_static(c, 90);
-            nk_layout_row_template_end(c);
-            if (page == 0) nk_spacing(c, 1);
-            else if (nk_button_label(c, "Back")) next--;
-            char count[16];
-            snprintf(count, sizeof(count), "%d / %d", page + 1, PAGES);
-            nk_label(c, count, NK_TEXT_CENTERED);
-            if (nk_button_label(c, page == PAGES - 1 ? "Finish" : "Next")) {
-                if (page == PAGES - 1) done = 1;
-                else next++;
+            for (int t = 0; t < TIPS; t++) {
+                float y = 112 + t * 38;
+                nk_fill_rect(cv, nk_rect(SIDE + 20, y, w - SIDE - 40, 32), 10, nk_rgb(20, 22, 26));
+                icon(c, p->tips[t].icon, 16, SIDE + 32, y + 8, accent);
+                text(c, &nh->nk_font, SIDE + 60, y + 8, w - SIDE - 92, p->tips[t].text, nk_rgb(230, 232, 235));
             }
+
+            float dots = PAGES * 16 + 8;
+            float dx = SIDE + (w - SIDE - dots) / 2;
+            for (int d = 0; d < PAGES; d++) {
+                float dw = d == page ? 16 : 8;
+                nk_fill_rect(cv, nk_rect(dx, h - 30, dw, 8), 4, d == page ? accent : nk_rgb(48, 52, 60));
+                dx += dw + 8;
+            }
+
+            if (failed)
+                text(c, &nh->nk_font, SIDE + 200, h - 75, w - SIDE - 220, "Couldn't open that app", nk_rgb(255, 99, 112));
+
+            nk_layout_space_begin(c, NK_STATIC, h, PAGES + 3);
+            for (int n = 0; n < PAGES; n++) {
+                nk_bool on = n == page;
+                nk_layout_space_push(c, nk_rect(8, 12 + n * 46, 40, 40));
+                if (zicon_nk_selectable_tip(c, pages[n].icon, 16, pages[n].title, &on))
+                    next = n;
+            }
+
+            nk_layout_space_push(c, nk_rect(SIDE + 20, h - 84, 170, 32));
+            if (zicon_nk_button_label(c, p->app_icon, 16, p->app_label, NK_TEXT_CENTERED)) {
+                char *args[2] = {(char *)p->app_path, NULL};
+                failed = zen_spawn(p->app_path, args) < 0;
+                nk_harp_request_redraw(nh);
+            }
+
+            nk_layout_space_push(c, nk_rect(SIDE + 20, h - 42, 100, 32));
+            if (page > 0 && zicon_nk_button_label(c, "arrow-left", 16, "Back", NK_TEXT_CENTERED))
+                next = page - 1;
+
+            struct nk_style_button keep = c->style.button;
+            c->style.button.normal = nk_style_item_color(accent);
+            c->style.button.hover = nk_style_item_color(nk_rgb((p->r + 255) / 2, (p->g + 255) / 2, (p->b + 255) / 2));
+            c->style.button.text_normal = c->style.button.text_hover = nk_rgb(12, 13, 16);
+            nk_layout_space_push(c, nk_rect(w - 120, h - 42, 100, 32));
+            int last = page == PAGES - 1;
+            if (zicon_nk_button_label(c, last ? "check" : "arrow-right", 16, last ? "Finish" : "Next", NK_TEXT_CENTERED)) {
+                if (last) done = 1;
+                else next = page + 1;
+            }
+            c->style.button = keep;
+            nk_layout_space_end(c);
         }
         nk_end(c);
-        page = next;
+
+        if (next != page) {
+            page = next;
+            failed = 0;
+            nk_harp_request_redraw(nh);
+        }
 
         nk_harp_render(nh);
         nk_harp_flush(nh);
