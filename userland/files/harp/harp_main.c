@@ -1056,6 +1056,8 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/goxel;0x3F7D3F;VOX;;Goxel;0;Goxel\n", drive_root);
     fprintf(fp, "%s/bin/milkytracker;0x5A4A8A;MOD;;Milky Tracker;0;MilkyTracker\n", drive_root);
     fprintf(fp, "%s/bin/qemu;0xC2621A;VM;;QEMU;0;QEMU\n", drive_root);
+    fprintf(fp, "%s/bin/heimer;0x2B579A;MAP;;Heimer;0;Heimer\n", drive_root);
+    fprintf(fp, "%s/bin/svgview;0x0F766E;SVG;;SVGView;0;SVG Viewer\n", drive_root);
 }
 
 static void ensure_launcher_cfg(void)

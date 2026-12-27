@@ -63,6 +63,7 @@
 - [{fmt}](https://github.com/fmtlib/fmt) and [Boost](https://www.boost.org) — Used by Celestia.
 - [libdxfrw](https://github.com/solvespace/libdxfrw) and [mimalloc](https://github.com/microsoft/mimalloc) — Used by SolveSpace.
 - [doomgeneric](https://github.com/ozkl/doomgeneric) — Platform layer used by the DOOM port.
+- [NanoSVG](https://github.com/memononen/nanosvg) — Single header SVG parser
 
 ### Data and Firmware:
 
@@ -118,3 +119,4 @@
 - [Goxel](https://github.com/guillaumechereau/goxel) — 3D voxel editor.
 - [MilkyTracker](https://github.com/milkytracker/MilkyTracker) — Music tracker
 - [QEMU](https://www.qemu.org) — x86_64 machine emulator you all know
+- [Heimer](https://github.com/juzzlin/Heimer) — App for creating mind maps and other suitable diagrams
