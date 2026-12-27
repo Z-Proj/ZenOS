@@ -836,6 +836,46 @@ static void free_page_table_struct(page_table_t *table)
     free_page(phys);
 }
 
+void vm_count_user(page_table_t *pml4, uint64_t *mapped, uint64_t *resident)
+{
+    *mapped = 0;
+    *resident = 0;
+    if (!pml4) return;
+
+    for (int i = 0; i < 256; i++)
+    {
+        if (i == USER_SHM_PML4_INDEX || i == USER_FB_PML4_INDEX || !(pml4->entries[i] & PAGE_PRESENT))
+            continue;
+        page_table_t *pdpt = (page_table_t *)((pml4->entries[i] & PTE_ADDR_MASK) + KERNEL_VIRT_OFFSET);
+
+        for (int j = 0; j < 512; j++)
+        {
+            uint64_t pdpte = pdpt->entries[j];
+            if (!(pdpte & PAGE_PRESENT) || !(pdpte & PAGE_USER) || (pdpte & (1ULL << 7)))
+                continue;
+            page_table_t *pd = (page_table_t *)((pdpte & PTE_ADDR_MASK) + KERNEL_VIRT_OFFSET);
+
+            for (int k = 0; k < 512; k++)
+            {
+                uint64_t pde = pd->entries[k];
+                if (!(pde & PAGE_PRESENT) || !(pde & PAGE_USER) || (pde & (1ULL << 7)))
+                    continue;
+                page_table_t *pt = (page_table_t *)((pde & PTE_ADDR_MASK) + KERNEL_VIRT_OFFSET);
+
+                for (int l = 0; l < 512; l++)
+                {
+                    uint64_t pte = pt->entries[l];
+                    if (!(pte & PAGE_USER) || !(pte & (PAGE_PRESENT | PAGE_LAZY | PAGE_PROTNONE)))
+                        continue;
+                    (*mapped)++;
+                    if ((pte & PAGE_PRESENT) || ((pte & PAGE_PROTNONE) && (pte & PTE_ADDR_MASK)))
+                        (*resident)++;
+                }
+            }
+        }
+    }
+}
+
 void free_user_pages(page_table_t *pml4)
 {
     if (!pml4) return;

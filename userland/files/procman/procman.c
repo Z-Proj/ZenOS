@@ -53,6 +53,7 @@ typedef struct {
     char state;
     unsigned long long ticks;
     unsigned long long vsize;
+    unsigned long long rss;
     unsigned threads;
     float cpu;
 } proc_t;
@@ -118,12 +119,13 @@ static int read_proc(int pid, proc_t *p)
         return 0;
 
     unsigned long long utime = 0, stime = 0, vsize = 0;
+    long long rss = 0;
     unsigned threads = 1;
     char state = '?';
     int ppid = 0;
     if (sscanf(end + 2,
-               "%c %d %*s %*s %*s %*s %*s %*s %*s %*s %*s %llu %llu %*s %*s %*s %*s %u %*s %*s %llu",
-               &state, &ppid, &utime, &stime, &threads, &vsize) != 6)
+               "%c %d %*s %*s %*s %*s %*s %*s %*s %*s %*s %llu %llu %*s %*s %*s %*s %u %*s %*s %llu %lld",
+               &state, &ppid, &utime, &stime, &threads, &vsize, &rss) != 7)
         return 0;
 
     p->pid = pid;
@@ -131,6 +133,7 @@ static int read_proc(int pid, proc_t *p)
     p->state = state;
     p->ticks = utime + stime;
     p->vsize = vsize;
+    p->rss = (unsigned long long)rss * 4096;
     p->threads = threads;
     p->cpu = 0;
 
@@ -226,7 +229,7 @@ static int compare_procs(const void *a, const void *b)
     case COL_NAME: r = strcasecmp(x->name, y->name); break;
     case COL_STATE: r = x->state - y->state; break;
     case COL_CPU: r = (x->cpu > y->cpu) - (x->cpu < y->cpu); break;
-    case COL_MEM: r = (x->vsize > y->vsize) - (x->vsize < y->vsize); break;
+    case COL_MEM: r = (x->rss > y->rss) - (x->rss < y->rss); break;
     case COL_THREADS: r = (x->threads > y->threads) - (x->threads < y->threads); break;
     }
     if (!r)
@@ -391,7 +394,7 @@ static void draw_row(nk_harp_t *nh, const proc_t *p, int index)
     cell(ctx, col[COL_STATE], state_label(p->state), fg);
     snprintf(s, sizeof(s), "%.1f%%", p->cpu);
     cell(ctx, col[COL_CPU], s, hot);
-    format_mem(s, sizeof(s), p->vsize);
+    format_mem(s, sizeof(s), p->rss);
     cell(ctx, col[COL_MEM], s, fg);
     snprintf(s, sizeof(s), "%u", p->threads);
     cell(ctx, col[COL_THREADS], s, fg);

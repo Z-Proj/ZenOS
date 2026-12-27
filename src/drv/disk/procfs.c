@@ -399,14 +399,15 @@ static void gen_pid_stat(out_t *o, const proc_snap_t *s)
         (unsigned long long)s->ppid, (unsigned long long)s->pgid, (unsigned long long)s->sid,
         (unsigned long long)(s->utime * hz / SCHED_HZ), (unsigned long long)(s->stime * hz / SCHED_HZ),
         s->threads, (unsigned long long)(s->start_tick * hz / SCHED_HZ),
-        (unsigned long long)s->vsize, (unsigned long long)(s->vsize / 4096),
+        (unsigned long long)s->vsize, (unsigned long long)(s->rss / 4096),
         (unsigned long long)s->sig_pending, (unsigned long long)s->sig_mask, s->cpu);
 }
 
 static void gen_pid_statm(out_t *o, const proc_snap_t *s)
 {
-    unsigned long long pg = (unsigned long long)(s->vsize / 4096);
-    put(o, "%llu %llu 0 0 0 %llu 0\n", pg, pg, pg);
+    unsigned long long size = (unsigned long long)(s->vsize / 4096);
+    unsigned long long res = (unsigned long long)(s->rss / 4096);
+    put(o, "%llu %llu 0 0 0 %llu 0\n", size, res, size);
 }
 
 static void gen_pid_status(out_t *o, const proc_snap_t *s)
@@ -417,7 +418,7 @@ static void gen_pid_status(out_t *o, const proc_snap_t *s)
         (unsigned long long)s->pid, (unsigned long long)s->pid, (unsigned long long)s->ppid);
     put(o, "Uid:\t0\t0\t0\t0\nGid:\t0\t0\t0\t0\n");
     put(o, "VmSize:\t%llu kB\nVmRSS:\t%llu kB\n",
-        (unsigned long long)(s->vsize / 1024), (unsigned long long)(s->vsize / 1024));
+        (unsigned long long)(s->vsize / 1024), (unsigned long long)(s->rss / 1024));
     put(o, "Threads:\t%u\n", s->threads);
     put(o, "SigPnd:\t%016llx\nSigBlk:\t%016llx\n",
         (unsigned long long)s->sig_pending, (unsigned long long)s->sig_mask);

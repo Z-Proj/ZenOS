@@ -1482,6 +1482,12 @@ static char proc_state_char(task_t *t)
     return 'S';
 }
 
+void sched_pml4_barrier(void)
+{
+    uint64_t rflags = spinlock_acquire_irqsave(&sched_lock);
+    spinlock_release_irqrestore(&sched_lock, rflags);
+}
+
 int sched_proc_snapshot(uint64_t pid, proc_snap_t *out)
 {
     if (!out)
@@ -1524,9 +1530,10 @@ int sched_proc_snapshot(uint64_t pid, proc_snap_t *out)
             strncpy(out->cwd, t->cwd, sizeof(out->cwd) - 1);
             if (!t->is_kernel_task)
             {
-                out->vsize = USER_STACK_SIZE;
-                if (t->heap_brk > USER_HEAP_START)
-                    out->vsize += t->heap_brk - USER_HEAP_START;
+                uint64_t mapped, resident;
+                vm_count_user(t->pml4, &mapped, &resident);
+                out->vsize = mapped * PAGE_SIZE;
+                out->rss = resident * PAGE_SIZE;
             }
             int pos = 0;
             if (t->argv && t->argc > 0)

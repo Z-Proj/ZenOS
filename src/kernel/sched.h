@@ -125,6 +125,7 @@ typedef struct proc_snap
     uint64_t pgid;
     uint64_t sid;
     uint64_t vsize;
+    uint64_t rss;
     uint64_t sig_pending;
     uint64_t sig_mask;
     uint32_t threads;
@@ -184,6 +185,7 @@ void sched_itimer(int set, uint64_t value, uint64_t interval, uint64_t *old_valu
 int sched_signal_pgrp(uint64_t pgid, int sig);
 int sched_signal_all(int sig);
 int sched_proc_snapshot(uint64_t pid, proc_snap_t *out);
+void sched_pml4_barrier(void);
 uint32_t sched_proc_list(uint64_t *pids, uint32_t max);
 int sched_signal_slave_holders(const void *pty, int sig);
 int sched_getpgid(uint64_t pid, uint64_t *pgid, uint64_t *sid);

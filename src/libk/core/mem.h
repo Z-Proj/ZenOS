@@ -89,6 +89,7 @@ void* map_mmio(uint64_t phys, uint64_t size);
 
 void free_page_directory(page_table_t* pml4);
 void free_user_pages(page_table_t* pml4);
+void vm_count_user(page_table_t* pml4, uint64_t* mapped, uint64_t* resident);
 void free_task_address_space(page_table_t* pml4, uint64_t user_start, uint64_t user_end);
 
 #endif
