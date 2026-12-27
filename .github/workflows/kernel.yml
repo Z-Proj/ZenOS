@@ -38,7 +38,7 @@ jobs:
         key: zenos-build
 
     - name: Creating disks...
-      run: make fat disks -j$(nproc) 2>&1
+      run: make vhdman disks FS=ext4 -j$(nproc) 2>&1
 
     - name: Building mlibc...
       run: make mlibc -j$(nproc) 2>&1

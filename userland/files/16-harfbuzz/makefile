@@ -13,6 +13,8 @@ $(WORK)/cross.ini: cross.ini.in makefile
 	mkdir -p $(WORK)
 	sed -e 's|@CC@|$(TC)/zenos-cc|g' -e 's|@CXX@|$(TC)/zenos-c++|g' -e 's|@USR@|$(USR)|g' $< > $@
 
+ftpc: $(FT_PC)
+
 $(FT_PC): $(USR)/lib/libfreetype.a
 	mkdir -p $(USR)/lib/pkgconfig
 	printf 'prefix=$(USR)\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: FreeType 2\nDescription: Font rendering library\nVersion: 26.1.20\nLibs: -L$${libdir} -lfreetype\nCflags: -I$${includedir}\n' > $@
@@ -27,9 +29,3 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(FT_PC) $(USR)/lib/libicuuc.a
 		-Dbenchmark=disabled
 	ninja -C $(WORK)/build
 	ninja -C $(WORK)/build install
-
-$(USR)/lib/libfreetype.a:
-	$(MAKE) -C $(FILES)/01-freetype install
-
-$(USR)/lib/libicuuc.a:
-	$(MAKE) -C $(FILES)/08-icu install

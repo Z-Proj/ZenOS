@@ -41,15 +41,6 @@ $(LIB): $(WORK)/.patched $(WORK)/cross.ini $(WORK)/llvm-config $(USR)/lib/libdrm
 	ninja -C $(WORK)/build -j$(JOBS)
 	ninja -C $(WORK)/build install
 
-$(USR)/lib/libdrm.a:
-	$(MAKE) -C $(FILES)/27-libdrm install
-
-$(USR)/lib/libz.a:
-	$(MAKE) -C $(FILES)/07-glib zlib
-
-$(USR)/llvm/lib/libLLVMall.a:
-	$(MAKE) -C $(FILES)/28-llvm-jit install
-
 install: all
 	$(VHD_MAN) $(VHD) mkdir /usr || true
 	$(VHD_MAN) $(VHD) mkdir /usr/lib || true

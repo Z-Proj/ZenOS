@@ -10,6 +10,3 @@ $(eval $(call fetch,pnggroup/libpng,v$(PNG_VER)))
 
 $(LIB): $(WORK)/.src $(USR)/lib/libz.a
 	$(call cmake_build,-DPNG_SHARED=OFF -DPNG_STATIC=ON -DPNG_TESTS=OFF -DPNG_TOOLS=OFF)
-
-$(USR)/lib/libz.a:
-	$(MAKE) -C $(FILES)/07-glib zlib

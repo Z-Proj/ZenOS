@@ -259,6 +259,7 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
                         continue;
                     }
 
+                    page_ref(src_phys);
                     if (!(src_pte & PAGE_SHARED) && (flags & PAGE_WRITABLE))
                     {
                         src_pt->entries[pt_idx] = (src_pte & ~PAGE_WRITABLE) | PAGE_COW;
@@ -266,7 +267,6 @@ static page_table_t *fork_clone_user_pml4(page_table_t *src)
                         downgraded = 1;
                     }
 
-                    page_ref(src_phys);
                     map_page(dst, virt, src_phys, flags);
                     if ((vm_get_pte(dst, virt) & PTE_ADDR_MASK) != src_phys)
                     {

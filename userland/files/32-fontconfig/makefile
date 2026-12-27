@@ -22,15 +22,6 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libfreetype.a $(USR)/lib/libex
 	ninja -C $(WORK)/build -j$(JOBS)
 	meson install -C $(WORK)/build --no-rebuild --tags devel
 
-$(USR)/lib/libfreetype.a:
-	$(MAKE) -C $(FILES)/01-freetype install
-
-$(USR)/lib/libexpat.a:
-	$(MAKE) -C $(FILES)/26-expat install
-
-$(USR)/lib/pkgconfig/freetype2.pc:
-	$(MAKE) -C $(FILES)/16-harfbuzz $@
-
 install: all
 	$(VHD_MAN) $(VHD) mkdir /etc || true
 	$(VHD_MAN) $(VHD) mkdir /etc/fonts || true

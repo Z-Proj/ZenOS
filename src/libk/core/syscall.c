@@ -323,7 +323,7 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
     if (pfd->fd < 0)
         return 0;
 
-    if (pfd->fd < 3)
+    if (pfd->fd < 3 && (!task || !task->fd_table || !task->fd_table->entries[pfd->fd].used))
     {
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
         return pfd->revents != 0;

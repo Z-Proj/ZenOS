@@ -45,18 +45,6 @@ $(CROSS): ../16-harfbuzz/cross.ini.in $(WORK)/.src
 	sed -e 's|@CC@|$(TC)/zenos-cc|g' -e 's|@CXX@|$(TC)/zenos-c++|g' -e 's|@USR@|$(USR)|g' $< > $@
 	sed -i "s|^pkg_config_libdir = .*|pkg_config_libdir = ['$(PFX)/lib/pkgconfig', '$(SDLP)/lib/pkgconfig', '$(USR)/lib/pkgconfig']|" $@
 
-$(USR)/lib/libharfbuzz.a:
-	$(MAKE) -C $(FILES)/16-harfbuzz
-
-$(USR)/lib/libz.a:
-	$(MAKE) -C $(FILES)/07-glib zlib
-
-$(SDLP)/lib/libSDL2.a:
-	$(MAKE) -C $(FILES)/ffplay $@
-
-$(USR)/lib/libavcodec.so:
-	$(MAKE) -C $(FILES)/35-ffmpeg
-
 $(PFX)/lib/libfribidi.a: $(CROSS)
 	rm -rf $(FRIBIDI)/build
 	$(MESON) --prefix=$(PFX) --libdir=lib -Ddocs=false -Dtests=false -Dbin=false $(FRIBIDI)/build $(FRIBIDI)
@@ -82,7 +70,6 @@ $(MPV)/build/mpv: $(USR)/lib/libavcodec.so $(PFX)/lib/libass.a $(SDLP)/lib/libSD
 	ninja -C $(MPV)/build
 
 install: all
-	$(MAKE) -C $(FILES)/35-ffmpeg install
 	llvm-strip -o $(WORK)/stripped $(MPV)/build/mpv
 	$(VHD_MAN) $(VHD) mkdir /bin || true
 	$(VHD_MAN) $(VHD) mkdir /etc || true

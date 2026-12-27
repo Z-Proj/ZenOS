@@ -64,7 +64,9 @@ make -C userland/files/shelf install
 
 Full Userspace recompilation: `make user`.
 
-To skip programs, set them to `n` in `userland/apps.conf`. `make apps` adds new directories to the file and keeps your existing choices.
+To skip programs, set them to `n` in `userland/apps.sel`. `make apps` adds new directories to the file and keeps your existing choices.
+
+Dependencies between programs are listed in `userland/apps.conf` as `name = dep dep`; add a line there instead of calling another makefile. `make app APP=name` builds one program with its dependencies, and `make interactive` lets you choose what to build.
 
 ### BusyBox and the applet launchers
 

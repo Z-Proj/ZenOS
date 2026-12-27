@@ -38,7 +38,7 @@ jobs:
         key: zenos-userland
 
     - name: Creating disks...
-      run: make fat disks -j$(nproc) 2>&1
+      run: make vhdman disks FS=ext4 -j$(nproc) 2>&1
 
     - name: Building mlibc...
       run: make mlibc -j$(nproc) 2>&1
@@ -52,7 +52,9 @@ jobs:
           userland-temp-
 
     - name: Building and initializing userland...
-      run: make init user -j$(nproc) 2>&1
+      run: |
+        make init
+        make user -j$(nproc) 2>&1
 
     - name: Collecting packages...
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'

@@ -23,10 +23,7 @@ $(eval $(call fetch,GStreamer/gstreamer,$(GST_VER)))
 $(WORK)/cross.ini: cross.ini.in makefile | $(WORK)/.src
 	sed -e 's|@TC@|$(TC)|g' -e 's|@USR@|$(USR)|g' $< > $@
 
-$(USR)/lib/libavcodec.so:
-	$(MAKE) -C $(FILES)/35-ffmpeg
-
-$(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libavcodec.so zenossink.c makefile | deps
+$(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libavcodec.so zenossink.c makefile
 	$(call meson_go,gstreamer,-Dtools=disabled -Dtests=disabled -Dexamples=disabled)
 	$(call meson_go,gst-plugins-base,-Dapp=enabled -Daudioconvert=enabled -Daudioresample=enabled \
 		-Dplayback=enabled -Dtypefind=enabled -Dvideoconvertscale=enabled -Dvolume=enabled \
@@ -38,11 +35,6 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libavcodec.so zenossink.c make
 	$(call meson_go,gst-libav,)
 	$(TC)/zenos-cc -shared -O2 -fPIC zenossink.c -o $@ \
 		$$(pkg-config --cflags --libs gstreamer-audio-1.0)
-
-deps:
-	for d in 07-glib 29-mesa 30-libepoxy; do $(MAKE) -C $(FILES)/$$d install || exit 1; done
-
-.PHONY: deps
 
 install: all
 	$(VHD_MAN) $(VHD) mkdir /usr || true

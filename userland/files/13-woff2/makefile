@@ -11,6 +11,3 @@ $(eval $(call fetch,google/woff2,v$(WOFF2_VER)))
 
 $(LIB): $(WORK)/.src $(USR)/lib/libbrotlidec.a
 	$(call cmake_build,-DNOISY_LOGGING=OFF "-DBROTLIDEC_LIBRARIES=$(USR)/lib/libbrotlidec.a;$(BROTLI_COMMON)" "-DBROTLIENC_LIBRARIES=$(USR)/lib/libbrotlienc.a;$(BROTLI_COMMON)")
-
-$(USR)/lib/libbrotlidec.a:
-	$(MAKE) -C $(FILES)/12-brotli install

@@ -11,12 +11,6 @@ all: $(LIB)
 
 $(eval $(call fetch,curl/curl,$(CURL_TAG)))
 
-$(USR)/lib/libssl.a:
-	$(MAKE) -C ../22-openssl
-
-$(USR)/lib/libz.a:
-	$(MAKE) -C ../07-glib zlib
-
 $(LIB): $(WORK)/.src $(USR)/lib/libssl.a $(USR)/lib/libz.a curl_config.h makefile
 	rm -rf $(OBJ) && mkdir -p $(OBJ) $(USR)/include/curl $(USR)/lib/pkgconfig
 	cp curl_config.h $(WORK)/lib/curl_config.h

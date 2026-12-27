@@ -92,19 +92,69 @@ $(ISO_IMAGE): $(KERNEL) $(LIMINE_BINARIES) $(LIMINE_EFI)
 $(LIMINE_DIR)/limine-bios-hdd.bin: $(LIMINE_DIR)/limine tools/limine_hdd.py
 	python3 tools/limine_hdd.py $< $@
 
-userland/apps.conf:
-	@bash $(USER_DIR)/gen_apps.sh
-
 apps:
 	@bash $(USER_DIR)/gen_apps.sh
 
 user:
-	$(USER_DIR)/build_elf.sh
-	@echo "Syncing files to VHD..."
-	$(MAKE) sync_vhd
+	@status=0; \
+	bash $(USER_DIR)/build_elf.sh || status=1; \
+	echo "Syncing files to VHD..."; \
+	$(MAKE) sync_vhd || status=1; \
+	exit $$status
+
+app:
+	@test -n "$(APP)" || { echo "Usage: make app APP=name"; exit 1; }
+	bash $(USER_DIR)/build_elf.sh $(APP)
+
+interactive:
+	@set -e; \
+	ask() { \
+		printf '%s [%s]: ' "$$1" "$$2"; \
+		read -r ans || ans=; \
+		ans=$${ans:-$$2}; \
+		case "$$ans" in [yY]*) return 0;; *) return 1;; esac; \
+	}; \
+	echo "Kernel ISO is always built."; \
+	check=0; disk=0; libc=0; ini=0; sync=0; apps=; \
+	if ask "Check host dependencies?" n; then check=1; fi; \
+	if ask "Create missing disk images?" y; then disk=1; fi; \
+	if ask "Build mlibc?" y; then libc=1; fi; \
+	if ask "Install init.run?" y; then ini=1; fi; \
+	bash $(USER_DIR)/gen_apps.sh; \
+	list=$$(sed -n 's/^\([^0-9=][^=]*\)=[yn]$$/\1/p' $(USER_DIR)/apps.sel); \
+	i=0; for a in $$list; do i=$$((i+1)); printf '%3d) %-14s' $$i $$a; [ $$((i%4)) -ne 0 ] || echo; done; echo; \
+	printf 'Apps: numbers or names, "all" (enabled ones), or empty for none: '; \
+	read -r pick || pick=; \
+	if [ "$$pick" = all ]; then \
+		apps=$$(sed -n 's/=y$$//p' $(USER_DIR)/apps.sel); \
+	else \
+		for p in $$pick; do \
+			case "$$p" in \
+				*[!0-9]*) n=$$p;; \
+				*) n=$$(echo "$$list" | sed -n "$${p}p");; \
+			esac; \
+			[ -n "$$n" ] && [ -f "$(USER_DIR)/files/$$n/makefile" ] || { echo "Unknown app: $$p"; exit 1; }; \
+			apps="$$apps $$n"; \
+		done; \
+	fi; \
+	if ask "Sync sysroot to VHD?" y; then sync=1; fi; \
+	if [ -n "$$apps" ] && [ ! -e $(USER_DIR)/sysroot/usr/lib/libc.so ]; then libc=1; fi; \
+	if [ -n "$$apps" ] || [ $$libc = 1 ] || [ $$ini = 1 ] || [ $$sync = 1 ]; then \
+		vhd=1; [ -f ZenOS.vhd ] || disk=1; \
+	else vhd=0; fi; \
+	[ $$check = 0 ] || $(MAKE) deps; \
+	[ $$vhd = 0 ] || $(MAKE) vhdman; \
+	[ $$disk = 0 ] || $(MAKE) disks; \
+	$(MAKE) $(ISO_IMAGE); \
+	[ $$libc = 0 ] || $(MAKE) mlibc; \
+	[ $$ini = 0 ] || $(MAKE) init; \
+	status=0; \
+	[ -z "$$apps" ] || bash $(USER_DIR)/build_elf.sh $$apps || status=1; \
+	[ $$sync = 0 ] || $(MAKE) sync_vhd || status=1; \
+	exit $$status
 
 init:
-	@printf "/bin/harp\n# /bin/ash" > init.run
+	@printf "/bin/harp\n/bin/welcome\n# /bin/ash" > init.run
 	./vhd_man ZenOS.vhd mkdir /sys
 	./vhd_man ZenOS.vhd import init.run /sys/init.run
 	@rm init.run
@@ -119,6 +169,8 @@ help:
 	@echo "  make all       : Build the entire OS, userspace and initialize."
 	@echo "  make $(ISO_IMAGE) : Build just the kernel."
 	@echo "  make user      : Build userspace and import to disk."
+	@echo "  make app APP=x : Build one app and its dependencies."
+	@echo "  make interactive : Choose what to build."
 	@echo "  make sync_vhd  : Sync the local sysroot to ZenOS.vhd."
 	@echo "  make qemu      : Run the OS in QEMU (BIOS)."
 	@echo "  make qemu-uefi : Run the OS in QEMU with OVMF (UEFI)."
@@ -397,7 +449,7 @@ mlibc:
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 
-.PHONY: apps all clean run qemu qemu-uefi out stop gdb vhdman funcs mlibc disks vbox qemuExtended help deps init sync_vhd
+.PHONY: user app interactive apps all clean run qemu qemu-uefi out stop gdb vhdman funcs mlibc disks vbox qemuExtended help deps init sync_vhd
 
 src/drv/disk/ext/%.o: CFLAGS += -w -Isrc/drv/disk/ext/lwext4/include -Isrc/drv/disk/ext/compat
 

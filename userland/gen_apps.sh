@@ -3,7 +3,7 @@ set -Eeuo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FILES_DIR="$HERE/files"
-CONF="${APPS_CONF:-$HERE/apps.conf}"
+CONF="${APPS_SEL:-$HERE/apps.sel}"
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
 

@@ -23,15 +23,3 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libglib-2.0.so $(USR)/lib/libs
 		-Dfuzzing=disabled -Dpkcs11_tests=disabled
 	ninja -C $(WORK)/build
 	ninja -C $(WORK)/build install
-
-$(USR)/lib/libglib-2.0.so:
-	$(MAKE) -C $(FILES)/07-glib install
-
-$(USR)/lib/libsqlite3.a:
-	$(MAKE) -C $(FILES)/23-sqlite install
-
-$(USR)/lib/libpsl.a:
-	$(MAKE) -C $(FILES)/20-libpsl install
-
-$(USR)/lib/libnghttp2.a:
-	$(MAKE) -C $(FILES)/21-nghttp2 install

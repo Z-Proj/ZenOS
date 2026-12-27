@@ -50,15 +50,6 @@ NS_OPTS := TARGET=framebuffer HOST=linux PREFIX=/netsurf DESTDIR=$(STAGE) \
 
 all: $(APP)
 
-$(SYSROOT)/usr/lib/libpng16.a:
-	$(MAKE) -C $(HERE)/../09-libpng install
-
-$(SYSROOT)/usr/lib/libjpeg.a:
-	$(MAKE) -C $(HERE)/../10-libjpeg install
-
-$(SYSROOT)/usr/lib/libwebp.a:
-	$(MAKE) -C $(HERE)/../11-libwebp install
-
 $(ZLIB_STAMP): $(if $(filter YES,$(NS_REAL_IMG)),$(WEBDEPS_STAMP))
 	$(HERE)/build-zlib.sh
 
@@ -67,9 +58,6 @@ $(FT_STAMP):
 
 $(DEPS_STAMP): $(ZLIB_STAMP) $(FT_STAMP)
 	$(HERE)/build-deps.sh
-
-$(CURL_STAMP):
-	$(MAKE) -C $(HERE)/../36-libcurl
 
 $(NSGB_STAMP): $(DEPS_STAMP)
 	$(HERE)/build-nsgenbind.sh

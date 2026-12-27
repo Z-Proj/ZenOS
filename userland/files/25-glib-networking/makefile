@@ -33,9 +33,3 @@ install: all
 	$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/lib/gio/modules/libgioopenssl.so
 	$(VHD_MAN) $(VHD) delete /certs/cert.pem >/dev/null 2>&1 || true
 	$(VHD_MAN) $(VHD) import $(CABUNDLE) /certs/cert.pem
-
-$(USR)/lib/libglib-2.0.so:
-	$(MAKE) -C $(FILES)/07-glib install
-
-$(USR)/lib/libssl.a:
-	$(MAKE) -C $(FILES)/22-openssl install

@@ -10,6 +10,3 @@ $(eval $(call fetch_tar,https://gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-$(GCRYP
 
 $(LIB): $(WORK)/.src $(USR)/lib/libgpg-error.a
 	$(call autotools_build,--disable-doc --disable-asm --disable-padlock-support --with-libgpg-error-prefix=$(USR))
-
-$(USR)/lib/libgpg-error.a:
-	$(MAKE) -C $(FILES)/18-libgpg-error install

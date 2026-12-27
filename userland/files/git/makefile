@@ -34,9 +34,6 @@ $(SRC_DIR)/Makefile: $(TARBALL)
 	tar -xzf $(TARBALL) -C $(GIT_WORK)
 	touch $@
 
-$(LIBCURL):
-	$(MAKE) -C ../36-libcurl
-
 $(APP): $(LIBCURL) $(SRC_DIR)/Makefile $(CC_WRAPPER) makefile
 	$(MAKE) -C $(SRC_DIR) $(GIT_FLAGS) git git-remote-http
 	llvm-strip -o $@ $(SRC_DIR)/git

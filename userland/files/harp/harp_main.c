@@ -1041,6 +1041,8 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/gltri;0xD62828;TST;;GLTri;0;OpenGL Demo\n", drive_root);
     fprintf(fp, "%s/bin/quake;0x8B4513;QKE;;Quake;1;Quake\n", drive_root);
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;1;Typer\n", drive_root);
+    fprintf(fp, "%s/bin/welcome;0x2F6FED;HI;;Welcome;1;Welcome\n", drive_root);
+    fprintf(fp, "%s/bin/calendar;0x2D6CDF;CAL;;Calendar;1;Calendar\n", drive_root);
     fprintf(fp, "%s/bin/ink;0x8E44AD;INK;;Ink;0;Ink\n", drive_root);
     fprintf(fp, "%s/bin/vault;0xA0522D;VLT;;Vault;0;Vault\n", drive_root);
     fprintf(fp, "%s/bin/puzzles;0x8A4FBF;PZL;;Puzzles;0;Puzzles\n", drive_root);

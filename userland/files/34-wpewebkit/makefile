@@ -6,10 +6,6 @@ LIB := $(USR)/lib/libWPEWebKit-2.0.so
 VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 LINK_JOBS ?= 1
-DEPS := 07-glib 08-icu 09-libpng 10-libjpeg 11-libwebp 13-woff2 14-libxml2 15-libxslt \
-	16-harfbuzz 17-libtasn1 19-libgcrypt 20-libpsl 23-sqlite 24-libsoup 25-glib-networking \
-	29-mesa 30-libepoxy 31-libxkbcommon 32-fontconfig 33-gstreamer
-
 OFF := ENABLE_WPE_LEGACY_API ENABLE_WPE_PLATFORM_DRM ENABLE_WPE_PLATFORM_WAYLAND ENABLE_WPE_QT_API \
 	USE_GBM USE_LIBDRM ENABLE_GPU_PROCESS \
 	ENABLE_SAMPLING_PROFILER ENABLE_WEB_CODECS ENABLE_MEDIA_STREAM \
@@ -49,10 +45,7 @@ $(WORK)/.patched: $(WORK)/.src $(PATCHES)
 	done
 	touch $@
 
-deps:
-	for d in $(DEPS); do $(MAKE) -C $(FILES)/$$d install || exit 1; done
-
-$(LIB): $(WORK)/.patched makefile | deps
+$(LIB): $(WORK)/.patched makefile
 	cp -u $(USR)/include/gio-unix-2.0/gio/*.h $(USR)/include/glib-2.0/gio/
 	if grep -qs 'libglib-2\.0\.a' $(WORK)/build/CMakeCache.txt; then rm -f $(WORK)/build/CMakeCache.txt; fi
 	$(CMAKE) -S $(WORK) -B $(WORK)/build -DPORT=WPE \
@@ -80,5 +73,3 @@ install: all
 		$(VHD_MAN) $(VHD) delete /usr/$$n || true; \
 		$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/$$n || exit 1; \
 	done
-
-.PHONY: deps

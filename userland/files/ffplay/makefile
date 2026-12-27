@@ -13,8 +13,9 @@ BINS := ffmpeg ffprobe ffplay
 SDL_OFF := JOYSTICK HAPTIC HIDAPI SENSOR OPENGL OPENGLES VULKAN X11 WAYLAND KMSDRM DBUS IBUS LIBUDEV OFFSCREEN \
 	SYSTEM_ICONV LIBICONV OSS ALSA PULSEAUDIO PIPEWIRE JACK SNDIO NAS
 
-all:
-	$(MAKE) -C $(FILES)/35-ffmpeg
+all: sdl
+
+sdl: $(SDLP)/lib/libSDL2.a
 
 $(WORK)/.src:
 	mkdir -p $(SDL)
@@ -33,7 +34,6 @@ $(SDLP)/lib/libSDL2.a: $(WORK)/.src $(HARPVIDEO)
 	cmake --install $(SDLB)
 
 install: all
-	$(MAKE) -C $(FILES)/35-ffmpeg install
 	$(VHD_MAN) $(VHD) mkdir /bin || true
 	for b in $(BINS); do \
 		llvm-strip -o $(WORK)/stripped $(FF)/$$b || exit 1; \

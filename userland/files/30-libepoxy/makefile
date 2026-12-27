@@ -19,6 +19,3 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libEGL.so
 		-Dglx=no -Degl=yes -Dx11=false -Dtests=false -Ddocs=false
 	ninja -C $(WORK)/build -j$(JOBS)
 	ninja -C $(WORK)/build install
-
-$(USR)/lib/libEGL.so:
-	$(MAKE) -C $(FILES)/29-mesa all

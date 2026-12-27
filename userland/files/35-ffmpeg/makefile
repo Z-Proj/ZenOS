@@ -14,9 +14,6 @@ $(WORK)/.src:
 	sed -i '/if (SDL_Init *(flags))/i\    SDL_setenv("SDL_AUDIODRIVER", "disk", 0);\n    SDL_setenv("SDL_DISKAUDIOFILE", "/dev/dsp", 0);\n    SDL_setenv("SDL_DISKAUDIODELAY", "0", 0);\n    if (!afilters)\n        afilters = av_strdup("aresample=48000,aformat=channel_layouts=stereo");' $(WORK)/fftools/ffplay.c
 	touch $@
 
-$(SDLP)/lib/libSDL2.a:
-	$(MAKE) -C $(FILES)/ffplay $@
-
 $(WORK)/.built: $(WORK)/.src $(SDLP)/lib/libSDL2.a makefile
 	cd $(WORK) && PKG_CONFIG_LIBDIR=$(SDLP)/lib/pkgconfig ./configure --enable-cross-compile \
 		--prefix=$(USR) --libdir=$(USR)/lib \
