@@ -1133,22 +1133,27 @@ void present_scaled(uint32_t *fb_addr, uint32_t pitch, int scale_q8, int alpha)
     if (dw < 2) dw = 2;
     if (dh < 2) dh = 2;
     int ox = (W - dw) / 2, oy = (H - dh) / 2;
-    uint16_t *xmap = (uint16_t *)malloc((size_t)dw * 2);
+    int sx0 = ox < 0 ? -ox : 0;
+    int dx0 = ox < 0 ? 0 : ox;
+    int cw = dw - sx0;
+    if (dx0 + cw > W) cw = W - dx0;
+    if (cw <= 0) return;
+    uint16_t *xmap = (uint16_t *)malloc((size_t)cw * 2);
     if (!xmap) return;
-    for (int x = 0; x < dw; x++) xmap[x] = (uint16_t)(x * W / dw);
+    for (int x = 0; x < cw; x++) xmap[x] = (uint16_t)((sx0 + x) * W / dw);
     uint32_t a = alpha < 0 ? 0 : (alpha > 256 ? 256 : (uint32_t)alpha);
     for (int y = 0; y < H; y++) {
         uint32_t *row = (uint32_t *)((uint8_t *)fb_addr + y * pitch);
         if (y < oy || y >= oy + dh) { memset(row, 0, (size_t)W * 4); continue; }
         const uint32_t *src = s_backbuf + ((y - oy) * H / dh) * W;
-        if (ox > 0) memset(row, 0, (size_t)ox * 4);
-        for (int x = 0; x < dw; x++) {
+        if (dx0 > 0) memset(row, 0, (size_t)dx0 * 4);
+        for (int x = 0; x < cw; x++) {
             uint32_t p = src[xmap[x]];
             uint32_t rb = (((p & 0x00FF00FFu) * a) >> 8) & 0x00FF00FFu;
             uint32_t g = (((p & 0x0000FF00u) * a) >> 8) & 0x0000FF00u;
-            row[ox + x] = 0xFF000000u | rb | g;
+            row[dx0 + x] = 0xFF000000u | rb | g;
         }
-        if (ox + dw < W) memset(row + ox + dw, 0, (size_t)(W - ox - dw) * 4);
+        if (dx0 + cw < W) memset(row + dx0 + cw, 0, (size_t)(W - dx0 - cw) * 4);
     }
     free(xmap);
 }
