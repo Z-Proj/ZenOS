@@ -4,7 +4,8 @@ SRCS = ../../temp/tty2048/2048.c
 
 include ../../mlibc_app.mk
 
-$(SRCS):
+$(SRCS): makefile
 	mkdir -p $(@D)
 	curl -fsSL -o $@.part https://raw.githubusercontent.com/mevdschee/2048.c/$(REV)/2048.c
+	sed -i 's/·/./g; s/←,↑,→,↓/arrows/g' $@.part
 	mv $@.part $@

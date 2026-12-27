@@ -53,6 +53,22 @@
 - [WPE WebKit](https://wpewebkit.org/) — Embeddable web engine
 - [GStreamer](https://gstreamer.freedesktop.org/) — Multimedia framework used for web audio and video.
 - [compiler-rt](https://github.com/llvm/llvm-project) — Atomic builtins (libatomic)
+- [minimp3](https://github.com/lieff/minimp3) — Minimalistic MP3 decoder
+- [dr_flac](https://github.com/mackron/dr_libs) — Single-file FLAC decoder
+- [Peanut GB](https://github.com/deltabeard/peanut-gb) — Single file header Game Boy emulator library
+- [SDL2](https://github.com/libsdl-org/SDL) — Windowing, input and audio library used by Lite XL, Celestia, SolveSpace, Goxel, MilkyTracker and QEMU.
+- [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library.
+- [Dear ImGui](https://github.com/ocornut/imgui) — Interface used by SolveSpace, Goxel
+- [Eigen](https://eigen.tuxfamily.org) — Used by Celestia and SolveSpace.
+- [{fmt}](https://github.com/fmtlib/fmt) and [Boost](https://www.boost.org) — Used by Celestia.
+- [libdxfrw](https://github.com/solvespace/libdxfrw) and [mimalloc](https://github.com/microsoft/mimalloc) — Used by SolveSpace.
+- [doomgeneric](https://github.com/ozkl/doomgeneric) — Platform layer used by the DOOM port.
+
+### Data and Firmware:
+
+- [Qwen2.5](https://github.com/QwenLM/Qwen2.5) — The default model NqM runs.
+- [keycodemapdb](https://github.com/qemu/keycodemapdb) and [SeaBIOS](https://www.seabios.org) — Keyboard maps and firmware used by QEMU.
+- [CelestiaContent](https://github.com/CelestiaProject/CelestiaContent) — Data used by Celestia.
 
 ### Build Tools:
 
@@ -68,6 +84,7 @@
 - [Inter](https://rsms.me/inter) — Modern typeface family.
 - [JetBrains Mono NF](https://www.jetbrains.com/lp/mono/) — Clean monospace font
 - [GentleFace Icons](https://gentleface.com/toolbar-icons) — B/W icons in multiple variants.
+- [Papirus Icon Theme](https://github.com/PapirusDevelopmentTeam/papirus-icon-theme) — Desktop folder and file icons
 
 ### Applications:
 
@@ -82,15 +99,11 @@
 - [SmallerC](https://github.com/alexfru/SmallerC) — C to assembly compiler
 - [FIGlet](https://github.com/cmatsuoka/figlet) — Large ASCII text renderer
 - [BusyBox](https://busybox.net/) — The Swiss Army Knife of Embedded Linux
-- [DOOM](https://github.com/id-Software/DOOM), and the [generic platform layer](https://github.com/ozkl/doomgeneric) — 3D FPS action game.
+- [DOOM](https://github.com/id-Software/DOOM) — 3D FPS action game.
 - [ClassiCube](https://classicube.net) — A clean-room remake of 2009 Minecraft Alpha.
 - [NqM](https://github.com/Rishies2010/NqM) — CPU Inference engine for LLMs
-- [Qwen2.5](https://github.com/QwenLM/Qwen2.5) — The default model NqM runs.
 - [MPV](https://github.com/mpv-player/mpv) — Free (as in freedom) media player
 - [mini-rv32ima](https://github.com/cnlohr/mini-rv32ima) — RISC-V Emulator in C (rv32ima/Zifencei+Zicsr) with CLINT and MMIO.
-- [minimp3](https://github.com/lieff/minimp3) — Minimalistic MP3 decoder
-- [dr_flac](https://github.com/mackron/dr_libs) — Single-file FLAC decoder
-- [Peanut GB](https://github.com/deltabeard/peanut-gb) — Single file header Game Boy emulator library
 - [GNU Make](https://www.gnu.org/software/make/) — GNU build automation tool
 - [Git](https://github.com/git/git) — Version control, you are probably using it right now.
 - [MicroPython](https://micropython.org/) — A lean and efficient Python 3 implementation.
@@ -98,17 +111,10 @@
 - [SQLite](https://sqlite.org/) — A self-contained, serverless, transactional SQL engine.
 - [Quake (WinQuake)](https://github.com/id-Software/Quake) — 3D FPS action game, software renderer.
 - [Lite XL](https://github.com/lite-xl/lite-xl) — A lightweight, extensible text editor.
-- [SDL2](https://github.com/libsdl-org/SDL) — Windowing, input and audio library used by Lite XL, Celestia, SolveSpace, Goxel, MilkyTracker and QEMU.
-- [miniz](https://github.com/richgel999/miniz) — Single-source zip/deflate library.
 - [Simon Tatham's Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/) — Collection of small one-player puzzle games.
 - [MuPDF](https://github.com/ArtifexSoftware/mupdf) — PDF, XPS, EBook etc. viewer.
-- [Celestia](https://github.com/CelestiaProject/Celestia) — Real-time 3D space sim, with data from [CelestiaContent](https://github.com/CelestiaProject/CelestiaContent)
+- [Celestia](https://github.com/CelestiaProject/Celestia) — Real-time 3D space sim
 - [SolveSpace](https://github.com/solvespace/solvespace) — Parametric 2D/3D CAD
 - [Goxel](https://github.com/guillaumechereau/goxel) — 3D voxel editor.
 - [MilkyTracker](https://github.com/milkytracker/MilkyTracker) — Music tracker
 - [QEMU](https://www.qemu.org) — x86_64 machine emulator you all know
-- [Dear ImGui](https://github.com/ocornut/imgui) — Interface used by SolveSpace, Goxel
-- [Eigen](https://eigen.tuxfamily.org) — Used by Celestia and SolveSpace.
-- [{fmt}](https://github.com/fmtlib/fmt) and [Boost](https://www.boost.org) — Used by Celestia.
-- [libdxfrw](https://github.com/solvespace/libdxfrw) and [mimalloc](https://github.com/microsoft/mimalloc) — Used by SolveSpace.
-- [keycodemapdb](https://github.com/qemu/keycodemapdb) and [SeaBIOS](https://www.seabios.org) — Keyboard maps and firmware used by QEMU.

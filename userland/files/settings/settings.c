@@ -159,6 +159,7 @@ enum
     PAGE_BOOT = 0,
     PAGE_WALLPAPER,
     PAGE_DOCK,
+    PAGE_DESKTOP,
     PAGE_SOUND,
     PAGE_APPEARANCE,
     PAGE_POWER,
@@ -167,10 +168,10 @@ enum
 };
 
 static const char *page_names[PAGE_COUNT] = {
-    "Boot Apps", "Wallpaper", "Dock", "Sound", "Appearance", "Power", "About PC"};
+    "Boot Apps", "Wallpaper", "Dock", "Desktop", "Sound", "Appearance", "Power", "About PC"};
 
 static const char *page_icons[PAGE_COUNT] = {
-    "play", "image", "toolbar", "volume", "brush", "power", "info"};
+    "play", "image", "toolbar", "monitor", "volume", "brush", "power", "info"};
 
 static char appearance_status[96];
 
@@ -997,6 +998,8 @@ static void render_about(nk_harp_t *nh)
     }
 }
 
+#include "desktop_page.h"
+
 static void render_nav(nk_harp_t *nh)
 {
     struct nk_context *ctx = &nh->ctx;
@@ -1079,6 +1082,7 @@ int main(int argc, char **argv)
     generate_thumbnail(wall_path);
     load_boot();
     load_dock();
+    load_desktop();
 
     nk_harp_t *nh = nk_harp_init("Settings", 90, 50, WIN_W, WIN_H,
                                  "/lib/fonts/default.ttf");
@@ -1132,6 +1136,9 @@ int main(int argc, char **argv)
                     break;
                 case PAGE_DOCK:
                     render_dock(nh);
+                    break;
+                case PAGE_DESKTOP:
+                    render_desktop(nh);
                     break;
                 case PAGE_SOUND:
                     render_sound(nh);

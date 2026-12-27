@@ -41,6 +41,7 @@
 #include "harp_anim.h"
 #include "harp_menu.h"
 #include "stb_image.h"
+#include "harp_desktop.h"
 
 #define TITLE_FONT   14
 #define BTN_R        12
@@ -941,6 +942,8 @@ static void compose_rect(const rect_t *r)
     draw_set_clip(r->x, r->y, r->w, r->h);
     draw_set_alpha(255);
     desktop_fill();
+    desktop_draw();
+    draw_set_alpha(255);
     for (int i = 0; i < zcount; i++) {
         int idx = zstack[i];
         if (!window_visible(&windows[idx])) continue;

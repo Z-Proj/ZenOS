@@ -54,6 +54,7 @@
 #include "stb_image.h"
 #include "zicon.h"
 #include "stb_image_write.h"
+#include "harp_desktop.h"
 
 #define FONT_SIZE 14
 #define BASELINE(top) ((top) + FONT_SIZE)
@@ -1404,6 +1405,7 @@ int main(int argc, char *argv[])
     build_bg_cfg_path();
     ensure_launcher_cfg();
     load_launcher_cfg();
+    desktop_scan(drive_root);
     if (argc == 2)
     {
         strncpy(bg_path, argv[1], sizeof(bg_path) - 1);
@@ -1647,6 +1649,9 @@ int main(int argc, char *argv[])
                         damage_all();
                     }
                 }
+                else if (clicked < 0 && desktop_click((int)mx, (int)my))
+                {
+                }
                 else if (clicked >= 0)
                 {
                     int already = (clicked == focused_win);
@@ -1782,6 +1787,8 @@ int main(int argc, char *argv[])
             clock_dash_layout(&cx, &cy, &cwd);
             damage_rect(cx, cy, cwd, DASH_H);
             menu_tick_second();
+            if (!(clock_sec & 1))
+                desktop_scan(drive_root);
         }
         anim_step(now_ms);
         if (damage_pending())
