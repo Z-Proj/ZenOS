@@ -42,6 +42,7 @@
 #include "harp_menu.h"
 #include "stb_image.h"
 #include "harp_desktop.h"
+#include "harp_ctx.h"
 
 #define TITLE_FONT   14
 #define BTN_R        12
@@ -954,6 +955,8 @@ static void compose_rect(const rect_t *r)
     menu_draw();
     draw_set_alpha(255);
     draw_dash();
+    draw_set_alpha(255);
+    ctx_draw();
     dirty_mark(r->x, r->y, r->w, r->h);
     draw_reset_clip();
 }

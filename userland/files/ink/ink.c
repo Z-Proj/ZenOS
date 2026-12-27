@@ -85,7 +85,7 @@ int main(int argc, char **argv)
     if (!nh) return 1;
 
     nk_harp_set_resizable(nh, 320, 220);
-    bg_col = nk_color_to_u32(nh->ctx.style.window.background);
+    bg_col = nk_color_u32(nh->ctx.style.window.background);
     canvas = (uint32_t *)malloc((size_t)canvas_w * canvas_h * sizeof(uint32_t));
     if (!canvas) return 1;
     for (int i = 0; i < canvas_w * canvas_h; i++)

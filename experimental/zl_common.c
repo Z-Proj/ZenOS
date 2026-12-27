@@ -10,6 +10,9 @@ int __real_open(const char *path, int flags, ...);
 FILE *__real_fopen(const char *path, const char *mode);
 int __real_stat(const char *path, struct stat *st);
 DIR *__real_opendir(const char *path);
+int __real_mkdir(const char *path, mode_t mode);
+int __real_rmdir(const char *path);
+int __real_unlink(const char *path);
 
 pid_t zl_children[64];
 
@@ -32,7 +35,7 @@ static const char *runtime_dir(void)
 const char *zl_path(const char *path, char *out, size_t cap)
 {
     static const char *prefixes[] = {"/lib/harp", "/lib/fonts", "/usr/share/icons/zenicons",
-                                     "/sys/icons.conf", "/sys/crash", "/bin/"};
+                                     "/sys/icons.conf", "/sys/crash", "/bin/", "/root"};
     const char *root = getenv("HARP_ROOT");
     const char *p = path;
     while (p[0] == '/' && p[1] == '/')
@@ -73,6 +76,24 @@ DIR *__wrap_opendir(const char *path)
 {
     char buf[1024];
     return __real_opendir(zl_path(path, buf, sizeof(buf)));
+}
+
+int __wrap_mkdir(const char *path, mode_t mode)
+{
+    char buf[1024];
+    return __real_mkdir(zl_path(path, buf, sizeof(buf)), mode);
+}
+
+int __wrap_rmdir(const char *path)
+{
+    char buf[1024];
+    return __real_rmdir(zl_path(path, buf, sizeof(buf)));
+}
+
+int __wrap_unlink(const char *path)
+{
+    char buf[1024];
+    return __real_unlink(zl_path(path, buf, sizeof(buf)));
 }
 
 static void socket_path(const char *name, char *out, size_t cap)

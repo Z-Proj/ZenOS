@@ -1,15 +1,19 @@
+#include <ctype.h>
 #include <dirent.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include "../../userlib.h"
 #include "harp_wm.h"
 #include "harp_draw.h"
 #include "harp_desktop.h"
+#include "harp_ctx.h"
 
 #define MAX_ITEMS 48
 #define CELL_W 96
@@ -36,6 +40,65 @@ static img_t *icon_load(const char *sub, const char *name)
     char path[192];
     snprintf(path, sizeof(path), "%s/lib/harp/%s/%s.png", drive, sub, name);
     return img_load_png(path, ICON, ICON);
+}
+
+static const struct
+{
+    const char *icon, *exts;
+} kinds[] = {
+    {"text", " txt text "}, {"c", " c "}, {"header", " h hpp hh "}, {"cpp", " cpp cc cxx "},
+    {"python", " py "}, {"bytecode", " pyc "}, {"shell", " sh bash zsh "}, {"js", " js mjs "}, {"ts", " ts "},
+    {"java", " java "}, {"jar", " jar "}, {"rust", " rs "}, {"go", " go "}, {"lua", " lua "}, {"php", " php "},
+    {"ruby", " rb "}, {"asm", " asm s "}, {"makefile", " mk "}, {"cmake", " cmake "}, {"markdown", " md "},
+    {"html", " html htm "}, {"css", " css "}, {"json", " json "}, {"xml", " xml "}, {"yaml", " yml yaml "},
+    {"toml", " toml "}, {"config", " cfg conf ini "}, {"log", " log "}, {"csv", " csv tsv "},
+    {"patch", " patch diff "}, {"pdf", " pdf "}, {"word", " doc docx odt "}, {"excel", " xls xlsx ods "},
+    {"slides", " ppt pptx odp "}, {"ebook", " epub "}, {"png", " png "}, {"jpg", " jpg jpeg "},
+    {"gif", " gif "}, {"svg", " svg "}, {"image", " bmp tga webp ppm "}, {"audio", " mp3 wav ogg flac "},
+    {"midi", " mid midi xm mod s3m it "}, {"video", " mp4 mkv avi webm mov "}, {"archive", " gz xz bz2 7z rar zst "},
+    {"zip", " zip "}, {"tar", " tar tgz "}, {"iso", " iso "}, {"executable", " elf exe "},
+    {"library", " so a dll "}, {"object", " o "}, {"binary", " bin "}, {"diskimage", " img vhd vdi "},
+    {"database", " db sqlite "}, {"font", " ttf otf sfn woff "}, {"flash", " swf "}, {"torrent", " torrent "},
+    {"rom", " nes gb gbc gba sfc "}, {"wad", " wad "}, {"model", " stl obj "},
+};
+
+static const char *const folders[] = {
+    "backup", "books", "code", "desktop", "documents", "download", "games", "git", "github", "linux",
+    "locked", "music", "pictures", "projects", "public", "script", "templates", "videos", "photo",
+};
+
+static const char *icon_name(const char *name, int dir)
+{
+    if (dir)
+    {
+        static char out[32];
+        for (size_t i = 0; i < sizeof(folders) / sizeof(folders[0]); i++)
+            if (!strcasecmp(name, folders[i]))
+            {
+                snprintf(out, sizeof(out), "folder-%s", folders[i]);
+                return out;
+            }
+        if (!strcasecmp(name, "Downloads"))
+            return "folder-download";
+        return "folder";
+    }
+    if (!strcasecmp(name, "Makefile"))
+        return "makefile";
+    if (!strcasecmp(name, "LICENSE"))
+        return "license";
+    if (!strncasecmp(name, "README", 6))
+        return "readme";
+    const char *ext = strrchr(name, '.');
+    if (!ext || strlen(ext) > 10)
+        return "file";
+    char key[16];
+    snprintf(key, sizeof(key), " %s ", ext + 1);
+    for (char *p = key; *p; p++)
+        *p = (char)tolower((unsigned char)*p);
+    for (size_t i = 0; i < sizeof(kinds) / sizeof(kinds[0]); i++)
+        if (strstr(kinds[i].exts, key))
+            return kinds[i].icon;
+    return "file";
 }
 
 static unsigned long hash(unsigned long h, const char *s)
@@ -78,7 +141,10 @@ void desktop_scan(const char *root)
     selected = -1;
 
     if (d)
-        rewinddir(d);
+    {
+        closedir(d);
+        d = opendir(desk);
+    }
     while (d && count < MAX_ITEMS && (de = readdir(d)))
     {
         if (de->d_name[0] == '.')
@@ -110,6 +176,8 @@ void desktop_scan(const char *root)
                 it->icon = icon_load("icons", icon);
         }
         if (!it->icon)
+            it->icon = icon_load("desktop", icon_name(it->name, it->dir));
+        if (!it->icon)
             it->icon = icon_load("desktop", it->dir ? "folder" : "file");
         count++;
     }
@@ -139,9 +207,20 @@ void desktop_draw(void)
             img_blit(items[i].icon, x + (CELL_W - 8 - ICON) / 2, y + 6, ICON, 255);
         char label[64];
         fit_text(label, sizeof(label), items[i].name, CELL_W - 12, 13);
-        bb_text_at(x + 5, y + ICON + 23, 13, 0x000000, label);
-        bb_text_at(x + 4, y + ICON + 22, 13, 0xFFFFFF, label);
+        int lx = x + (CELL_W - 8 - text_w_sz(label, 13)) / 2;
+        bb_text_at(lx + 1, y + ICON + 23, 13, 0x000000, label);
+        bb_text_at(lx, y + ICON + 22, 13, 0xFFFFFF, label);
     }
+}
+
+static void launch(const char *bin, const char *arg)
+{
+    char path[64];
+    snprintf(path, sizeof(path), "%s/bin/%s", drive, bin);
+    char *argv[3] = {path, (char *)arg, NULL};
+    int pid = zen_spawn(path, argv);
+    if (pid > 0)
+        zen_set_focus(pid);
 }
 
 static void open_item(const item_t *it)
@@ -189,4 +268,96 @@ int desktop_click(int px, int py)
         damage_all();
     }
     return hit >= 0;
+}
+
+static int item_at(int px, int py)
+{
+    int hit = -1;
+    for (int i = 0; i < count; i++)
+    {
+        int x, y;
+        cell(i, &x, &y);
+        if (px >= x && px < x + CELL_W - 8 && py >= y && py < y + CELL_H - 4)
+            hit = i;
+    }
+    return hit;
+}
+
+int desktop_context(int px, int py)
+{
+    selected = item_at(px, py);
+    damage_all();
+    return selected >= 0;
+}
+
+static void rescan(void)
+{
+    char root[sizeof(drive)];
+    snprintf(root, sizeof(root), "%s", drive);
+    signature = 0;
+    desktop_scan(root);
+}
+
+static void create(int dir)
+{
+    char path[192];
+    struct stat st;
+    for (int n = 1; n < 100; n++)
+    {
+        char suffix[8] = "";
+        if (n > 1)
+            snprintf(suffix, sizeof(suffix), " %d", n);
+        snprintf(path, sizeof(path), "%s/%s%s%s", desk, dir ? "New Folder" : "Untitled", suffix, dir ? "" : ".txt");
+        if (!stat(path, &st))
+            continue;
+        if (dir)
+            mkdir(path, 0755);
+        else
+        {
+            FILE *fp = fopen(path, "w");
+            if (fp)
+                fclose(fp);
+        }
+        break;
+    }
+    rescan();
+}
+
+void desktop_action(int action)
+{
+    int has = selected >= 0 && selected < count;
+    switch (action)
+    {
+    case CTX_OPEN:
+        if (has)
+            open_item(&items[selected]);
+        break;
+    case CTX_DELETE:
+        if (has)
+        {
+            if (items[selected].dir)
+                rmdir(items[selected].path);
+            else
+                unlink(items[selected].path);
+            rescan();
+        }
+        break;
+    case CTX_NEW_FOLDER:
+    case CTX_NEW_FILE:
+        create(action == CTX_NEW_FOLDER);
+        break;
+    case CTX_REFRESH:
+        rescan();
+        break;
+    case CTX_SHOW:
+    case CTX_FILES:
+        launch("shelf", desk);
+        break;
+    case CTX_TERMINAL:
+        launch("console", NULL);
+        break;
+    case CTX_SETTINGS:
+        launch("settings", NULL);
+        break;
+    }
 }

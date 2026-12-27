@@ -55,6 +55,7 @@
 #include "zicon.h"
 #include "stb_image_write.h"
 #include "harp_desktop.h"
+#include "harp_ctx.h"
 
 #define FONT_SIZE 14
 #define BASELINE(top) ((top) + FONT_SIZE)
@@ -1494,6 +1495,7 @@ int main(int argc, char *argv[])
     uint32_t prev_btn = 0;
     int prev_mx = -1, prev_my = -1;
     time_t clock_sec = 0;
+    int ctx_swallow = 0;
     int reap_tick = 0;
     int hover_slot = -1;
     while (1)
@@ -1508,7 +1510,7 @@ int main(int argc, char *argv[])
             int ed = 0;
             if (resize_win >= 0)
                 ed = resize_edges;
-            else if (!dragging && !menu_is_visible())
+            else if (!dragging && !menu_is_visible() && !ctx_is_open())
             {
                 int hw = win_at((int)mx, (int)my);
                 if (hw >= 0 && hw == focused_win)
@@ -1526,10 +1528,17 @@ int main(int argc, char *argv[])
         uint32_t mods = input_modifiers();
         int moved = ((int)mx != prev_mx || (int)my != prev_my);
         if (input_consume_super())
+        {
+            ctx_close();
             menu_toggle();
-        input_set_kbd_grab(menu_is_visible());
-        if (input_consume_esc() && menu_is_open())
-            menu_close();
+        }
+        input_set_kbd_grab(menu_is_visible() || ctx_is_open());
+        if (input_consume_esc())
+        {
+            ctx_close();
+            if (menu_is_open())
+                menu_close();
+        }
         int wheel = input_consume_wheel();
         if (wheel && menu_is_open())
             menu_scroll_by(wheel);
@@ -1577,12 +1586,40 @@ int main(int argc, char *argv[])
             }
             if (menu_is_open())
                 menu_hover((int)mx, (int)my);
+            if (ctx_is_open())
+                ctx_hover((int)mx, (int)my);
+        }
+        if ((btn & 4) && !(prev_btn & 4) && !menu_is_visible())
+        {
+            int x = (int)mx, y = (int)my;
+            int desktop = win_at(x, y) < 0 && y < dash_area_top() && screenshot_btn_at(x, y) < 0 &&
+                          start_btn_at(x, y) < 0 && launcher_btn_at(x, y) < 0 && dash_btn_at(x, y) < 0;
+            if (desktop)
+            {
+                ctx_open(x, y, desktop_context(x, y));
+                ctx_swallow = 1;
+            }
+            else
+                ctx_close();
         }
         if ((btn & 1) && !(prev_btn & 1))
         {
             drag_win = -1;
             int consumed = 0;
-            if (menu_is_visible())
+            if (ctx_is_open())
+            {
+                int action = ctx_click((int)mx, (int)my);
+                if (action == CTX_SCREENSHOT)
+                {
+                    compose_pending();
+                    save_screenshot();
+                }
+                else if (action != CTX_NONE)
+                    desktop_action(action);
+                ctx_swallow = 1;
+                consumed = 1;
+            }
+            else if (menu_is_visible())
             {
                 int app_idx = -1;
                 int res = menu_click((int)mx, (int)my, &app_idx);
@@ -1727,7 +1764,9 @@ int main(int argc, char *argv[])
             drag_win = -1;
             dragging = 0;
         }
-        int ui_block = menu_is_visible();
+        if (!btn)
+            ctx_swallow = 0;
+        int ui_block = menu_is_visible() || ctx_is_open() || ctx_swallow;
         int cw = ui_block ? -1
                           : ((captured_win >= 0 && windows[captured_win].active && !windows[captured_win].minimized)
                                  ? captured_win
