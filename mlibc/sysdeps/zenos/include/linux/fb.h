@@ -3,6 +3,7 @@
 #define _LINUX_FB_H
 
 #include <stddef.h>
+#include <stdint.h>
 #include <asm/ioctl.h>
 
 /* Definitions of frame buffers						*/

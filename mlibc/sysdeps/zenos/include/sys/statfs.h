@@ -22,7 +22,8 @@ struct statfs {
 	long f_spare[4];
 };
 
-typedef struct statfs statfs64;
+#define statfs64 statfs
+#define fstatfs64 fstatfs
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,7 +31,6 @@ extern "C" {
 
 int statfs(const char *path, struct statfs *buf);
 int fstatfs(int fd, struct statfs *buf);
-int fstatfs64(int fd, statfs64 *buf);
 
 #ifdef __cplusplus
 }

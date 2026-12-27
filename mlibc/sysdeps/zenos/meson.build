@@ -96,13 +96,18 @@ if not no_headers
 
 	install_headers(
 		'include/linux/fb.h',
+		'include/linux/fs.h',
 		'include/linux/input.h',
+		'include/linux/kd.h',
 		'include/linux/types.h',
 		subdir: 'linux'
 	)
 
 	install_headers(
 		'include/sys/ioctl.h',
+		'include/sys/sendfile.h',
+		'include/sys/inotify.h',
+		'include/sys/mount.h',
 		'include/sys/prctl.h',
 		'include/sys/reboot.h',
 		'include/sys/statfs.h',

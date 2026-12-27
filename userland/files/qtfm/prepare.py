@@ -48,7 +48,9 @@ for d in ('libfm', 'fm/src'):
         t = re.sub(r'QtConcurrent::run\(\s*(\w+)\s*,\s*(&[\w:]+)', r'QtConcurrent::run(\2, \1', t)
         if f.endswith('.h') and '#pragma once' not in t and not re.search(r'#ifndef \w+\s+#define', t):
             t = '#pragma once\n' + t
-        for a, b in (('Qt::MidButton', 'Qt::MiddleButton'), ('setFilterRegExp(', 'setFilterRegularExpression('),
+        for a, b in (('SIGNAL(mapped(QString))', 'SIGNAL(mappedString(QString))'),
+                     ('connect(pathEdit, SIGNAL(activated(QString))', 'connect(pathEdit, SIGNAL(textActivated(QString))'),
+                     ('Qt::MidButton', 'Qt::MiddleButton'), ('setFilterRegExp(', 'setFilterRegularExpression('),
                      ('QString(count)', 'QString(QChar(count))'), ('openInApp(filePath, ""', 'openInApp(QFileInfo(filePath), ""'),
                      ('curIndex = modelList->filePath(modelView->mapToSource(listSelectionModel->currentIndex()));',
                       'curIndex = QFileInfo(modelList->filePath(modelView->mapToSource(listSelectionModel->currentIndex())));'),

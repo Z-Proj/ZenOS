@@ -71,7 +71,7 @@ public:
         if (!hw)
             return false;
         harp_set_resizable(hw, 480, 320);
-        QFbScreen::initialize();
+        QFbScreen::initializeCompositor();
         QObject::connect(&timer, &QTimer::timeout, [this] { poll(); });
         timer.start(8);
         return true;

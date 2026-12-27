@@ -1,3 +1,7 @@
+if(NOT HARP_USERLAND)
+    return()
+endif()
+
 qt_internal_add_plugin(QHarpIntegrationPlugin
     OUTPUT_NAME qharp
     PLUGIN_TYPE platforms

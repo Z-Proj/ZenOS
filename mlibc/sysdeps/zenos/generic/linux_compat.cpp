@@ -74,8 +74,9 @@ extern "C" int fstatfs(int fd, struct statfs *buf) {
 	return 0;
 }
 
-extern "C" int fstatfs64(int fd, statfs64 *buf) {
-	return fstatfs(fd, reinterpret_cast<struct statfs *>(buf));
+#undef fstatfs64
+extern "C" int fstatfs64(int fd, struct statfs *buf) {
+	return fstatfs(fd, buf);
 }
 
 extern "C" int prctl(int option, ...) {
@@ -207,4 +208,29 @@ extern "C" long syscall(long number, ...) {
 		return -1;
 	}
 	return ret;
+}
+
+extern "C" ssize_t sendfile(int, int, off_t *, size_t) {
+	errno = ENOSYS;
+	return -1;
+}
+
+extern "C" int inotify_init() {
+	errno = ENOSYS;
+	return -1;
+}
+
+extern "C" int inotify_init1(int) {
+	errno = ENOSYS;
+	return -1;
+}
+
+extern "C" int inotify_add_watch(int, const char *, uint32_t) {
+	errno = ENOSYS;
+	return -1;
+}
+
+extern "C" int inotify_rm_watch(int, int) {
+	errno = ENOSYS;
+	return -1;
 }

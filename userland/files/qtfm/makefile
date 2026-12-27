@@ -30,3 +30,10 @@ install: all
 	llvm-strip -o $(WORK)/qtfm $(BIN)
 	$(VHD_MAN) $(VHD) delete /bin/qtfm || true
 	$(VHD_MAN) $(VHD) import $(WORK)/qtfm /bin/qtfm
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
+	for n in libglib-2.0.so.0 libgthread-2.0.so.0 libintl.so.8; do \
+		llvm-strip -o $(WORK)/stripped $(USR)/lib/$$n || exit 1; \
+		$(VHD_MAN) $(VHD) delete /usr/lib/$$n || true; \
+		$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/lib/$$n || exit 1; \
+	done
