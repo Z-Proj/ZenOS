@@ -15,6 +15,7 @@
 
 #include "../../drv/net/net.h"
 #include "fd.h"
+#include "fsx.h"
 #include "mem.h"
 #include "shm.h"
 #include "eventfd.h"
@@ -61,6 +62,18 @@ int fd_alloc_from(fd_table_t *t, int minfd)
 static void fd_close_entry(fd_entry_t *e)
 {
     if (!e->used) return;
+
+    if (e->type == FD_FILE && e->file && e->file->refcount <= 1) {
+        fsx_lock_release(e->file, 0, 0, 1);
+        if (e->file->opath) kfree(e->file->opath);
+        e->file->opath = NULL;
+    } else if (e->type == FD_DIR && e->dir && e->dir->refcount <= 1) {
+        fsx_lock_release(e->dir, 0, 0, 1);
+        if (e->dir->opath) kfree(e->dir->opath);
+        e->dir->opath = NULL;
+    } else if (e->type == FD_INOTIFY && e->inotify) {
+        inotify_release(e->inotify);
+    }
 
     if (e->type == FD_FILE) {
         if (e->file) {
@@ -190,6 +203,9 @@ int fd_entry_clone(fd_entry_t *dst, const fd_entry_t *src, int inherit_cloexec)
             return -1;
         dst->epoll = src->epoll;
         epoll_obj_retain(dst->epoll);
+    } else if (src->type == FD_INOTIFY) {
+        dst->inotify = src->inotify;
+        inotify_retain(dst->inotify);
     } else if (src->type == FD_SHM) {
         if (!src->shm)
             return -1;
@@ -234,6 +250,7 @@ void fd_table_close_cloexec(fd_table_t *t)
 void fd_table_close_all(fd_table_t *t)
 {
     if (!t) return;
+    fsx_lock_release(t, 0, 0, 1);
     for (int i = 0; i < TASK_MAX_FDS; i++)
         if (t->entries[i].used)
             fd_close_entry(&t->entries[i]);
@@ -242,6 +259,9 @@ void fd_table_close_all(fd_table_t *t)
 int fd_close(fd_table_t *t, int fd)
 {
     if (!t || fd < 0 || fd >= TASK_MAX_FDS) return -1;
-    fd_close_entry(&t->entries[fd]);
+    fd_entry_t *e = &t->entries[fd];
+    if (e->used && e->type == FD_FILE && e->file)
+        fsx_lock_release(t, e->file->devid, e->file->ino, 0);
+    fd_close_entry(e);
     return 0;
 }

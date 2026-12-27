@@ -5,7 +5,7 @@ SDL_PREFIX := $(SDL_DIR)/prefix
 SDL_LIB := $(SDL_PREFIX)/lib/libSDL2.a
 SDL_TOOLCHAIN ?= $(SDL_USERLAND)/toolchain/zenos.cmake
 
-$(SDL_LIB): $(SDL_USERLAND)/files/lite-xl/zen/harpvideo.c $(SDL_USERLAND)/files/lite-xl/zen/harpaudio.c
+$(SDL_LIB): $(SDL_USERLAND)/files/lite-xl/zen/harpvideo.c $(SDL_USERLAND)/files/lite-xl/zen/harpaudio.c $(SDL_USERLAND)/include/harp_api.h
 	rm -rf $(SDL_DIR)
 	git clone -q --depth 1 -b release-2.30.11 https://github.com/libsdl-org/SDL $(SDL_DIR)/src
 	cp $< $(SDL_DIR)/src/src/video/dummy/SDL_nullvideo.c

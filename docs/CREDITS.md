@@ -64,12 +64,14 @@
 - [libdxfrw](https://github.com/solvespace/libdxfrw) and [mimalloc](https://github.com/microsoft/mimalloc) — Used by SolveSpace.
 - [doomgeneric](https://github.com/ozkl/doomgeneric) — Platform layer used by the DOOM port.
 - [NanoSVG](https://github.com/memononen/nanosvg) — Single header SVG parser
+- [Qt 6 (qtbase, qtsvg)](https://github.com/qt/qtbase) — Application framework
 
 ### Data and Firmware:
 
 - [Qwen2.5](https://github.com/QwenLM/Qwen2.5) — The default model NqM runs.
 - [keycodemapdb](https://github.com/qemu/keycodemapdb) and [SeaBIOS](https://www.seabios.org) — Keyboard maps and firmware used by QEMU.
 - [CelestiaContent](https://github.com/CelestiaProject/CelestiaContent) — Data used by Celestia.
+- [Fluent Icon Theme](https://github.com/vinceliuice/Fluent-icon-theme) — Icons used by QtFM.
 
 ### Build Tools:
 
@@ -120,3 +122,4 @@
 - [MilkyTracker](https://github.com/milkytracker/MilkyTracker) — Music tracker
 - [QEMU](https://www.qemu.org) — x86_64 machine emulator you all know
 - [Heimer](https://github.com/juzzlin/Heimer) — App for creating mind maps and other suitable diagrams
+- [QtFM](https://github.com/rodlie/qtfm) — Lightweight Qt file manager.

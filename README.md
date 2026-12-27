@@ -75,7 +75,7 @@
 
 ###### All run on the [mlibc](https://github.com/managarm/mlibc) C library.
 
-- **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), Shelf (file manager), Settings, Process Manager, System Info, clock
+- **Desktop** - [Harp](https://github.com/Z-Proj/ZenOS/blob/main/userland/files/harp/harp_main.c) (custom compositor and server for Zen), Console (terminal emulator), [QtFM](https://github.com/rodlie/qtfm) (file manager), Settings, Process Manager, System Info, clock
 - **Productivity & Graphics** - Vault (archive manager for zip, tar, tar.gz, tgz), Typer (text editor), Ink (paint), Glance (image viewer), svgview, Calculator, [Lite XL](https://github.com/lite-xl/lite-xl) (code editor), [Kilo](https://github.com/antirez/kilo), [MuPDF](https://github.com/ArtifexSoftware/mupdf), [MPV](https://github.com/mpv-player/mpv), [Heimer](https://github.com/juzzlin/Heimer)
 - **Games & Emulation** - [DOOM](https://github.com/ozkl/doomgeneric), Quake, [ClassiCube](https://www.classicube.net), [GB](https://github.com/deltabeard/peanut-gb), [rv32ima](https://github.com/cnlohr/mini-rv32ima), [Puzzles](https://www.chiark.greenend.org.uk/~sgtatham/puzzles/)
 - **Local AI** - [NqM](https://github.com/Rishies2010/NqM)
@@ -89,7 +89,7 @@
 - **Assembler & Binary Tools** - [NASM](https://github.com/netwide-assembler/nasm) (nasm, ndisasm), LLVM (llvm-ar, llvm-nm, llvm-objcopy, llvm-objdump, llvm-readobj)
 - **Scripting & Data** - [Lua 5.5.0](https://www.lua.org/), [MicroPython](https://micropython.org/), [QuickJS](https://bellard.org/quickjs/), [SQLite](https://sqlite.org/), [GNU Make](https://www.gnu.org/software/make/), [Git](https://git-scm.com) (HTTPS clone and fetch)
 - **Networking** - Surf (on [WPE WebKit](https://wpewebkit.org/)), [NetSurf](https://www.netsurf-browser.org/), curl, wget (HTTPS via OpenSSL), zen package manager, ping
-- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, SDL2, libc++, GStreamer, WPE WebKit, libsoup, Mesa (llvmpipe), SQLite, OpenSSL.
+- **Ported Libraries** - Pixman, FreeType, HarfBuzz, ICU, GLib (with libffi, libiconv, PCRE2, zlib), libxml2, libxslt, libpng, libjpeg-turbo, libwebp, Brotli, WOFF2, SDL2, [Qt 6](https://www.qt.io), libc++, GStreamer, WPE WebKit, libsoup, Mesa (llvmpipe), SQLite, OpenSSL.
 - **System** - init, poweroff / reboot, install_zen (disk installer)
 
 

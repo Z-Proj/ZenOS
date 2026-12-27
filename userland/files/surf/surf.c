@@ -12,7 +12,7 @@
 #include "../../userlib.h"
 #include "nk_harp.h"
 #include "zicon_nk.h"
-#include "shelf_dialog.h"
+#include "qtfm_dialog.h"
 
 #define WIN_W 900
 #define WIN_H 600
@@ -48,7 +48,7 @@ static WebKitWebView *web;
 static WPEView *view;
 static WPEDisplay *display;
 static WebKitNetworkSession *session;
-static shelf_dialog_t dialog;
+static qtfm_dialog_t dialog;
 static WebKitDownload *ask_download, *active_download;
 static WebKitFileChooserRequest *ask_files;
 static char url[1024] = HOME;
@@ -222,7 +222,7 @@ static gboolean on_destination(WebKitDownload *d, const char *name, gpointer dat
 {
     if (ask_download || ask_files)
         return FALSE;
-    if (shelf_dialog_start(&dialog, "--save", "Save file", "/", NULL, name, NULL))
+    if (qtfm_dialog_start(&dialog, "--save", "Save file", "/", NULL, name, NULL))
         return FALSE;
     ask_download = g_object_ref(d);
     return TRUE;
@@ -248,7 +248,7 @@ static gboolean on_policy(WebKitWebView *v, WebKitPolicyDecision *decision, WebK
 
 static gboolean on_file_chooser(WebKitWebView *v, WebKitFileChooserRequest *request, gpointer data)
 {
-    if (ask_download || ask_files || shelf_dialog_start(&dialog, "--open", "Choose file", "/", NULL, NULL, NULL))
+    if (ask_download || ask_files || qtfm_dialog_start(&dialog, "--open", "Choose file", "/", NULL, NULL, NULL))
         webkit_file_chooser_request_cancel(request);
     else
         ask_files = g_object_ref(request);
@@ -257,10 +257,10 @@ static gboolean on_file_chooser(WebKitWebView *v, WebKitFileChooserRequest *requ
 
 static void poll_dialog(void)
 {
-    char path[SHELF_PATH_MAX] = "";
+    char path[QTFM_PATH_MAX] = "";
     if (!ask_download && !ask_files)
         return;
-    int r = shelf_dialog_poll(&dialog, path, sizeof(path));
+    int r = qtfm_dialog_poll(&dialog, path, sizeof(path));
     if (r < 0)
         return;
     path[strcspn(path, "\r\n")] = 0;

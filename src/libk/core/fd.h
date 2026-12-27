@@ -41,6 +41,7 @@ typedef enum
     FD_SHM,
     FD_EVENTFD,
     FD_EPOLL,
+    FD_INOTIFY,
 } fd_type_t;
 
 #define PTY_BUF_SIZE 8192
@@ -97,6 +98,7 @@ typedef struct
     uint32_t devid;
     const struct vfs_file_ops *fops;
     void *priv;
+    char *opath;
 } fd_file_t;
 
 typedef struct vfs_attr
@@ -154,6 +156,7 @@ typedef struct fd_dir
     char drel[64];
     uint32_t ino;
     uint32_t devid;
+    char *opath;
     int (*vnext)(struct fd_dir *d, char *name_out, int *is_dir_out);
     void *priv;
     void (*release)(struct fd_dir *d);
@@ -182,6 +185,7 @@ typedef struct
         struct shm_obj *shm;
         struct eventfd_obj *eventfd;
         struct epoll_obj *epoll;
+        struct inotify_obj *inotify;
         int stdio_fd;
     };
 } fd_entry_t;

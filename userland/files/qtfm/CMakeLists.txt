@@ -12,7 +12,7 @@ file(GLOB LIB_SOURCES ${L}/*.cpp ${L}/*.h)
 list(FILTER LIB_SOURCES EXCLUDE REGEX "(disks|udisks2)\\.")
 file(GLOB APP_SOURCES ${F}/*.cpp ${F}/*.h)
 
-add_executable(qtfm ${LIB_SOURCES} ${APP_SOURCES}
+add_executable(qtfm ${LIB_SOURCES} ${APP_SOURCES} zendialog.cpp
     ${QTFM_SRC}/share/qtfm.qrc ${QTFM_SRC}/zen/zen.qrc)
 target_include_directories(qtfm PRIVATE ${L} ${F})
 target_compile_definitions(qtfm PRIVATE APP="qtfm" APP_NAME="Files" APP_VERSION="6.2.1" NO_DBUS NO_UDISKS)

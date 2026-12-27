@@ -1032,7 +1032,6 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/classicube;0x191970;MC;;ClassiCube;1;ClassiCube\n", drive_root);
     fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;0;Netsurf\n", drive_root);
     fprintf(fp, "%s/bin/surf;0x2D7FF9;SRF;;Surf;1;Surf\n", drive_root);
-    fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
     fprintf(fp, "%s/bin/qtfm;0xE0A030;FM;;Files;1;Files\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;1;Calculator\n", drive_root);
     fprintf(fp, "%s/bin/calendar;0x2D6CDF;CAL;;Calendar;1;Calendar\n", drive_root);
@@ -1337,7 +1336,7 @@ static void reap_dead_windows(void)
     {
         if (!windows[i].active)
             continue;
-        if (task_alive(windows[i].pid))
+        if (task_alive(windows[i].pid & 0xFFFFFFu))
             continue;
         wm_close_window(i);
         changed = 1;

@@ -9,7 +9,7 @@
 #include "../../userlib.h"
 #include "nk_harp.h"
 #include "zicon_nk.h"
-#include "shelf_dialog.h"
+#include "qtfm_dialog.h"
 #include "vault_core.h"
 
 #define WIN_W 740
@@ -28,7 +28,7 @@ static int filter_len;
 static char last_filter[64];
 static char status[320] = "Open an archive (.zip, .tar, .tar.gz, .tgz) or create a new zip.";
 
-static shelf_dialog_t dlg;
+static qtfm_dialog_t dlg;
 static int dlg_kind = DLG_NONE;
 static char pending_dir[512];
 
@@ -340,21 +340,21 @@ static void start_dialog(int kind)
     switch (kind)
     {
     case DLG_OPEN:
-        shelf_dialog_start(&dlg, "--open", "Open archive", start, ".zip;.tar;.tgz;.gz", NULL, NULL);
+        qtfm_dialog_start(&dlg, "--open", "Open archive", start, ".zip;.tar;.tgz;.gz", NULL, NULL);
         break;
     case DLG_NEW_DIR:
-        shelf_dialog_start(&dlg, "--folder", "Choose a folder to compress", start, NULL, NULL, NULL);
+        qtfm_dialog_start(&dlg, "--folder", "Choose a folder to compress", start, NULL, NULL, NULL);
         break;
     case DLG_NEW_SAVE:
     {
         char name[160];
         snprintf(name, sizeof(name), "%s.zip", base_of(pending_dir)[0] ? base_of(pending_dir) : "archive");
         dir_of(pending_dir, dir, sizeof(dir));
-        shelf_dialog_start(&dlg, "--save", "Save zip as", dir, ".zip", name, NULL);
+        qtfm_dialog_start(&dlg, "--save", "Save zip as", dir, ".zip", name, NULL);
         break;
     }
     default:
-        shelf_dialog_start(&dlg, "--folder", "Extract to folder", start, NULL, NULL, NULL);
+        qtfm_dialog_start(&dlg, "--folder", "Extract to folder", start, NULL, NULL, NULL);
         break;
     }
     dlg_kind = kind;
@@ -367,7 +367,7 @@ static void poll_dialog(void)
     int kind = dlg_kind;
     if (!dlg.pid)
         return;
-    rc = shelf_dialog_poll(&dlg, res, sizeof(res));
+    rc = qtfm_dialog_poll(&dlg, res, sizeof(res));
     if (rc < 0)
         return;
     dlg_kind = DLG_NONE;

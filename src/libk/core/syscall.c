@@ -39,6 +39,7 @@
 #include "shm.h"
 #include "eventfd.h"
 #include "epoll.h"
+#include "fsx.h"
 #include "socket.h"
 #include "unix_sock.h"
 
@@ -339,6 +340,9 @@ static int poll_entry_once(task_t *task, pollfd_t *pfd)
     fd_entry_t *e = &task->fd_table->entries[pfd->fd];
     switch (e->type)
     {
+    case FD_INOTIFY:
+        pfd->revents = inotify_readable(e->inotify) ? (pfd->events & ZEN_POLLIN) : 0;
+        break;
     case FD_FILE:
     case FD_SHM:
         pfd->revents = pfd->events & (ZEN_POLLIN | ZEN_POLLOUT);
@@ -508,7 +512,7 @@ static int epoll_type_ok(int type)
 {
     return type == FD_STDIO || type == FD_PIPE_READ || type == FD_PIPE_WRITE || type == FD_PTY_MASTER ||
            type == FD_PTY_SLAVE || type == FD_UNIX_SOCK || type == FD_INET_SOCK || type == FD_EVENTFD ||
-           type == FD_DEV;
+           type == FD_DEV || type == FD_INOTIFY;
 }
 
 static zsock_t *inet_sock_from_fd(int fd)
@@ -1617,6 +1621,271 @@ static void stat_from_attr(stat_t *st, const vfs_attr_t *a, uint32_t dev)
     st->st_ctime = a->mtime;
 }
 
+static fd_entry_t *fsx_entry(int fd)
+{
+    task_t *cur = sched_current_task();
+    if (!cur || !cur->fd_table || fd < 0 || fd >= TASK_MAX_FDS || !cur->fd_table->entries[fd].used)
+        return NULL;
+    return &cur->fd_table->entries[fd];
+}
+
+static const char *fsx_path(int fd)
+{
+    fd_entry_t *e = fsx_entry(fd);
+    if (e && e->type == FD_FILE && e->file)
+        return e->file->opath;
+    if (e && e->type == FD_DIR && e->dir)
+        return e->dir->opath;
+    return NULL;
+}
+
+static int fsx_wait_lock(const fsx_lock_t *req, int wait)
+{
+    for (;;)
+    {
+        int r = fsx_lock_apply(req);
+        if (r != -11 || !wait)
+            return r;
+        if (signal_interrupts(sched_current_task()))
+            return -4;
+        sched_yield();
+    }
+}
+
+static int sys_flock(int fd, int op)
+{
+    fd_entry_t *e = fsx_entry(fd);
+    if (!e)
+        return -9;
+    fsx_lock_t req = {.start = 0, .end = INT64_MAX};
+    if (e->type == FD_FILE && e->file)
+    {
+        req.owner = e->file;
+        req.dev = e->file->devid;
+        req.ino = e->file->ino;
+    }
+    else if (e->type == FD_DIR && e->dir)
+    {
+        req.owner = e->dir;
+        req.dev = e->dir->devid;
+        req.ino = e->dir->ino;
+    }
+    else
+        return -22;
+    switch (op & ~4)
+    {
+    case 1: req.type = FSX_RD; break;
+    case 2: req.type = FSX_WR; break;
+    case 8: req.type = FSX_UN; break;
+    default: return -22;
+    }
+    return fsx_wait_lock(&req, !(op & 4));
+}
+
+typedef struct
+{
+    short type;
+    short whence;
+    int64_t start;
+    int64_t len;
+    int pid;
+} fsx_uflock_t;
+
+static int sys_fcntl_lock(int fd, int cmd, fsx_uflock_t *u)
+{
+    fd_entry_t *e = fsx_entry(fd);
+    if (!e || e->type != FD_FILE || !e->file)
+        return -9;
+    if (!u || u->type < FSX_RD || u->type > FSX_UN || u->whence < 0 || u->whence > 2)
+        return -22;
+    int64_t base = 0;
+    if (u->whence)
+    {
+        int64_t cur = vfs_lseek_entry(e, 0, 1);
+        base = u->whence == 1 ? cur : vfs_lseek_entry(e, 0, 2);
+        vfs_lseek_entry(e, (int32_t)cur, 0);
+    }
+    int64_t start = base + u->start;
+    int64_t end = u->len ? start + u->len - 1 : INT64_MAX;
+    if (u->len < 0)
+    {
+        end = start - 1;
+        start += u->len;
+    }
+    if (start < 0)
+        return -22;
+    task_t *cur = sched_current_task();
+    fsx_lock_t req = {.owner = cur->fd_table, .dev = e->file->devid, .ino = e->file->ino,
+                      .start = start, .end = end, .pid = (int)task_tgid(cur), .type = u->type, .posix = 1};
+    if (cmd != 0)
+        return fsx_wait_lock(&req, cmd == 2);
+    fsx_lock_t c;
+    if (!fsx_lock_test(&req, &c))
+    {
+        u->type = FSX_UN;
+        return 0;
+    }
+    u->type = c.type;
+    u->whence = 0;
+    u->start = c.start;
+    u->len = c.end == INT64_MAX ? 0 : c.end - c.start + 1;
+    u->pid = c.pid;
+    return 0;
+}
+
+static int64_t sys_sendfile(int out, int in, int64_t *offset, uint64_t count, uint64_t frame_ptr)
+{
+    fd_entry_t *ie = fsx_entry(in);
+    if (!ie || !fsx_entry(out))
+        return -9;
+    if (ie->type != FD_FILE && ie->type != FD_SHM)
+        return -22;
+    int64_t saved = vfs_lseek_entry(ie, 0, 1);
+    int64_t pos = offset ? *offset : saved;
+    if (pos < 0 || pos > INT32_MAX)
+        return -22;
+    uint8_t *buf = kmalloc(4096);
+    if (!buf)
+        return -12;
+    int64_t total = 0, err = 0;
+    while ((uint64_t)total < count)
+    {
+        uint64_t chunk = count - total < 4096 ? count - total : 4096;
+        vfs_lseek_entry(ie, (int32_t)pos, 0);
+        int64_t r = (int64_t)syscall_dispatch(SYSCALL_READ, in, (uint64_t)buf, chunk, 0, 0, frame_ptr);
+        if (r <= 0)
+        {
+            err = r;
+            break;
+        }
+        int64_t w = (int64_t)syscall_dispatch(SYSCALL_WRITE, out, (uint64_t)buf, r, 0, 0, frame_ptr);
+        if (w <= 0)
+        {
+            err = w;
+            break;
+        }
+        pos += w;
+        total += w;
+        if (w < r)
+            break;
+    }
+    kfree(buf);
+    vfs_lseek_entry(ie, (int32_t)(offset ? saved : pos), 0);
+    if (offset)
+        *offset = pos;
+    return total ? total : err;
+}
+
+static int sys_inotify_init(int flags)
+{
+    task_t *cur = sched_current_task();
+    if (!cur || !cur->fd_table)
+        return -9;
+    if (flags & ~(04000 | 02000000))
+        return -22;
+    int fd = fd_alloc(cur->fd_table);
+    if (fd < 0)
+        return -24;
+    struct inotify_obj *o = inotify_create();
+    if (!o)
+        return -12;
+    fd_entry_t *e = &cur->fd_table->entries[fd];
+    memset(e, 0, sizeof(*e));
+    e->type = FD_INOTIFY;
+    e->inotify = o;
+    e->nonblock = !!(flags & 04000);
+    e->cloexec = !!(flags & 02000000);
+    e->used = 1;
+    return fd;
+}
+
+typedef struct
+{
+    uint32_t mask;
+    uint32_t mask2;
+    char path[512];
+    char path2[512];
+} fsx_event_t;
+
+static fsx_event_t *fsx_pre(uint64_t num, uint64_t a1, uint64_t a2)
+{
+    if (!inotify_active())
+        return NULL;
+    const char *p = NULL, *p2 = NULL;
+    uint32_t m = 0, m2 = 0;
+    switch (num)
+    {
+    case SYSCALL_OPEN:
+        p = (const char *)a1;
+        m = IN_OPEN;
+        if (p && (a2 & 0x40) && vfs_stat(p) < 0)
+            m2 = IN_CREATE;
+        else if (a2 & 0x200)
+            m2 = IN_MODIFY;
+        break;
+    case SYSCALL_CREATE: p = (const char *)a1; m = IN_CREATE; break;
+    case SYSCALL_MKDIR: p = (const char *)a1; m = IN_CREATE | IN_ISDIR; break;
+    case SYSCALL_DELETE: p = (const char *)a1; m = IN_DELETE; break;
+    case SYSCALL_RMDIR: p = (const char *)a1; m = IN_DELETE | IN_ISDIR; break;
+    case SYSCALL_CHMOD:
+    case SYSCALL_CHOWN:
+    case SYSCALL_UTIME: p = (const char *)a1; m = IN_ATTRIB; break;
+    case SYSCALL_SYMLINK:
+    case SYSCALL_LINK: p = (const char *)a2; m = IN_CREATE; break;
+    case SYSCALL_RENAME:
+        p = (const char *)a1;
+        p2 = (const char *)a2;
+        m = IN_MOVED_FROM;
+        m2 = IN_MOVED_TO;
+        break;
+    case SYSCALL_WRITE:
+    case SYSCALL_FTRUNCATE: p = fsx_path((int)a1); m = IN_MODIFY; break;
+    case SYSCALL_CLOSE:
+    {
+        p = fsx_path((int)a1);
+        fd_entry_t *e = fsx_entry((int)a1);
+        if (p)
+            m = e->type == FD_FILE && (e->file->flags & 3) ? IN_CLOSE_WRITE : IN_CLOSE_NOWRITE;
+        break;
+    }
+    }
+    if (!p || !m)
+        return NULL;
+    fsx_event_t *ev = kmalloc(sizeof(*ev));
+    if (!ev)
+        return NULL;
+    ev->mask = m;
+    ev->mask2 = m2;
+    vfs_resolve_abs(p, ev->path, sizeof(ev->path));
+    ev->path2[0] = '\0';
+    if (p2)
+        vfs_resolve_abs(p2, ev->path2, sizeof(ev->path2));
+    return ev;
+}
+
+static void fsx_post(uint64_t num, fsx_event_t *ev, int64_t ret)
+{
+    static uint32_t cookie;
+    if (ret >= 0)
+    {
+        if (num == SYSCALL_RENAME)
+        {
+            uint32_t c = __atomic_add_fetch(&cookie, 1, __ATOMIC_SEQ_CST);
+            inotify_emit(ev->path, ev->mask, c);
+            inotify_emit(ev->path2, ev->mask2, c);
+        }
+        else if (num == SYSCALL_OPEN)
+        {
+            if (ev->mask2)
+                inotify_emit(ev->path, ev->mask2, 0);
+            inotify_emit(ev->path, ev->mask, 0);
+        }
+        else
+            inotify_emit(ev->path, ev->mask, 0);
+    }
+    kfree(ev);
+}
+
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
 {
     uint64_t ret;
@@ -1629,7 +1898,12 @@ uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t ar
         spinlock_release_irqrestore(&user_vm_lock, fl);
     }
     else
+    {
+        fsx_event_t *ev = fsx_pre(num, arg1, arg2);
         ret = syscall_dispatch(num, arg1, arg2, arg3, arg4, arg5, frame_ptr);
+        if (ev)
+            fsx_post(num, ev, (int64_t)ret);
+    }
     if (num != SYSCALL_SIGRETURN && frame_ptr)
     {
         task_t *cur = sched_current_task();
@@ -1777,6 +2051,57 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         speaker_pause();
         return 0;
 
+    case SYSCALL_FCHDIR:
+    {
+        fd_entry_t *e = fsx_entry((int)arg1);
+        if (!e)
+            return -9;
+        if (e->type != FD_DIR || !e->dir || !e->dir->opath)
+            return -20;
+        return vfs_chdir(e->dir->opath) == 0 ? 0 : -2;
+    }
+
+    case SYSCALL_FLOCK:
+        return sys_flock((int)arg1, (int)arg2);
+
+    case SYSCALL_FCNTL_LOCK:
+        return sys_fcntl_lock((int)arg1, (int)arg2, (fsx_uflock_t *)arg3);
+
+    case SYSCALL_SENDFILE:
+        return sys_sendfile((int)arg1, (int)arg2, (int64_t *)arg3, arg4, frame_ptr);
+
+    case SYSCALL_INOTIFY_INIT:
+        return sys_inotify_init((int)arg1);
+
+    case SYSCALL_INOTIFY_ADD:
+    case SYSCALL_INOTIFY_RM:
+    {
+        fd_entry_t *e = fsx_entry((int)arg1);
+        if (!e)
+            return -9;
+        if (e->type != FD_INOTIFY)
+            return -22;
+        if (num == SYSCALL_INOTIFY_RM)
+            return inotify_remove(e->inotify, (int)arg2);
+        const char *path = (const char *)arg2;
+        uint32_t mask = (uint32_t)arg3;
+        if (!path || !(mask & 0xfff))
+            return -22;
+        if (vfs_stat(path) < 0)
+            return -2;
+        char abs[512];
+        vfs_resolve_abs(path, abs, sizeof(abs));
+        if (mask & IN_ONLYDIR)
+        {
+            fd_entry_t tmp;
+            memset(&tmp, 0, sizeof(tmp));
+            if (vfs_opendir_entry(abs, &tmp) < 0)
+                return -20;
+            vfs_closedir_entry(&tmp);
+        }
+        return inotify_add(e->inotify, abs, mask);
+    }
+
     case SYSCALL_OPEN:
     {
         const char *filename = (const char *)arg1;
@@ -1863,6 +2188,18 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             if (e->stdio_fd == 0)
                 return console_read_fallback(buffer, size);
             return -9;
+        }
+        if (e->type == FD_INOTIFY)
+        {
+            for (;;)
+            {
+                int n = inotify_read(e->inotify, buffer, size);
+                if (n != -11 || e->nonblock)
+                    return n;
+                if (signal_interrupts(cur))
+                    return -4;
+                sched_yield();
+            }
         }
         if (e->type == FD_PTY_SLAVE)
         {

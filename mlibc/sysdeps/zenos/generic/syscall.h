@@ -197,6 +197,14 @@ struct zenos_sysinfo {
 	uint32_t mem_unit;
 };
 
+#define ZENOS_SYSCALL_FCHDIR 145
+#define ZENOS_SYSCALL_FLOCK 146
+#define ZENOS_SYSCALL_FCNTL_LOCK 147
+#define ZENOS_SYSCALL_SENDFILE 148
+#define ZENOS_SYSCALL_INOTIFY_INIT 149
+#define ZENOS_SYSCALL_INOTIFY_ADD 150
+#define ZENOS_SYSCALL_INOTIFY_RM 151
+
 static inline long zenos_do_syscall0(long num) {
 	long ret;
 	asm volatile("syscall"

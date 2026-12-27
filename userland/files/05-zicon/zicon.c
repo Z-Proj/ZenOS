@@ -52,7 +52,7 @@ static const zicon_alias_t g_aliases[] = {
     {"mkdir", "folder-plus"}, {"mv", "folder-arrow-right"}, {"netsurf", "globe"}, {"nqm", "package"},
     {"ping", "signal"}, {"primes", "table"}, {"ps", "layers"}, {"pwd", "map-pin"},
     {"rename", "pencil"}, {"rm", "trash"}, {"rmdir", "folder-x"}, {"rv32ima", "devices"},
-    {"sfx", "music"}, {"shelf", "folder"}, {"shell", "terminal"}, {"sleep", "hourglass"},
+    {"sfx", "music"}, {"qtfm", "folder"}, {"shell", "terminal"}, {"sleep", "hourglass"},
     {"smlrc", "code"}, {"stat", "info"}, {"sysinfo", "gauge"}, {"time", "stopwatch"},
     {"touch", "file-plus"}, {"typer", "type"}, {"uname", "info"}, {"vault", "archive"}, {"wc", "list-ordered"},
     {"wget", "download"}, {"yes", "check"}, {"zen", "sparkles"},

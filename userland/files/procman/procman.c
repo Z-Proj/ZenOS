@@ -637,7 +637,7 @@ static void actions_body(nk_harp_t *nh, const proc_t *p)
         char *slash = strrchr(dir, '/');
         if (slash) {
             slash[slash == dir] = 0;
-            char *argv[] = {(char *)"/bin/shelf", dir, NULL};
+            char *argv[] = {(char *)"/bin/qtfm", dir, NULL};
             zen_spawn(argv[0], argv);
             dialog = DLG_NONE;
         }

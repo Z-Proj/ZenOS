@@ -68,7 +68,7 @@ install: all
 	$(VHD_MAN) $(VHD) import $(APP).elf /bin/$(APP)
 	$(VHD_MAN) $(VHD) mkdir /share || true
 	$(VHD_MAN) $(VHD) mkdir /share/lite-xl || true
-	cp zen/zenos_shelf.lua $(T)/xl/data/plugins/
+	cp zen/zenos_qtfm.lua $(T)/xl/data/plugins/
 	cd $(T)/xl/data && find . -mindepth 1 -type d | sort | while read d; do \
 		$(abspath $(VHD_MAN)) $(abspath $(VHD)) mkdir /share/lite-xl/$${d#./} >/dev/null 2>&1 || true; done
 	cd $(T)/xl/data && find . -type f | while read f; do \

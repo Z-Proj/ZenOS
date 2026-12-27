@@ -5,7 +5,7 @@
 #include "mupdf/pdf.h"
 #include "pdfapp.h"
 #include "../../../include/harp_api.h"
-#include "../../../include/shelf_dialog.h"
+#include "../../../include/qtfm_dialog.h"
 
 #define WIN_W 900
 #define WIN_H 680
@@ -211,11 +211,11 @@ static int translate(const harp_event_t *ev)
 
 static int pick(char *path, size_t cap)
 {
-    shelf_dialog_t dlg = {0};
-    if (shelf_dialog_start(&dlg, "--open", "Open document", "/",
+    qtfm_dialog_t dlg = {0};
+    if (qtfm_dialog_start(&dlg, "--open", "Open document", "/",
                            ".pdf;.epub;.xps;.cbz;.fb2;.html;.svg;.png;.jpg", NULL, NULL))
         return 0;
-    if (!shelf_dialog_wait(&dlg, path, cap))
+    if (!qtfm_dialog_wait(&dlg, path, cap))
         return 0;
     path[strcspn(path, "\r\n")] = 0;
     return path[0] != 0;
@@ -248,7 +248,7 @@ static int load(char *path)
 
 int main(int argc, char **argv)
 {
-    static char path[SHELF_PATH_MAX];
+    static char path[QTFM_PATH_MAX];
     fz_context *ctx = fz_new_context(NULL, NULL, FZ_STORE_DEFAULT);
     if (!ctx)
         return 1;

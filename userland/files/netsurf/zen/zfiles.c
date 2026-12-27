@@ -11,18 +11,18 @@
 #include "framebuffer/schedule.h"
 #include "framebuffer/zfiles.h"
 
-#include "shelf_dialog.h"
+#include "qtfm_dialog.h"
 
 #define ZF_POLL_MS 100
 #define ZF_PATH_MAX 1024
 
-static shelf_dialog_t up_dialog;
+static qtfm_dialog_t up_dialog;
 static struct browser_window *up_bw;
 static struct form_control *up_gadget;
 
 struct gui_download_window {
 	struct download_context *ctx;
-	shelf_dialog_t dialog;
+	qtfm_dialog_t dialog;
 	FILE *file;
 	char temp[64];
 	char target[ZF_PATH_MAX];
@@ -34,7 +34,7 @@ struct gui_download_window {
 static void zf_upload_poll(void *p)
 {
 	char path[ZF_PATH_MAX];
-	int r = shelf_dialog_poll(&up_dialog, path, sizeof(path));
+	int r = qtfm_dialog_poll(&up_dialog, path, sizeof(path));
 
 	(void)p;
 	if (r < 0) {
@@ -54,7 +54,7 @@ void zfiles_upload(struct browser_window *bw, struct form_control *gadget)
 {
 	if (up_dialog.pid)
 		return;
-	if (shelf_dialog_start(&up_dialog, "--open", "Upload file", "/", NULL, NULL, NULL) != 0)
+	if (qtfm_dialog_start(&up_dialog, "--open", "Upload file", "/", NULL, NULL, NULL) != 0)
 		return;
 	up_bw = bw;
 	up_gadget = gadget;
@@ -134,7 +134,7 @@ static void zf_download_step(struct gui_download_window *dw)
 static void zf_download_poll(void *p)
 {
 	struct gui_download_window *dw = p;
-	int r = shelf_dialog_poll(&dw->dialog, dw->target, sizeof(dw->target));
+	int r = qtfm_dialog_poll(&dw->dialog, dw->target, sizeof(dw->target));
 
 	if (r < 0) {
 		framebuffer_schedule(ZF_POLL_MS, zf_download_poll, dw);
@@ -160,7 +160,7 @@ static struct gui_download_window *zf_download_create(struct download_context *c
 	snprintf(dw->temp, sizeof(dw->temp), "/.netsurf_dl_%d_%u", (int)getpid(), seq++);
 	dw->file = fopen(dw->temp, "wb");
 	if (dw->file == NULL ||
-	    shelf_dialog_start(&dw->dialog, "--save", "Save download", "/", NULL,
+	    qtfm_dialog_start(&dw->dialog, "--save", "Save download", "/", NULL,
 			download_context_get_filename(ctx), NULL) != 0) {
 		if (dw->file != NULL)
 			fclose(dw->file);

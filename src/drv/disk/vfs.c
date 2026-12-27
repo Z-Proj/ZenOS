@@ -341,6 +341,13 @@ static uint32_t mount_devid(vfs_mount_t *m)
     return 0;
 }
 
+static char *path_dup(const char *p)
+{
+    char *d = kmalloc(strlen(p) + 1);
+    if (d) memcpy(d, p, strlen(p) + 1);
+    return d;
+}
+
 int vfs_open_entry(const char *path, int write, fd_entry_t *out)
 {
     if (!path || !out) return -1;
@@ -354,6 +361,7 @@ int vfs_open_entry(const char *path, int write, fd_entry_t *out)
     if (r == 0 && out->type == FD_FILE && out->file) {
         if (!out->file->fops) out->file->ino = path_ino(rpath);
         out->file->devid = mount_devid(m);
+        out->file->opath = path_dup(rpath);
     }
     return r;
 }
@@ -473,6 +481,7 @@ int vfs_opendir_entry(const char *path, fd_entry_t *out)
             out->dir->devid = mount_devid(m);
             strncpy(out->dir->vpath, rpath, sizeof(out->dir->vpath) - 1);
             out->dir->vpath[sizeof(out->dir->vpath) - 1] = '\0';
+            out->dir->opath = path_dup(rpath);
         }
         return 0;
     }
@@ -486,6 +495,7 @@ int vfs_opendir_entry(const char *path, fd_entry_t *out)
     dir->refcount = 1;
     dir->ino = path_ino(rpath);
     strncpy(dir->vpath, rpath, sizeof(dir->vpath) - 1);
+    dir->opath = path_dup(rpath);
     out->type = FD_DIR;
     out->used = 1;
     out->dir = dir;
@@ -514,6 +524,10 @@ int vfs_readdir_entry(fd_entry_t *e, char *name_out, int *is_dir_out)
 }
 int vfs_closedir_entry(fd_entry_t *e)
 {
+    if (e && e->used && e->type == FD_DIR && e->dir && e->dir->refcount <= 1 && e->dir->opath) {
+        kfree(e->dir->opath);
+        e->dir->opath = NULL;
+    }
     if (e && e->used && e->type == FD_DIR && e->dir && e->dir->release) {
         fd_dir_t *d = e->dir;
         e->used = 0;

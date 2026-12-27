@@ -74,6 +74,9 @@ typedef struct
     int shm_gen;
 } harp_window_t;
 
+__attribute__((weak)) uint32_t harp_window_seq;
+__attribute__((weak)) uint8_t harp_window_used[256];
+
 static inline void harp_flush_rect(harp_window_t *gw, int x, int y, int w, int h);
 
 static inline bool harp_online(void)
@@ -110,7 +113,19 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
     gw->y = y;
     gw->w = w;
     gw->h = h;
-    gw->pid = (uint32_t)getpid();
+    uint32_t slot = 0;
+    int claimed = 0;
+    for (int tries = 0; tries < 256 && !claimed; tries++)
+    {
+        slot = __atomic_fetch_add(&harp_window_seq, 1, __ATOMIC_RELAXED) & 0xFFu;
+        claimed = !__atomic_exchange_n(&harp_window_used[slot], 1, __ATOMIC_ACQ_REL);
+    }
+    if (!claimed)
+    {
+        free(gw);
+        return NULL;
+    }
+    gw->pid = ((uint32_t)getpid() & 0xFFFFFFu) | (slot << 24);
 
     snprintf(gw->shmname, sizeof(gw->shmname), "wm:shm_%u", gw->pid);
     snprintf(gw->evname, sizeof(gw->evname), "wm:ev_%u", gw->pid);
@@ -119,6 +134,7 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
 
     if (zen_shm_create(gw->shmname, (size_t)(w * h * 4) * 2, &si) < 0)
     {
+        harp_window_used[slot] = 0;
         free(gw);
         return NULL;
     }
@@ -131,6 +147,7 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
     if (socket_create(gw->evname) < 0)
     {
         zen_shm_close(gw->shmname);
+        harp_window_used[slot] = 0;
         free(gw);
         return NULL;
     }
@@ -138,6 +155,7 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
     {
         socket_delete(gw->evname);
         zen_shm_close(gw->shmname);
+        harp_window_used[slot] = 0;
         free(gw);
         return NULL;
     }
@@ -152,6 +170,7 @@ static inline harp_window_t *harp_open(const char *title, int x, int y, int w, i
             socket_close(gw->event_sock);
             socket_delete(gw->evname);
             zen_shm_close(gw->shmname);
+            harp_window_used[slot] = 0;
             free(gw);
             return NULL;
         }
@@ -334,6 +353,7 @@ static inline void harp_close(harp_window_t *gw)
         socket_close(gw->event_sock);
     socket_delete(gw->evname);
     zen_shm_close(gw->shmname);
+    harp_window_used[gw->pid >> 24] = 0;
     free(gw);
 }
 

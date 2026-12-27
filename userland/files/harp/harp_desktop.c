@@ -225,15 +225,15 @@ static void launch(const char *bin, const char *arg)
 
 static void open_item(const item_t *it)
 {
-    char shelf[64], target[192];
+    char files[64], target[192];
     char *argv[3] = {NULL, NULL, NULL};
     if (it->exec[0])
         argv[0] = (char *)it->exec;
     else
     {
-        snprintf(shelf, sizeof(shelf), "%s/bin/shelf", drive);
+        snprintf(files, sizeof(files), "%s/bin/qtfm", drive);
         snprintf(target, sizeof(target), "%s", it->dir ? it->path : desk);
-        argv[0] = shelf;
+        argv[0] = files;
         argv[1] = target;
     }
     int pid = zen_spawn(argv[0], argv);
@@ -351,7 +351,7 @@ void desktop_action(int action)
         break;
     case CTX_SHOW:
     case CTX_FILES:
-        launch("shelf", desk);
+        launch("qtfm", desk);
         break;
     case CTX_TERMINAL:
         launch("console", NULL);

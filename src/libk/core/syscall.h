@@ -360,6 +360,13 @@ typedef struct {
     uint64_t size;
 } shm_info_t;
 
+#define SYSCALL_FCHDIR 145
+#define SYSCALL_FLOCK 146
+#define SYSCALL_FCNTL_LOCK 147
+#define SYSCALL_SENDFILE 148
+#define SYSCALL_INOTIFY_INIT 149
+#define SYSCALL_INOTIFY_ADD 150
+#define SYSCALL_INOTIFY_RM 151
 #define SYSCALL_SIGALTSTACK 119
 #define SYSCALL_GETRLIMIT 120
 #define SYSCALL_UTIME           121

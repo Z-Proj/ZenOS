@@ -210,27 +210,27 @@ extern "C" long syscall(long number, ...) {
 	return ret;
 }
 
-extern "C" ssize_t sendfile(int, int, off_t *, size_t) {
-	errno = ENOSYS;
-	return -1;
+extern "C" ssize_t sendfile(int out, int in, off_t *offset, size_t count) {
+	long ret = zenos_do_syscall4(ZENOS_SYSCALL_SENDFILE, out, in, reinterpret_cast<long>(offset), count);
+	if(ret < 0) {
+		errno = static_cast<int>(-ret);
+		return -1;
+	}
+	return ret;
 }
 
 extern "C" int inotify_init() {
-	errno = ENOSYS;
-	return -1;
+	return finish(zenos_do_syscall1(ZENOS_SYSCALL_INOTIFY_INIT, 0));
 }
 
-extern "C" int inotify_init1(int) {
-	errno = ENOSYS;
-	return -1;
+extern "C" int inotify_init1(int flags) {
+	return finish(zenos_do_syscall1(ZENOS_SYSCALL_INOTIFY_INIT, flags));
 }
 
-extern "C" int inotify_add_watch(int, const char *, uint32_t) {
-	errno = ENOSYS;
-	return -1;
+extern "C" int inotify_add_watch(int fd, const char *path, uint32_t mask) {
+	return finish(zenos_do_syscall3(ZENOS_SYSCALL_INOTIFY_ADD, fd, reinterpret_cast<long>(path), mask));
 }
 
-extern "C" int inotify_rm_watch(int, int) {
-	errno = ENOSYS;
-	return -1;
+extern "C" int inotify_rm_watch(int fd, int wd) {
+	return finish(zenos_do_syscall2(ZENOS_SYSCALL_INOTIFY_RM, fd, wd));
 }

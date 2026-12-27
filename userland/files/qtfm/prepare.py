@@ -38,6 +38,10 @@ sub('libfm/mimeutils.cpp', 'qDebug() << "openInApp without app";', '''qDebug() <
   }
 #endif''')
 
+sub('fm/src/main.cpp', 'int main(int argc', 'bool zenDialog(int &result);\n\nint main(int argc')
+sub('fm/src/main.cpp', 'MainWindow mainWin;',
+    'int zenResult = 0;\n  if (zenDialog(zenResult)) return zenResult;\n\n  MainWindow mainWin;')
+
 for d in ('libfm', 'fm/src'):
     for f in os.listdir(os.path.join(src, d)):
         p = os.path.join(src, d, f)
@@ -81,6 +85,10 @@ for d in ('libfm', 'fm/src'):
             open(p, 'w', errors='surrogateescape').write(t)
 
 names = set()
+sub('fm/src/main.cpp', 'int main(int argc', 'bool zenDialog(int &result);\n\nint main(int argc')
+sub('fm/src/main.cpp', 'MainWindow mainWin;',
+    'int zenResult = 0;\n  if (zenDialog(zenResult)) return zenResult;\n\n  MainWindow mainWin;')
+
 for d in ('libfm', 'fm/src'):
     for f in os.listdir(os.path.join(src, d)):
         if f.endswith(('.cpp', '.h')):

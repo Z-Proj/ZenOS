@@ -749,22 +749,29 @@ int Sysdeps<Fcntl>::operator()(int fd, int request, va_list args, int *result) {
 				set_cloexec(*result, true);
 			return 0;
 		}
-		case F_GETLK: {
-			struct flock *fl = va_arg(args, struct flock *);
-			if(fl)
-				fl->l_type = F_UNLCK;
-			*result = 0;
-			return 0;
-		}
+		case F_GETLK:
 		case F_SETLK:
 		case F_SETLKW: {
-			(void)va_arg(args, struct flock *);
+			struct flock *fl = va_arg(args, struct flock *);
+			int cmd = request == F_GETLK ? 0 : (request == F_SETLK ? 1 : 2);
+			int er = sc_error(zenos_do_syscall3(ZENOS_SYSCALL_FCNTL_LOCK, fd, cmd,
+					reinterpret_cast<long>(fl)));
+			if(er)
+				return er;
 			*result = 0;
 			return 0;
 		}
 		default:
 			return EINVAL;
 	}
+}
+
+int Sysdeps<Fchdir>::operator()(int fd) {
+	return sc_error(zenos_do_syscall1(ZENOS_SYSCALL_FCHDIR, fd));
+}
+
+int Sysdeps<Flock>::operator()(int fd, int options) {
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_FLOCK, fd, options));
 }
 
 int Sysdeps<Poll>::operator()(struct pollfd *fds, nfds_t count, int timeout, int *num_events) {

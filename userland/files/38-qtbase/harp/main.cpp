@@ -4,7 +4,11 @@
 #include <harp_api.h>
 #undef sched_yield
 
+#include <QtCore/QPointer>
 #include <QtCore/QTimer>
+#include <QtGui/qpa/qplatformbackingstore.h>
+#include <QtGui/qpa/qplatformscreen.h>
+#include <QtGui/qpa/qplatformwindow.h>
 #include <QtGui/QPainter>
 #include <QtGui/qpa/qplatformfontdatabase.h>
 #include <QtGui/qpa/qplatformintegration.h>
@@ -12,9 +16,6 @@
 #include <QtGui/qpa/qwindowsysteminterface.h>
 #include <QtGui/private/qfreetypefontdatabase_p.h>
 #include <QtGui/private/qgenericunixeventdispatcher_p.h>
-#include <QtFbSupport/private/qfbbackingstore_p.h>
-#include <QtFbSupport/private/qfbscreen_p.h>
-#include <QtFbSupport/private/qfbwindow_p.h>
 #ifdef HARP_EGL
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -58,105 +59,154 @@ static int harpKey(const harp_event_t &e)
     return e.key >= 0x20 && e.key < 0x7f ? QChar(e.key).toUpper().unicode() : 0;
 }
 
-class HarpScreen : public QFbScreen
+class HarpScreen : public QPlatformScreen
 {
 public:
-    bool initialize() override
+    QRect geometry() const override { return QRect(0, 0, 1280, 720); }
+    int depth() const override { return 32; }
+    QImage::Format format() const override { return QImage::Format_RGB32; }
+    QSizeF physicalSize() const override { return QSizeF(339, 191); }
+};
+
+class HarpWindow;
+static QList<HarpWindow *> harpWindows;
+static QPointer<QWindow> harpActive;
+
+class HarpWindow : public QPlatformWindow
+{
+public:
+    explicit HarpWindow(QWindow *w) : QPlatformWindow(w) {}
+    ~HarpWindow() override { hide(); }
+
+    bool overlay() const
     {
-        mGeometry = QRect(0, 0, 900, 600);
-        mDepth = 32;
-        mFormat = QImage::Format_RGB32;
-        mPhysicalSize = QSizeF(238, 159);
-        hw = harp_online() ? harp_open("Qt", 60, 40, 900, 600) : nullptr;
-        if (!hw)
-            return false;
-        harp_set_resizable(hw, 480, 320);
-        QFbScreen::initializeCompositor();
-        QObject::connect(&timer, &QTimer::timeout, [this] { poll(); });
-        timer.start(8);
-        return true;
+        const Qt::WindowType t = window()->type();
+        return window()->parent() || t == Qt::Popup || t == Qt::ToolTip;
     }
 
-    ~HarpScreen() override
+    HarpWindow *host()
     {
-        if (hw)
-            harp_close(hw);
+        if (!overlay())
+            return this;
+        for (QWindow *w = window()->parent() ? window()->parent() : window()->transientParent(); w;
+             w = w->parent() ? w->parent() : w->transientParent()) {
+            auto *p = static_cast<HarpWindow *>(w->handle());
+            if (p && p->hw)
+                return p;
+        }
+        if (harpActive && harpActive->handle() && static_cast<HarpWindow *>(harpActive->handle())->hw)
+            return static_cast<HarpWindow *>(harpActive->handle());
+        for (HarpWindow *p : std::as_const(harpWindows))
+            if (p->hw)
+                return p;
+        return nullptr;
     }
 
-    QRegion doRedraw() override
+    QPoint offset(HarpWindow *h) const
     {
-        const QRegion touched = QFbScreen::doRedraw();
-        if (!touched.isEmpty())
-            present();
-        return touched;
+        const QPoint d = geometry().topLeft() - h->geometry().topLeft();
+        return QPoint(qBound(0, d.x(), qMax(0, h->hw->w - geometry().width())),
+                      qBound(0, d.y(), qMax(0, h->hw->h - geometry().height())));
     }
 
     void present()
     {
+        if (!hw)
+            return;
         QImage out(reinterpret_cast<uchar *>(hw->buf), hw->w, hw->h, hw->w * 4, QImage::Format_RGB32);
+        out.fill(Qt::black);
         QPainter p(&out);
-        p.drawImage(0, 0, mScreenImage);
+        p.drawImage(0, 0, image);
+        for (HarpWindow *o : std::as_const(harpWindows))
+            if (o->overlay() && o->host() == this)
+                p.drawImage(o->offset(this), o->image);
         p.end();
         harp_flush(hw);
     }
 
-    void retitle(const QString &title) { harp_retitle(hw, title.toUtf8().constData()); }
-
-    QWindow *primary = nullptr;
-
-private:
-    void resize(int w, int h)
+    void refresh()
     {
-        if (harp_resize(hw, w, h) != 0)
+        if (HarpWindow *h = host())
+            h->present();
+    }
+
+    void setVisible(bool visible) override
+    {
+        if (!visible) {
+            hide();
+            QWindowSystemInterface::handleExposeEvent(window(), QRegion());
             return;
-        setGeometry(QRect(0, 0, hw->w, hw->h));
-        if (primary && primary->handle())
-            primary->handle()->setGeometry(mGeometry);
-        setDirty(mGeometry);
+        }
+        if (!harpWindows.contains(this)) {
+            if (!overlay())
+                open();
+            harpWindows.append(this);
+        }
+        expose();
+    }
+
+    void setGeometry(const QRect &r) override
+    {
+        QRect g = r;
+        if (hw) {
+            const QSize s = r.size().boundedTo(QSize(1280, 720));
+            harp_resize(hw, s.width(), s.height());
+            g.setSize(QSize(hw->w, hw->h));
+        }
+        QPlatformWindow::setGeometry(g);
+        QWindowSystemInterface::handleGeometryChange(window(), g);
+        if (harpWindows.contains(this))
+            expose();
+    }
+
+    void setWindowTitle(const QString &title) override
+    {
+        if (hw)
+            harp_retitle(hw, title.toUtf8().constData());
     }
 
     void poll()
     {
+        const QPointer<QWindow> self = window();
         harp_event_t e;
-        while (harp_poll_event(hw, &e)) {
-            const QPointF pos(e.x, e.y);
+        while (self && hw && harp_poll_event(hw, &e)) {
             switch (e.type) {
             case HARP_EVENT_CLOSE_REQ:
-                if (primary)
-                    QWindowSystemInterface::handleCloseEvent(primary);
+                QWindowSystemInterface::handleCloseEvent(window());
                 break;
             case HARP_EVENT_RESIZE:
-                resize(e.w, e.h);
+                setGeometry(QRect(geometry().topLeft(), QSize(e.w, e.h)));
                 break;
             case HARP_EVENT_EXPOSE:
                 present();
                 break;
             case HARP_EVENT_FOCUS:
-                if (primary)
-                    QWindowSystemInterface::handleFocusWindowChanged(primary, Qt::ActiveWindowFocusReason);
+                harpActive = window();
+                QWindowSystemInterface::handleFocusWindowChanged(window(), Qt::ActiveWindowFocusReason);
                 break;
             case HARP_EVENT_MOUSE_MOVE:
-                QWindowSystemInterface::handleMouseEvent(nullptr, pos, pos, buttons, Qt::NoButton,
-                                                         QEvent::MouseMove, harpMods(e.modifiers));
+                mouse(e, Qt::NoButton, QEvent::MouseMove);
                 break;
             case HARP_EVENT_MOUSE_BUTTON: {
                 const Qt::MouseButton b = e.code == BTN_LEFT ? Qt::LeftButton
                     : e.code == BTN_RIGHT ? Qt::RightButton
                     : e.code == BTN_MIDDLE ? Qt::MiddleButton : Qt::NoButton;
                 buttons.setFlag(b, e.value != 0);
-                QWindowSystemInterface::handleMouseEvent(nullptr, pos, pos, buttons, b,
-                    e.value ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease, harpMods(e.modifiers));
+                mouse(e, b, e.value ? QEvent::MouseButtonPress : QEvent::MouseButtonRelease);
                 break;
             }
-            case HARP_EVENT_MOUSE_WHEEL:
-                QWindowSystemInterface::handleWheelEvent(nullptr, pos, pos, QPoint(),
+            case HARP_EVENT_MOUSE_WHEEL: {
+                QPointF local, global;
+                QWindow *t = target(QPoint(e.x, e.y), local, global);
+                QWindowSystemInterface::handleWheelEvent(t, local, global, QPoint(),
                     QPoint(0, e.value * 120), harpMods(e.modifiers));
                 break;
+            }
             case HARP_EVENT_KEY: {
                 QString text;
                 if (e.value && !(e.modifiers & (HARP_MOD_CTRL | HARP_MOD_ALT)) && e.key >= 0x20 && e.key < 0x7f)
                     text = QChar(e.key);
-                QWindowSystemInterface::handleKeyEvent(nullptr, e.value ? QEvent::KeyPress : QEvent::KeyRelease,
+                QWindowSystemInterface::handleKeyEvent(window(), e.value ? QEvent::KeyPress : QEvent::KeyRelease,
                     harpKey(e), harpMods(e.modifiers), text, e.value == 2);
                 break;
             }
@@ -165,40 +215,106 @@ private:
     }
 
     harp_window_t *hw = nullptr;
-    Qt::MouseButtons buttons;
-    QTimer timer;
-};
+    QImage image;
 
-class HarpWindow : public QFbWindow
-{
-public:
-    HarpWindow(QWindow *w, HarpScreen *s) : QFbWindow(w), screenImpl(s)
+private:
+    void open()
     {
-        if (!s->primary && w->type() == Qt::Window) {
-            s->primary = w;
-            QFbWindow::setGeometry(s->geometry());
+        static int opened = 0;
+        QSize s = geometry().size();
+        if (!opened && window()->type() == Qt::Window)
+            s = QSize(900, 600);
+        if (s.isEmpty())
+            s = QSize(640, 480);
+        s = s.boundedTo(QSize(1280, 720));
+        const int step = 40 * (opened++ % 8);
+        const QByteArray title = window()->title().toUtf8();
+        hw = harp_open(title.isEmpty() ? "Qt" : title.constData(), 60 + step, 40 + step, s.width(), s.height());
+        if (!hw)
+            return;
+        const QSize min = window()->minimumSize();
+        if (min.isEmpty() || min != window()->maximumSize())
+            harp_set_resizable(hw, qBound(200, min.width(), s.width()), qBound(100, min.height(), s.height()));
+        const QRect g(geometry().topLeft(), s);
+        QPlatformWindow::setGeometry(g);
+        QWindowSystemInterface::handleGeometryChange(window(), g);
+    }
+
+    void hide()
+    {
+        if (!harpWindows.removeOne(this))
+            return;
+        if (hw) {
+            harp_close(hw);
+            hw = nullptr;
+        } else {
+            refresh();
         }
     }
 
-    ~HarpWindow() override
+    void expose()
     {
-        if (screenImpl->primary == window())
-            screenImpl->primary = nullptr;
+        QWindowSystemInterface::handleExposeEvent(window(), QRect(QPoint(), geometry().size()));
     }
 
-    void setGeometry(const QRect &r) override
+    QWindow *target(const QPoint &p, QPointF &local, QPointF &global)
     {
-        QFbWindow::setGeometry(screenImpl->primary == window() ? screenImpl->geometry() : r);
+        HarpWindow *t = this;
+        QPoint at;
+        for (int i = harpWindows.size() - 1; i >= 0; --i) {
+            HarpWindow *o = harpWindows.at(i);
+            if (!o->overlay() || o->host() != this)
+                continue;
+            const QPoint off = o->offset(this);
+            if (grab ? grab == o->window() : QRect(off, o->geometry().size()).contains(p)) {
+                t = o;
+                at = off;
+                break;
+            }
+        }
+        local = p - at;
+        global = t->geometry().topLeft() + p - at;
+        return t->window();
     }
 
-    void setWindowTitle(const QString &title) override
+    void mouse(const harp_event_t &e, Qt::MouseButton b, QEvent::Type type)
     {
-        if (screenImpl->primary == window())
-            screenImpl->retitle(title);
+        QPointF local, global;
+        QWindow *t = target(QPoint(e.x, e.y), local, global);
+        if (type == QEvent::MouseButtonPress && !grab)
+            grab = t;
+        if (!buttons)
+            grab = nullptr;
+        QWindowSystemInterface::handleMouseEvent(t, local, global, buttons, b, type, harpMods(e.modifiers));
     }
+
+    Qt::MouseButtons buttons;
+    QPointer<QWindow> grab;
+};
+
+class HarpStore : public QPlatformBackingStore
+{
+public:
+    using QPlatformBackingStore::QPlatformBackingStore;
+    QPaintDevice *paintDevice() override { return &image; }
+    void resize(const QSize &size, const QRegion &) override
+    {
+        if (image.size() != size) {
+            image = QImage(size, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::black);
+        }
+    }
+    void flush(QWindow *w, const QRegion &, const QPoint &) override
+    {
+        if (auto *h = static_cast<HarpWindow *>(w->handle())) {
+            h->image = image.copy();
+            h->refresh();
+        }
+    }
+    QImage toImage() const override { return image; }
 
 private:
-    HarpScreen *screenImpl;
+    QImage image;
 };
 
 #ifdef HARP_EGL
@@ -218,10 +334,20 @@ class HarpIntegration : public QPlatformIntegration
 public:
     void initialize() override
     {
-        screen = new HarpScreen;
-        if (!screen->initialize())
+        if (!harp_online())
             qFatal("harp: window manager unreachable");
+        screen = new HarpScreen;
         QWindowSystemInterface::handleScreenAdded(screen);
+        QObject::connect(&timer, &QTimer::timeout, [] {
+            QList<QPointer<QWindow>> open;
+            for (HarpWindow *w : std::as_const(harpWindows))
+                if (w->hw)
+                    open.append(w->window());
+            for (const auto &w : std::as_const(open))
+                if (w && w->handle())
+                    static_cast<HarpWindow *>(w->handle())->poll();
+        });
+        timer.start(8);
     }
 
     ~HarpIntegration() override
@@ -245,8 +371,8 @@ public:
         }
     }
 
-    QPlatformWindow *createPlatformWindow(QWindow *w) const override { return new HarpWindow(w, screen); }
-    QPlatformBackingStore *createPlatformBackingStore(QWindow *w) const override { return new QFbBackingStore(w); }
+    QPlatformWindow *createPlatformWindow(QWindow *w) const override { return new HarpWindow(w); }
+    QPlatformBackingStore *createPlatformBackingStore(QWindow *w) const override { return new HarpStore(w); }
     QAbstractEventDispatcher *createEventDispatcher() const override { return createUnixEventDispatcher(); }
     QPlatformFontDatabase *fontDatabase() const override { return &fonts; }
 
@@ -275,6 +401,7 @@ private:
     mutable EGLDisplay dpy = EGL_NO_DISPLAY;
 #endif
     HarpScreen *screen = nullptr;
+    QTimer timer;
     mutable QFreeTypeFontDatabase fonts;
 };
 

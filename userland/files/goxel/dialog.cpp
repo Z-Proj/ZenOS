@@ -27,6 +27,14 @@ extern "C" bool zen_dialog(SDL_Window *window, char *buf, size_t size, bool save
         name = name.substr(slash + 1);
     }
 
+    SDL_Window *parent = window;
+    SDL_GLContext gl = SDL_GL_GetCurrentContext();
+    window = SDL_CreateWindow(title ? title : (save ? "Save" : "Open"), SDL_WINDOWPOS_CENTERED,
+                              SDL_WINDOWPOS_CENTERED, 640, 480, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+    if (!window) return false;
+    SDL_GL_MakeCurrent(window, gl);
+    Uint32 id = SDL_GetWindowID(window);
+
     ImGuiContext *previous = ImGui::GetCurrentContext();
     ImGuiContext *context = ImGui::CreateContext();
     ImGui::SetCurrentContext(context);
@@ -38,8 +46,22 @@ extern "C" bool zen_dialog(SDL_Window *window, char *buf, size_t size, bool save
     while (!result) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
+            Uint32 from = id;
+            switch (event.type) {
+            case SDL_WINDOWEVENT: from = event.window.windowID; break;
+            case SDL_KEYDOWN:
+            case SDL_KEYUP: from = event.key.windowID; break;
+            case SDL_TEXTINPUT: from = event.text.windowID; break;
+            case SDL_MOUSEMOTION: from = event.motion.windowID; break;
+            case SDL_MOUSEBUTTONDOWN:
+            case SDL_MOUSEBUTTONUP: from = event.button.windowID; break;
+            case SDL_MOUSEWHEEL: from = event.wheel.windowID; break;
+            }
+            if (from != id) continue;
             ImGui_ImplSDL2_ProcessEvent(&event);
-            if (event.type == SDL_QUIT) result = -1;
+            if (event.type == SDL_QUIT ||
+                (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE))
+                result = -1;
         }
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
@@ -102,6 +124,8 @@ extern "C" bool zen_dialog(SDL_Window *window, char *buf, size_t size, bool save
     ImGui_ImplSDL2_Shutdown();
     ImGui::DestroyContext(context);
     ImGui::SetCurrentContext(previous);
+    SDL_DestroyWindow(window);
+    SDL_GL_MakeCurrent(parent, gl);
     if (result != 1) return false;
     snprintf(buf, size, "%s%s%s", dir.c_str(), dir.back() == '/' ? "" : "/", name.c_str());
     return true;

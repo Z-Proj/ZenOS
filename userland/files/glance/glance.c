@@ -15,7 +15,7 @@
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 
 #include "../../include/harp_api.h"
-#include "../../include/shelf_dialog.h"
+#include "../../include/qtfm_dialog.h"
 #include "stb_image.h"
 #include "stb_image_resize2.h"
 #include "../harp/stb_image_write.h"
@@ -656,11 +656,11 @@ static int run_viewer(int count, char **args)
 
 static int pick_image(char *path, size_t cap)
 {
-    shelf_dialog_t dlg = {0};
-    if (shelf_dialog_start(&dlg, "--open", "Open image", "/",
+    qtfm_dialog_t dlg = {0};
+    if (qtfm_dialog_start(&dlg, "--open", "Open image", "/",
                            ".png;.jpg;.jpeg;.bmp;.gif;.tga;.psd;.hdr;.pic;.pnm;.ppm;.pgm", NULL, NULL))
         return -1;
-    if (!shelf_dialog_wait(&dlg, path, cap))
+    if (!qtfm_dialog_wait(&dlg, path, cap))
         return 0;
     path[strcspn(path, "\r\n")] = 0;
     return path[0] != 0;
@@ -696,7 +696,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (argc < 2) {
-        static char path[SHELF_PATH_MAX];
+        static char path[QTFM_PATH_MAX];
         char *args[] = {path};
         int picked = pick_image(path, sizeof(path));
         if (picked < 0) {

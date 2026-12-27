@@ -26,6 +26,8 @@ struct ZenosSysdepTags :
 	Fchmodat,
 	Fchownat,
 	Fcntl,
+	Flock,
+	Fchdir,
 	Fdatasync,
 	Fork,
 	Fallocate,

@@ -96,7 +96,13 @@ static EGLSurface hv_surface(int w, int h)
 static int hv_gl_current(_THIS, SDL_Window *window, SDL_GLContext context)
 {
     hv_window *z = window ? window->driverdata : NULL;
-    EGLSurface s = z && context ? z->surf : EGL_NO_SURFACE;
+    EGLSurface s;
+    if (z && context && z->surf == EGL_NO_SURFACE) {
+        z->sw = z->w;
+        z->sh = z->h;
+        z->surf = hv_surface(z->sw, z->sh);
+    }
+    s = z && context ? z->surf : EGL_NO_SURFACE;
     return eglMakeCurrent(dpy, s, s, (EGLContext)context) ? 0 : SDL_SetError("eglMakeCurrent failed");
 }
 

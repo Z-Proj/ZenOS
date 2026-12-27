@@ -20,7 +20,7 @@ $(WORK)/.patched: $(WORK)/.src $(WORK)/icons/.src prepare.py
 	python3 -I prepare.py $(WORK) $(WORK)/icons
 	touch $@
 
-$(BIN): $(WORK)/.patched CMakeLists.txt win11.qss $(USR)/lib/libQt6Widgets.a $(USR)/lib/libQt6Svg.a
+$(BIN): $(WORK)/.patched CMakeLists.txt zendialog.cpp win11.qss $(USR)/lib/libQt6Widgets.a $(USR)/lib/libQt6Svg.a
 	rm -rf $(WORK)/build
 	$(USR)/bin/qt-cmake -G Ninja -S . -B $(WORK)/build -DQTFM_SRC=$(WORK) -DZENOS=ON \
 		-DQT_HOST_PATH=$(USERLAND_DIR)/temp/qtbase/host/prefix -DCMAKE_BUILD_TYPE=Release

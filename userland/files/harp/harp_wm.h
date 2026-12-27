@@ -35,7 +35,7 @@
 #include "harp_proto.h"
 #include "../../userlib.h"
 
-#define MAX_WINDOWS 16
+#define MAX_WINDOWS 32
 #define MAX_LAUNCH_APPS 48
 #define TITLEBAR_H  28
 #define WIN_R        12
