@@ -1,0 +1,23 @@
+cmake_minimum_required(VERSION 3.21)
+project(qtfm LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_AUTORCC ON)
+option(ZENOS "" OFF)
+find_package(Qt6 REQUIRED COMPONENTS Widgets Concurrent Svg)
+
+set(L ${QTFM_SRC}/libfm)
+set(F ${QTFM_SRC}/fm/src)
+file(GLOB LIB_SOURCES ${L}/*.cpp ${L}/*.h)
+list(FILTER LIB_SOURCES EXCLUDE REGEX "(disks|udisks2)\\.")
+file(GLOB APP_SOURCES ${F}/*.cpp ${F}/*.h)
+
+add_executable(qtfm ${LIB_SOURCES} ${APP_SOURCES}
+    ${QTFM_SRC}/share/qtfm.qrc ${QTFM_SRC}/zen/zen.qrc)
+target_include_directories(qtfm PRIVATE ${L} ${F})
+target_compile_definitions(qtfm PRIVATE APP="qtfm" APP_NAME="Files" APP_VERSION="6.2.1" NO_DBUS NO_UDISKS)
+target_link_libraries(qtfm PRIVATE Qt6::Widgets Qt6::Concurrent Qt6::Svg)
+if(ZENOS)
+    target_compile_definitions(qtfm PRIVATE ZENOS)
+    qt_import_plugins(qtfm INCLUDE Qt6::QHarpIntegrationPlugin Qt6::QSvgPlugin Qt6::QSvgIconPlugin)
+endif()

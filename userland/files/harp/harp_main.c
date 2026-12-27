@@ -1033,6 +1033,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/netsurf;0x2D7FF9;NET;;Netsurf;0;Netsurf\n", drive_root);
     fprintf(fp, "%s/bin/surf;0x2D7FF9;SRF;;Surf;1;Surf\n", drive_root);
     fprintf(fp, "%s/bin/shelf;0xE0A030;SHF;;Shelf;1;Shelf\n", drive_root);
+    fprintf(fp, "%s/bin/qtfm;0xE0A030;FM;;Files;1;Files\n", drive_root);
     fprintf(fp, "%s/bin/calculator;0x4A4A52;CAL;;Calculator;1;Calculator\n", drive_root);
     fprintf(fp, "%s/bin/calendar;0x2D6CDF;CAL;;Calendar;1;Calendar\n", drive_root);
     fprintf(fp, "%s/bin/mpv;0x691F69;MPV;;Mpv;1;Media Player\n", drive_root);
