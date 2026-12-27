@@ -1,6 +1,6 @@
 USERLAND_DIR := $(abspath ../..)
 ROOT := $(abspath $(USERLAND_DIR)/..)
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 NASM_URL ?= https://github.com/netwide-assembler/nasm
 NASM_COMMIT ?= cd37b81b320ead83ca5a6bbce5da0a6456663bc6
@@ -24,10 +24,10 @@ $(SRC)/nasm: $(SRC)/Makefile $(CC_WRAPPER)
 
 install: all
 	llvm-strip $(SRC)/nasm $(SRC)/ndisasm
-	$(FATMAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) mkdir /bin || true
 	for t in nasm ndisasm; do \
-		$(FATMAN) $(VHD) delete /bin/$$t || true; \
-		$(FATMAN) $(VHD) import $(SRC)/$$t /bin/$$t || exit 1; \
+		$(VHD_MAN) $(VHD) delete /bin/$$t || true; \
+		$(VHD_MAN) $(VHD) import $(SRC)/$$t /bin/$$t || exit 1; \
 	done
 
 clean:

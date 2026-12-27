@@ -12,4 +12,6 @@ int tfs_write(const void *buf, uint32_t n);
 int tfs_end(void);
 int tfs_finish(void);
 
+extern int tfs_use_ext;
+
 #endif

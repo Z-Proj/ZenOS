@@ -3,7 +3,7 @@ include ../../toolchain/deplib.mk
 
 WPE_VER ?= 2.54.5
 LIB := $(USR)/lib/libWPEWebKit-2.0.so
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 LINK_JOBS ?= 1
 DEPS := 07-glib 08-icu 09-libpng 10-libjpeg 11-libwebp 13-woff2 14-libxml2 15-libxslt \
@@ -67,18 +67,18 @@ $(LIB): $(WORK)/.patched makefile | deps
 	DESTDIR=$(patsubst %/usr,%,$(USR)) ninja -C $(WORK)/build install
 
 install: all
-	$(FATMAN) $(VHD) mkdir /usr || true
-	$(FATMAN) $(VHD) mkdir /usr/lib || true
-	$(FATMAN) $(VHD) mkdir /usr/libexec || true
-	$(FATMAN) $(VHD) mkdir /usr/libexec/wpe-webkit-2.0 || true
-	$(FATMAN) $(VHD) mkdir /usr/lib/wpe-webkit-2.0 || true
-	$(FATMAN) $(VHD) mkdir /usr/lib/wpe-webkit-2.0/injected-bundle || true
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
+	$(VHD_MAN) $(VHD) mkdir /usr/libexec || true
+	$(VHD_MAN) $(VHD) mkdir /usr/libexec/wpe-webkit-2.0 || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib/wpe-webkit-2.0 || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib/wpe-webkit-2.0/injected-bundle || true
 	for f in $(USR)/lib/libWPEWebKit-2.0.so.1 $(USR)/libexec/wpe-webkit-2.0/WPE*Process $(USR)/lib/wpe-webkit-2.0/injected-bundle/libWPEInjectedBundle.so \
 		$(addprefix $(USR)/lib/,libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libgmodule-2.0.so.0 libgthread-2.0.so.0 libintl.so.8 libatomic.so.1); do \
 		n=$${f#$(USR)/}; \
 		llvm-strip -o $(WORK)/stripped $$f || exit 1; \
-		$(FATMAN) $(VHD) delete /usr/$$n || true; \
-		$(FATMAN) $(VHD) import $(WORK)/stripped /usr/$$n || exit 1; \
+		$(VHD_MAN) $(VHD) delete /usr/$$n || true; \
+		$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/$$n || exit 1; \
 	done
 
 .PHONY: deps

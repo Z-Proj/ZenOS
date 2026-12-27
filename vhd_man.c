@@ -1,10 +1,10 @@
 /**
  *
- * @file : /fat_man.c
+ * @file : /vhd_man.c
  * @brief : Host-side FAT32 disk image manager with raw and VHD support.
  *
- * Build: clang fat_man.c src/drv/disk/fatfs/ff.c src/drv/disk/fatfs/ffunicode.c \
- *        -Isrc/drv/disk/fatfs -o fat_man
+ * Build: clang vhd_man.c src/drv/disk/fatfs/ff.c src/drv/disk/fatfs/ffunicode.c \
+ *        -Isrc/drv/disk/fatfs -o vhd_man
  *
  * This file is a part of the Zen (ZenOS)
  * Operating System build process, and is
@@ -17,6 +17,7 @@
  *
  */
 
+#include "tools/extfs.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -642,9 +643,9 @@ static void cmd_rm(const char *path, int recursive, int force)
 
 static void show_help(void)
 {
-    printf("fat_man - ZenOS FAT32 disk image manager\n");
+    printf("vhd_man - ZenOS FAT32 disk image manager\n");
     printf("Supports raw images and fixed/dynamic VHD files.\nMBR/GPT partitioned images are mounted automatically (first FAT partition).\n\n");
-    printf("Usage: fat_man <image> <command> [args]\n\n");
+    printf("Usage: vhd_man <image> <command> [args]\n\n");
     printf("Commands:\n");
     printf("  format [force]             Format as FAT32 (refuses partitioned images without force)\n");
     printf("  info                       Show filesystem stats\n");
@@ -656,10 +657,112 @@ static void show_help(void)
     printf("  delete <path>              Delete file\n");
     printf("  rm [-r] [-f] <path>        Delete file or (with -r) directory tree\n\n");
     printf("Examples:\n");
-    printf("  fat_man ZenOS.vhd format\n");
-    printf("  fat_man ZenOS.vhd import build/init /init\n");
-    printf("  fat_man ZenOS.vhd list /\n");
-    printf("  fat_man ZenOS.vhd export /init init_backup\n");
+    printf("  vhd_man ZenOS.vhd format\n");
+    printf("  vhd_man ZenOS.vhd import build/init /init\n");
+    printf("  vhd_man ZenOS.vhd list /\n");
+    printf("  vhd_man ZenOS.vhd export /init init_backup\n");
+}
+
+static int ext_io(uint64_t lba, uint32_t n, void *buf, int wr)
+{
+    DRESULT r = wr ? disk_write(0, buf, (LBA_t)lba, n) : disk_read(0, buf, (LBA_t)lba, n);
+    return r != RES_OK;
+}
+
+static int ext_sink(const void *buf, uint32_t n, void *arg)
+{
+    return fwrite(buf, 1, n, arg) == n ? 0 : -1;
+}
+
+static void ext_each(const char *name, int is_dir)
+{
+    printf("%s%s\n", is_dir ? "[DIR]  " : "       ", name);
+}
+
+static void ext_ignore(const char *name, int is_dir)
+{
+    (void)name;
+    (void)is_dir;
+}
+
+static int ext_import(const char *host, const char *dst)
+{
+    FILE *src = fopen(host, "rb");
+    if (!src)
+        return -1;
+    char dir[1024], target[1024];
+    size_t len = strlen(dst);
+    if (len && (dst[len - 1] == '/' || !extfs_list(dst, ext_ignore)))
+    {
+        const char *base = strrchr(host, '/');
+        snprintf(target, sizeof(target), "%s%s%s", dst, dst[len - 1] == '/' ? "" : "/", base ? base + 1 : host);
+        dst = target;
+    }
+    snprintf(dir, sizeof(dir), "%s", dst);
+    for (char *p = dir + 1; (p = strchr(p, '/')); p++)
+    {
+        *p = 0;
+        extfs_mkdir(dir);
+        *p = '/';
+    }
+    uint8_t buf[4096];
+    size_t n;
+    int r = extfs_begin(dst);
+    while (!r && (n = fread(buf, 1, sizeof(buf), src)) > 0)
+        r = extfs_write(buf, (uint32_t)n);
+    if (ferror(src))
+        r = -1;
+    if (extfs_end())
+        r = -1;
+    fclose(src);
+    return r;
+}
+
+static int ext_command(int argc, char **argv, uint64_t sectors)
+{
+    const char *cmd = argv[2];
+    const char *path = argc > 3 ? argv[argc - 1] : "/";
+    int r = 0;
+    if (extfs_attach(ext_io, 0, sectors))
+    {
+        fputs("ext mount failed\n", stderr);
+        return 1;
+    }
+    if (!strcmp(cmd, "info"))
+    {
+        uint64_t t, fr;
+        r = extfs_usage(&t, &fr);
+        if (!r)
+            printf("\next:\n  Total: %llu KB\n  Free:  %llu KB\n", (unsigned long long)t, (unsigned long long)fr);
+    }
+    else if (!strcmp(cmd, "list"))
+        r = extfs_list(path, ext_each);
+    else if (!strcmp(cmd, "mkdir") && argc == 4)
+        r = extfs_mkdir(path);
+    else if (!strcmp(cmd, "import") && argc == 5)
+        r = ext_import(argv[3], argv[4]);
+    else if (!strcmp(cmd, "export") && argc == 5)
+    {
+        FILE *out = fopen(argv[4], "wb");
+        r = out ? extfs_export(argv[3], ext_sink, out) : -1;
+        if (out)
+            fclose(out);
+    }
+    else if ((!strcmp(cmd, "delete") || !strcmp(cmd, "rmdir")) && argc == 4)
+        r = extfs_remove(path, 0);
+    else if (!strcmp(cmd, "rm") && argc > 3)
+    {
+        r = extfs_remove(path, argc > 4 && strchr(argv[3], 'r'));
+        if (argc > 4 && (strchr(argv[3], 'f') || strchr(argv[argc - 2], 'f')))
+            r = 0;
+    }
+    else
+        r = -1;
+    if (extfs_finish())
+        r = -1;
+    if (r)
+        fprintf(stderr, "%s %s: failed\n", cmd, path);
+    return r ? 1 : 0;
 }
 
 int main(int argc, char **argv)
@@ -680,7 +783,17 @@ int main(int argc, char **argv)
     if (open_image(img) != 0)
         return 1;
 
-    if (!strcmp(cmd, "format"))
+    uint64_t sectors = 0;
+    {
+        LBA_t n = 0;
+        disk_ioctl(0, GET_SECTOR_COUNT, &n);
+        sectors = n;
+    }
+    if (!strcmp(cmd, "mkext4"))
+        g_rc = extfs_format(ext_io, 0, sectors, "ZENOS") ? 1 : 0;
+    else if (strcmp(cmd, "format") && extfs_probe(ext_io, 0))
+        g_rc = ext_command(argc, argv, sectors);
+    else if (!strcmp(cmd, "format"))
     {
         cmd_format(argc >= 4 && !strcmp(argv[3], "force"));
     }

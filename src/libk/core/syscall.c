@@ -1600,6 +1600,23 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
 
 static spinlock_t user_vm_lock;
 
+static void stat_from_attr(stat_t *st, const vfs_attr_t *a, uint32_t dev)
+{
+    memset(st, 0, sizeof(*st));
+    st->st_mode = a->mode;
+    st->st_ino = a->ino;
+    st->st_dev = dev;
+    st->st_nlink = a->nlink;
+    st->st_uid = a->uid;
+    st->st_gid = a->gid;
+    st->st_size = a->size;
+    st->st_blksize = 4096;
+    st->st_blocks = (a->size + 511) / 512;
+    st->st_atime = a->mtime;
+    st->st_mtime = a->mtime;
+    st->st_ctime = a->mtime;
+}
+
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
 {
     uint64_t ret;
@@ -1645,7 +1662,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         task_t *current = sched_current_task();
         if (!filename || !current)
             return -1;
-        return elf_spawn(filename, argc, argv, current);
+        return (uint64_t)(int64_t)elf_spawn(filename, argc, argv, current);
     }
 
     case SYSCALL_EXIT:
@@ -1654,6 +1671,8 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (current)
         {
             current->exit_code = (int)arg1;
+            if (arg1)
+                log("%s pid %d exit %d", 2, 0, current->exe, (int)current->pid, (int)arg1);
             current->state = TASK_DEAD;
         }
         sched_yield();
@@ -2260,9 +2279,13 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         if (e->type == FD_FILE || e->type == FD_DIR)
         {
             uint64_t bsize = 0, blocks = 0, free_blocks = 0;
-            if (fat_statfs_vol(0, &bsize, &blocks, &free_blocks) < 0)
+            vfs_statfs_t root;
+            if (vfs_statfs("/", &root) < 0)
                 return -5;
-            buf->f_type = 0x4D44;
+            bsize = root.f_bsize;
+            blocks = root.f_blocks;
+            free_blocks = root.f_bfree;
+            buf->f_type = root.f_type;
             buf->f_bsize = bsize;
             buf->f_frsize = bsize;
             buf->f_blocks = blocks;
@@ -2422,6 +2445,15 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         stat_t *st = (stat_t *)arg2;
         if (!path || !st)
             return -22;
+        vfs_attr_t la;
+        int ld = vfs_getattr(path, 0, &la);
+        if (ld > 0)
+        {
+            stat_from_attr(st, &la, ld);
+            return 0;
+        }
+        if (ld == -2 && !unix_sock_path_exists(path) && vfs_stat(path) != 0)
+            return -2;
         char probe[256];
         int n = vfs_readlink(path, probe, sizeof(probe));
         if (n >= 0)
@@ -2447,6 +2479,13 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             st->st_mode = 0140666;
             st->st_nlink = 1;
             st->st_blksize = 512;
+            return 0;
+        }
+        vfs_attr_t at;
+        int dv = vfs_getattr(path, 1, &at);
+        if (dv > 0)
+        {
+            stat_from_attr(st, &at, dv);
             return 0;
         }
         fd_entry_t tmp;
@@ -2516,6 +2555,13 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         fd_entry_t *e = &cur->fd_table->entries[fd];
         if (!e->used)
             return -9;
+        if (e->type == FD_FILE && e->file && e->file->fops)
+        {
+            vfs_attr_t at;
+            e->file->fops->getattr(e->file, &at);
+            stat_from_attr(st, &at, e->file->devid);
+            return 0;
+        }
         if (e->type == FD_DEV)
         {
             st->st_mode = 0020666;
@@ -4040,6 +4086,18 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
             sched_wait_io(seq, 10);
         }
     }
+
+    case SYSCALL_SYMLINK:
+        return (arg1 && arg2) ? (uint64_t)(int64_t)vfs_symlink((const char *)arg1, (const char *)arg2) : (uint64_t)-22;
+
+    case SYSCALL_LINK:
+        return (arg1 && arg2) ? (uint64_t)(int64_t)vfs_link((const char *)arg1, (const char *)arg2) : (uint64_t)-22;
+
+    case SYSCALL_CHMOD:
+        return arg1 ? (uint64_t)(int64_t)vfs_chmod((const char *)arg1, (uint32_t)arg2) : (uint64_t)-22;
+
+    case SYSCALL_CHOWN:
+        return arg1 ? (uint64_t)(int64_t)vfs_chown((const char *)arg1, (uint32_t)arg2, (uint32_t)arg3) : (uint64_t)-22;
 
     case SYSCALL_SETITIMER:
     {

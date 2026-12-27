@@ -11,7 +11,7 @@ CC_WRAPPER = $(HERE)/../make/zenos-clang
 SYSROOT_LIB := $(ROOT)/userland/sysroot/usr/lib
 LIBCURL := $(SYSROOT_LIB)/libcurl.a
 CABUNDLE := $(ROOT)/userland/temp/ca-bundle.pem
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 VHD ?= ../../../ZenOS.vhd
 
 GIT_FLAGS = uname_S=ZenOS uname_M=x86_64 uname_O=ZenOS uname_R=1 \
@@ -43,24 +43,24 @@ $(APP): $(LIBCURL) $(SRC_DIR)/Makefile $(CC_WRAPPER) makefile
 	llvm-strip -o git-remote-https.elf $(SRC_DIR)/git-remote-http
 
 install: $(APP)
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) delete /bin/git || true
-	$(FATMAN) $(VHD) import $(APP) /bin/git
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) delete /bin/git || true
+	$(VHD_MAN) $(VHD) import $(APP) /bin/git
 	for n in git-upload-pack git-receive-pack; do \
-		$(FATMAN) $(VHD) delete /bin/$$n || true; \
-		$(FATMAN) $(VHD) import $(APP) /bin/$$n || exit 1; done
-	$(FATMAN) $(VHD) delete /bin/git-remote-https || true
-	$(FATMAN) $(VHD) import git-remote-https.elf /bin/git-remote-https
+		$(VHD_MAN) $(VHD) delete /bin/$$n || true; \
+		$(VHD_MAN) $(VHD) import $(APP) /bin/$$n || exit 1; done
+	$(VHD_MAN) $(VHD) delete /bin/git-remote-https || true
+	$(VHD_MAN) $(VHD) import git-remote-https.elf /bin/git-remote-https
 	[ -s $(CABUNDLE) ] || curl -fsSL -o $(CABUNDLE) https://curl.se/ca/cacert.pem
-	$(FATMAN) $(VHD) mkdir /certs >/dev/null 2>&1 || true
-	$(FATMAN) $(VHD) delete /certs/ca-bundle.pem >/dev/null 2>&1 || true
-	$(FATMAN) $(VHD) import $(CABUNDLE) /certs/ca-bundle.pem
-	$(FATMAN) $(VHD) mkdir /etc || true
-	$(FATMAN) $(VHD) delete /etc/gitconfig || true
-	$(FATMAN) $(VHD) import gitconfig /etc/gitconfig
-	$(FATMAN) $(VHD) mkdir /usr/share || true
-	$(FATMAN) $(VHD) mkdir /usr/share/git-core || true
-	$(FATMAN) $(VHD) mkdir /usr/share/git-core/templates || true
+	$(VHD_MAN) $(VHD) mkdir /certs >/dev/null 2>&1 || true
+	$(VHD_MAN) $(VHD) delete /certs/ca-bundle.pem >/dev/null 2>&1 || true
+	$(VHD_MAN) $(VHD) import $(CABUNDLE) /certs/ca-bundle.pem
+	$(VHD_MAN) $(VHD) mkdir /etc || true
+	$(VHD_MAN) $(VHD) delete /etc/gitconfig || true
+	$(VHD_MAN) $(VHD) import gitconfig /etc/gitconfig
+	$(VHD_MAN) $(VHD) mkdir /usr/share || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/git-core || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/git-core/templates || true
 
 clean:
 	rm -f $(APP) git-remote-https.elf

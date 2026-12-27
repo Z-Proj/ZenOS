@@ -3,7 +3,7 @@ BUILD_DIR = build
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 PACKER   ?= zicon_pack.py
 ASSETS   ?= ../harp/assets/ui
@@ -51,12 +51,12 @@ install: $(LIB) $(BUILD_DIR)/icons.zpk
 	cp $(LIB) $(MLIBC_USR)/lib/libzicon.a
 	cp ../../include/zicon.h $(MLIBC_USR)/include/zicon.h
 	cp ../../include/zicon_nk.h $(MLIBC_USR)/include/zicon_nk.h
-	$(FATMAN) $(VHD) mkdir /usr || true
-	$(FATMAN) $(VHD) mkdir /usr/share || true
-	$(FATMAN) $(VHD) mkdir /usr/share/icons || true
-	$(FATMAN) $(VHD) mkdir /usr/share/icons/zenicons || true
-	$(FATMAN) $(VHD) delete /usr/share/icons/zenicons/icons.zpk || true
-	$(FATMAN) $(VHD) import $(BUILD_DIR)/icons.zpk /usr/share/icons/zenicons/icons.zpk
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/icons || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/icons/zenicons || true
+	$(VHD_MAN) $(VHD) delete /usr/share/icons/zenicons/icons.zpk || true
+	$(VHD_MAN) $(VHD) import $(BUILD_DIR)/icons.zpk /usr/share/icons/zenicons/icons.zpk
 	@echo "[zicon] installed"
 
 clean:

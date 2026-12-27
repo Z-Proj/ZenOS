@@ -2,7 +2,7 @@ APP      = harp
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 INSTALL_PATH ?= /bin/$(APP)
 
@@ -47,55 +47,55 @@ $(APP): $(OBJS)
 		$(MLIBC_USR)/lib/crtn.o -o $(APP).elf
 
 install: $(APP)
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
-	$(FATMAN) $(VHD) mkdir /lib || true
-	$(FATMAN) $(VHD) mkdir /lib/harp || true
-	$(FATMAN) $(VHD) mkdir /lib/harp/scrshot || true
-	$(FATMAN) $(VHD) mkdir /lib/fonts || true
-	$(FATMAN) $(VHD) delete /lib/fonts/default.ttf || true
-	$(FATMAN) $(VHD) import assets/fonts/default.ttf /lib/fonts/default.ttf
-	$(FATMAN) $(VHD) import assets/bg/bg1.jpg /lib/harp/bg1.jpg
-	$(FATMAN) $(VHD) import assets/bg/bg2.jpg /lib/harp/bg2.jpg
-	$(FATMAN) $(VHD) import assets/bg/bg3.jpg /lib/harp/bg3.jpg
-	$(FATMAN) $(VHD) import assets/bg/bg4.jpg /lib/harp/bg4.jpg
-	$(FATMAN) $(VHD) import assets/bg/bg5.jpg /lib/harp/bg5.jpg
-	$(FATMAN) $(VHD) import assets/bg/bg6.jpg /lib/harp/bg6.jpg
-	$(FATMAN) $(VHD) import assets/bg/bg7.jpg /lib/harp/bg7.jpg
-	$(FATMAN) $(VHD) mkdir sys/crash
-	$(FATMAN) $(VHD) import assets/crash/AC.tga sys/crash/AC.tga
-	$(FATMAN) $(VHD) import assets/crash/DF.tga sys/crash/DF.tga
-	$(FATMAN) $(VHD) import assets/crash/DIV0.tga sys/crash/DIV0.tga
-	$(FATMAN) $(VHD) import assets/crash/EXCEPTION.tga sys/crash/EXCEPTION.tga
-	$(FATMAN) $(VHD) import assets/crash/GPF.tga sys/crash/GPF.tga
-	$(FATMAN) $(VHD) import assets/crash/MC.tga sys/crash/MC.tga
-	$(FATMAN) $(VHD) import assets/crash/PF.tga sys/crash/PF.tga
-	$(FATMAN) $(VHD) import assets/crash/SIMD.tga sys/crash/SIMD.tga
-	$(FATMAN) $(VHD) import assets/crash/SNP.tga sys/crash/SNP.tga
-	$(FATMAN) $(VHD) import assets/crash/SS.tga sys/crash/SS.tga
-	$(FATMAN) $(VHD) import assets/crash/TSS.tga sys/crash/TSS.tga
-	$(FATMAN) $(VHD) import assets/crash/UD.tga sys/crash/UD.tga
-	$(FATMAN) $(VHD) mkdir /lib/harp/icons || true
-	$(FATMAN) $(VHD) mkdir /lib/harp/other || true
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) delete $(INSTALL_PATH) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
+	$(VHD_MAN) $(VHD) mkdir /lib || true
+	$(VHD_MAN) $(VHD) mkdir /lib/harp || true
+	$(VHD_MAN) $(VHD) mkdir /lib/harp/scrshot || true
+	$(VHD_MAN) $(VHD) mkdir /lib/fonts || true
+	$(VHD_MAN) $(VHD) delete /lib/fonts/default.ttf || true
+	$(VHD_MAN) $(VHD) import assets/fonts/default.ttf /lib/fonts/default.ttf
+	$(VHD_MAN) $(VHD) import assets/bg/bg1.jpg /lib/harp/bg1.jpg
+	$(VHD_MAN) $(VHD) import assets/bg/bg2.jpg /lib/harp/bg2.jpg
+	$(VHD_MAN) $(VHD) import assets/bg/bg3.jpg /lib/harp/bg3.jpg
+	$(VHD_MAN) $(VHD) import assets/bg/bg4.jpg /lib/harp/bg4.jpg
+	$(VHD_MAN) $(VHD) import assets/bg/bg5.jpg /lib/harp/bg5.jpg
+	$(VHD_MAN) $(VHD) import assets/bg/bg6.jpg /lib/harp/bg6.jpg
+	$(VHD_MAN) $(VHD) import assets/bg/bg7.jpg /lib/harp/bg7.jpg
+	$(VHD_MAN) $(VHD) mkdir sys/crash
+	$(VHD_MAN) $(VHD) import assets/crash/AC.tga sys/crash/AC.tga
+	$(VHD_MAN) $(VHD) import assets/crash/DF.tga sys/crash/DF.tga
+	$(VHD_MAN) $(VHD) import assets/crash/DIV0.tga sys/crash/DIV0.tga
+	$(VHD_MAN) $(VHD) import assets/crash/EXCEPTION.tga sys/crash/EXCEPTION.tga
+	$(VHD_MAN) $(VHD) import assets/crash/GPF.tga sys/crash/GPF.tga
+	$(VHD_MAN) $(VHD) import assets/crash/MC.tga sys/crash/MC.tga
+	$(VHD_MAN) $(VHD) import assets/crash/PF.tga sys/crash/PF.tga
+	$(VHD_MAN) $(VHD) import assets/crash/SIMD.tga sys/crash/SIMD.tga
+	$(VHD_MAN) $(VHD) import assets/crash/SNP.tga sys/crash/SNP.tga
+	$(VHD_MAN) $(VHD) import assets/crash/SS.tga sys/crash/SS.tga
+	$(VHD_MAN) $(VHD) import assets/crash/TSS.tga sys/crash/TSS.tga
+	$(VHD_MAN) $(VHD) import assets/crash/UD.tga sys/crash/UD.tga
+	$(VHD_MAN) $(VHD) mkdir /lib/harp/icons || true
+	$(VHD_MAN) $(VHD) mkdir /lib/harp/other || true
 	for d in assets/icons/*/; do \
 		n=$$(basename "$$d"); \
 		f="$$d$${n}_256x256x32.png"; \
 		t=$$(echo "$$n" | tr ' ' '_'); \
 		if [ -f "$$f" ]; then \
-			$(FATMAN) $(VHD) delete "/lib/harp/icons/$$t.png" || true; \
-			$(FATMAN) $(VHD) import "$$f" "/lib/harp/icons/$$t.png"; \
+			$(VHD_MAN) $(VHD) delete "/lib/harp/icons/$$t.png" || true; \
+			$(VHD_MAN) $(VHD) import "$$f" "/lib/harp/icons/$$t.png"; \
 		fi; \
 	done
 	for o in power restart network; do \
-		$(FATMAN) $(VHD) delete /lib/harp/other/$$o.png || true; \
-		$(FATMAN) $(VHD) import assets/other/$$o.png /lib/harp/other/$$o.png; \
+		$(VHD_MAN) $(VHD) delete /lib/harp/other/$$o.png || true; \
+		$(VHD_MAN) $(VHD) import assets/other/$$o.png /lib/harp/other/$$o.png; \
 	done
-	$(FATMAN) $(VHD) mkdir /usr || true; \
-	$(FATMAN) $(VHD) mkdir /usr/include || true; \
-	$(FATMAN) $(VHD) import ../../include/harp_api.h usr/include/harp_api.h
-	$(FATMAN) $(VHD) import ../../include/nk_harp.h usr/include/nk_harp.h
-	$(FATMAN) $(VHD) import ../../include/nuklear.h usr/include/nuklear.h
+	$(VHD_MAN) $(VHD) mkdir /usr || true; \
+	$(VHD_MAN) $(VHD) mkdir /usr/include || true; \
+	$(VHD_MAN) $(VHD) import ../../include/harp_api.h usr/include/harp_api.h
+	$(VHD_MAN) $(VHD) import ../../include/nk_harp.h usr/include/nk_harp.h
+	$(VHD_MAN) $(VHD) import ../../include/nuklear.h usr/include/nuklear.h
 
 clean:
 	rm -f $(OBJS) $(APP).elf

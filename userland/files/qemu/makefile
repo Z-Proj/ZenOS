@@ -37,16 +37,16 @@ $(APP).elf: $(SDL_LIB) $(WORK)/.src
 	llvm-strip -o $@ $(BUILD)/$(BIN)
 
 install: all
-	$(FATMAN) $(VHD) delete /bin/$(APP) || true
-	$(FATMAN) $(VHD) import $(APP).elf /bin/$(APP)
+	$(VHD_MAN) $(VHD) delete /bin/$(APP) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf /bin/$(APP)
 	llvm-strip $(BUILD)/qemu-img
-	$(FATMAN) $(VHD) delete /bin/qemu-img || true
-	$(FATMAN) $(VHD) import $(BUILD)/qemu-img /bin/qemu-img
-	$(FATMAN) $(VHD) mkdir /usr/share || true
-	$(FATMAN) $(VHD) mkdir /usr/share/qemu || true
+	$(VHD_MAN) $(VHD) delete /bin/qemu-img || true
+	$(VHD_MAN) $(VHD) import $(BUILD)/qemu-img /bin/qemu-img
+	$(VHD_MAN) $(VHD) mkdir /usr/share || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/qemu || true
 	for f in $(FIRMWARE); do \
-		$(FATMAN) $(VHD) delete /usr/share/qemu/$$f >/dev/null 2>&1 || true; \
-		$(FATMAN) $(VHD) import $(SRC)/pc-bios/$$f /usr/share/qemu/$$f || exit 1; done
+		$(VHD_MAN) $(VHD) delete /usr/share/qemu/$$f >/dev/null 2>&1 || true; \
+		$(VHD_MAN) $(VHD) import $(SRC)/pc-bios/$$f /usr/share/qemu/$$f || exit 1; done
 
 clean:
 	rm -rf $(APP).elf $(WORK)

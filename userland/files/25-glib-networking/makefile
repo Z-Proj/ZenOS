@@ -3,7 +3,7 @@ include ../../toolchain/deplib.mk
 
 GN_VER ?= 2.80.1
 LIB := $(USR)/lib/gio/modules/libgioopenssl.so
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 CABUNDLE := ../../temp/ca-bundle.pem
 
@@ -27,12 +27,12 @@ $(LIB): $(WORK)/.src $(WORK)/cross.ini $(USR)/lib/libglib-2.0.so $(USR)/lib/libs
 
 install: all
 	{ [ -s $(CABUNDLE) ] || curl -fsSL -o $(CABUNDLE) https://curl.se/ca/cacert.pem; }
-	for d in /usr /usr/lib /usr/lib/gio /usr/lib/gio/modules /certs; do $(FATMAN) $(VHD) mkdir $$d >/dev/null 2>&1 || true; done
+	for d in /usr /usr/lib /usr/lib/gio /usr/lib/gio/modules /certs; do $(VHD_MAN) $(VHD) mkdir $$d >/dev/null 2>&1 || true; done
 	llvm-strip -o $(WORK)/stripped $(LIB)
-	$(FATMAN) $(VHD) delete /usr/lib/gio/modules/libgioopenssl.so >/dev/null 2>&1 || true
-	$(FATMAN) $(VHD) import $(WORK)/stripped /usr/lib/gio/modules/libgioopenssl.so
-	$(FATMAN) $(VHD) delete /certs/cert.pem >/dev/null 2>&1 || true
-	$(FATMAN) $(VHD) import $(CABUNDLE) /certs/cert.pem
+	$(VHD_MAN) $(VHD) delete /usr/lib/gio/modules/libgioopenssl.so >/dev/null 2>&1 || true
+	$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/lib/gio/modules/libgioopenssl.so
+	$(VHD_MAN) $(VHD) delete /certs/cert.pem >/dev/null 2>&1 || true
+	$(VHD_MAN) $(VHD) import $(CABUNDLE) /certs/cert.pem
 
 $(USR)/lib/libglib-2.0.so:
 	$(MAKE) -C $(FILES)/07-glib install

@@ -4,7 +4,7 @@ include ../../toolchain/deplib.mk
 MPV_VER ?= v0.35.1
 ASS_VER ?= 0.17.4
 FRIBIDI_VER ?= v1.0.16
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 MPV := $(WORK)/mpv
 ASS := $(WORK)/libass
@@ -84,12 +84,12 @@ $(MPV)/build/mpv: $(USR)/lib/libavcodec.so $(PFX)/lib/libass.a $(SDLP)/lib/libSD
 install: all
 	$(MAKE) -C $(FILES)/35-ffmpeg install
 	llvm-strip -o $(WORK)/stripped $(MPV)/build/mpv
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) mkdir /etc || true
-	$(FATMAN) $(VHD) mkdir /etc/mpv || true
-	$(FATMAN) $(VHD) delete /bin/mpv || true
-	$(FATMAN) $(VHD) import $(WORK)/stripped /bin/mpv
-	$(FATMAN) $(VHD) delete /etc/mpv/mpv.conf || true
-	$(FATMAN) $(VHD) import mpv.conf /etc/mpv/mpv.conf
-	$(FATMAN) $(VHD) delete /etc/mpv/subfont.ttf || true
-	$(FATMAN) $(VHD) import $(FILES)/harp/assets/fonts/default.ttf /etc/mpv/subfont.ttf
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) mkdir /etc || true
+	$(VHD_MAN) $(VHD) mkdir /etc/mpv || true
+	$(VHD_MAN) $(VHD) delete /bin/mpv || true
+	$(VHD_MAN) $(VHD) import $(WORK)/stripped /bin/mpv
+	$(VHD_MAN) $(VHD) delete /etc/mpv/mpv.conf || true
+	$(VHD_MAN) $(VHD) import mpv.conf /etc/mpv/mpv.conf
+	$(VHD_MAN) $(VHD) delete /etc/mpv/subfont.ttf || true
+	$(VHD_MAN) $(VHD) import $(FILES)/harp/assets/fonts/default.ttf /etc/mpv/subfont.ttf

@@ -20,8 +20,8 @@ $(APP).elf: $(SDL_LIB) $(WORK)/.src
 	cp $(WORK)/build/src/tracker/milkytracker $@
 
 install: all
-	$(FATMAN) $(VHD) delete /bin/$(APP) || true
-	$(FATMAN) $(VHD) import $(APP).elf /bin/$(APP)
+	$(VHD_MAN) $(VHD) delete /bin/$(APP) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf /bin/$(APP)
 
 clean:
 	rm -rf $(APP).elf $(WORK)

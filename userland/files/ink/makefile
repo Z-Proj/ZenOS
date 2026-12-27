@@ -2,7 +2,7 @@ APP      = ink
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 INSTALL_PATH ?= /bin/$(APP)
 
@@ -47,9 +47,9 @@ $(APP): $(OBJS)
 		$(MLIBC_USR)/lib/crtn.o -o $(APP).elf
 
 install: $(APP)
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) delete $(INSTALL_PATH) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 
 clean:
 	rm -f $(OBJS) $(APP).elf

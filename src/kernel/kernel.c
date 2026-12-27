@@ -71,6 +71,7 @@
 #include "../drv/disk/ata.h"
 #include "../drv/disk/fat.h"
 #include "../drv/disk/vfs.h"
+#include "../drv/disk/ext/ext_ops.h"
 #include "../drv/disk/blkdev.h"
 #include "../drv/usb/usb.h"
 
@@ -110,7 +111,7 @@ void _start(void)
     {
         if (ata_drive_exists(i) != ATA_SUCCESS)
             continue;
-        if (fat_probe_file(i, "/bin/init"))
+        if (ext_has_file(i, "/bin/init") || fat_probe_file(i, "/bin/init"))
         {
             boot_drive = i;
             boot_found = 1;
@@ -130,7 +131,9 @@ void _start(void)
             }
         }
     }
-    if (fat_init(boot_drive) != FAT_OK)
+    vfs_set_boot_drive(boot_drive);
+    int ext_root = ext_probe(boot_drive);
+    if (!ext_root && fat_init(boot_drive) != FAT_OK)
     {
         log("Unable to mount drive. Format it? (y/*)", 2, 1); // Probably not great to just format it
         __asm__ __volatile__("sti");

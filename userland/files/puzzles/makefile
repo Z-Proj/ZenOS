@@ -4,8 +4,8 @@ OBJS := $(SRCS:.c=.o)
 CPPFLAGS := -DCOMBINED -I src -I zen
 CFLAGS := -std=gnu11 -w
 DATA_PATH := /lib/puzzles
-INSTALL_HOOK = $(FATMAN) $(VHD) mkdir /lib || true; \
-	$(FATMAN) $(VHD) mkdir $(DATA_PATH) || true; \
-	$(FATMAN) $(VHD) delete $(DATA_PATH)/font.ttf || true; \
-	$(FATMAN) $(VHD) import font.ttf $(DATA_PATH)/font.ttf
+INSTALL_HOOK = $(VHD_MAN) $(VHD) mkdir /lib || true; \
+	$(VHD_MAN) $(VHD) mkdir $(DATA_PATH) || true; \
+	$(VHD_MAN) $(VHD) delete $(DATA_PATH)/font.ttf || true; \
+	$(VHD_MAN) $(VHD) import font.ttf $(DATA_PATH)/font.ttf
 include ../../mlibc_app.mk

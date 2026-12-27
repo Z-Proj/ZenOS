@@ -1,5 +1,6 @@
 #include "power.h"
 #include "../debug/log.h"
+#include "../../drv/disk/fat.h"
 #include "../../kernel/sched.h"
 #include "../../kernel/signal.h"
 
@@ -29,8 +30,11 @@ void power_button_press(void)
 
 void power_task(void)
 {
+    unsigned ticks = 0;
     for (;;)
     {
+        if (++ticks % 20 == 0)
+            fat_sync_all();
         if (button_pressed)
         {
             button_pressed = 0;

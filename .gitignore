@@ -4,7 +4,7 @@
 iso/
 **/build/
 *.iso
-fat_man
+vhd_man
 *.elf
 funcs.txt
 userland/sysroot/

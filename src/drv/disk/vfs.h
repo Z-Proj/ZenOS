@@ -42,6 +42,12 @@ int      vfs_opendir_entry (const char *path, fd_entry_t *out);
 int      vfs_readdir_entry (fd_entry_t *e, char *name_out, int *is_dir_out);
 int      vfs_closedir_entry(fd_entry_t *e);
 
+void     vfs_set_boot_drive(int d);
+int      vfs_getattr(const char *path, int follow, vfs_attr_t *out);
+int      vfs_symlink(const char *target, const char *path);
+int      vfs_link   (const char *path, const char *new_path);
+int      vfs_chmod  (const char *path, uint32_t mode);
+int      vfs_chown  (const char *path, uint32_t uid, uint32_t gid);
 int      vfs_create (const char *path);
 int      vfs_delete (const char *path);
 int      vfs_rename (const char *old_path, const char *new_path);

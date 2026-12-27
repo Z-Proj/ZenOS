@@ -77,7 +77,7 @@ USERLAND_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 INSTALL_PATH ?= /bin/$(APP)
 
@@ -133,14 +133,14 @@ $(APP): $(OBJS)
 	      -R .debug_line -R .debug_str -R .debug_ranges $(APP).elf 2>/dev/null || true
 
 install: $(APP)
-	$(FATMAN) $(VHD) mkdir /ClassiCube || true
-	$(FATMAN) $(VHD) mkdir /ClassiCube/texpacks || true
-	$(FATMAN) $(VHD) mkdir /ClassiCube/maps || true
-	$(FATMAN) $(VHD) import default.zip /ClassiCube/texpacks/default.zip || true
-	$(FATMAN) $(VHD) import Contest.cw /ClassiCube/maps/Contest.cw || true
-	$(FATMAN) $(VHD) import Christmas.cw /ClassiCube/maps/Christmas.cw || true
-	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
+	$(VHD_MAN) $(VHD) mkdir /ClassiCube || true
+	$(VHD_MAN) $(VHD) mkdir /ClassiCube/texpacks || true
+	$(VHD_MAN) $(VHD) mkdir /ClassiCube/maps || true
+	$(VHD_MAN) $(VHD) import default.zip /ClassiCube/texpacks/default.zip || true
+	$(VHD_MAN) $(VHD) import Contest.cw /ClassiCube/maps/Contest.cw || true
+	$(VHD_MAN) $(VHD) import Christmas.cw /ClassiCube/maps/Christmas.cw || true
+	$(VHD_MAN) $(VHD) delete $(INSTALL_PATH) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 	@$(INSTALL_HOOK)
 
 clean:

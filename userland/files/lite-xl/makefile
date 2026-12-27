@@ -2,7 +2,7 @@ APP = lite-xl
 USERLAND := $(abspath ../..)
 SYSROOT := $(USERLAND)/sysroot
 T := $(USERLAND)/temp/lite-xl
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 VHD ?= ../../../ZenOS.vhd
 
 CC := clang
@@ -64,16 +64,16 @@ $(APP).elf: $(T)/sdlb/libSDL2.a
 		-l:libc.so -l:libm.so $(SYSROOT)/usr/lib/crtn.o -o $@
 
 install: all
-	$(FATMAN) $(VHD) delete /bin/$(APP) || true
-	$(FATMAN) $(VHD) import $(APP).elf /bin/$(APP)
-	$(FATMAN) $(VHD) mkdir /share || true
-	$(FATMAN) $(VHD) mkdir /share/lite-xl || true
+	$(VHD_MAN) $(VHD) delete /bin/$(APP) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf /bin/$(APP)
+	$(VHD_MAN) $(VHD) mkdir /share || true
+	$(VHD_MAN) $(VHD) mkdir /share/lite-xl || true
 	cp zen/zenos_shelf.lua $(T)/xl/data/plugins/
 	cd $(T)/xl/data && find . -mindepth 1 -type d | sort | while read d; do \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) mkdir /share/lite-xl/$${d#./} >/dev/null 2>&1 || true; done
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) mkdir /share/lite-xl/$${d#./} >/dev/null 2>&1 || true; done
 	cd $(T)/xl/data && find . -type f | while read f; do \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) delete /share/lite-xl/$${f#./} >/dev/null 2>&1 || true; \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) import $$f /share/lite-xl/$${f#./} || exit 1; done
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) delete /share/lite-xl/$${f#./} >/dev/null 2>&1 || true; \
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) import $$f /share/lite-xl/$${f#./} || exit 1; done
 
 clean:
 	rm -rf $(APP).elf $(T)/obj $(T)/sdlb

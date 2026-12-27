@@ -2,7 +2,7 @@ NAME := ffplay
 include ../../toolchain/deplib.mk
 
 SDL_VER ?= release-2.30.11
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 FF := $(USERLAND_DIR)/temp/ffmpeg
 SDL := $(WORK)/sdl
@@ -34,9 +34,9 @@ $(SDLP)/lib/libSDL2.a: $(WORK)/.src $(HARPVIDEO)
 
 install: all
 	$(MAKE) -C $(FILES)/35-ffmpeg install
-	$(FATMAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) mkdir /bin || true
 	for b in $(BINS); do \
 		llvm-strip -o $(WORK)/stripped $(FF)/$$b || exit 1; \
-		$(FATMAN) $(VHD) delete /bin/$$b || true; \
-		$(FATMAN) $(VHD) import $(WORK)/stripped /bin/$$b || exit 1; \
+		$(VHD_MAN) $(VHD) delete /bin/$$b || true; \
+		$(VHD_MAN) $(VHD) import $(WORK)/stripped /bin/$$b || exit 1; \
 	done

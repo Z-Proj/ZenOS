@@ -2,7 +2,7 @@ LIB      = build/libnuklear.so
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 
 ifeq ($(origin CC), default)
@@ -26,10 +26,10 @@ $(LIB): build/nuklear.o
 
 install: $(LIB)
 	cp $(LIB) $(MLIBC_USR)/lib/libnuklear.so
-	$(FATMAN) $(VHD) mkdir /usr || true
-	$(FATMAN) $(VHD) mkdir /usr/lib || true
-	$(FATMAN) $(VHD) delete /usr/lib/libnuklear.so || true
-	$(FATMAN) $(VHD) import $(LIB) /usr/lib/libnuklear.so
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
+	$(VHD_MAN) $(VHD) delete /usr/lib/libnuklear.so || true
+	$(VHD_MAN) $(VHD) import $(LIB) /usr/lib/libnuklear.so
 
 clean:
 	rm -rf build

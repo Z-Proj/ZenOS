@@ -63,8 +63,8 @@ all:
 	cp $(TARGET_DIR)/nqm-run $(APP).elf
 
 install: all
-	../../../fat_man ../../../ZenOS.vhd delete /bin/$(APP) || true
-	../../../fat_man ../../../ZenOS.vhd import $(APP).elf /bin/$(APP)
+	../../../vhd_man ../../../ZenOS.vhd delete /bin/$(APP) || true
+	../../../vhd_man ../../../ZenOS.vhd import $(APP).elf /bin/$(APP)
 
 all: nqm-build model
 
@@ -73,11 +73,11 @@ nqm-build:
 	cp $(TARGET_DIR)/nqm-run $(APP).elf
 
 install: all model
-	../../../fat_man ../../../ZenOS.vhd delete /bin/$(APP) || true
-	../../../fat_man ../../../ZenOS.vhd import $(APP).elf /bin/$(APP)
-	../../../fat_man ../../../Storage.vhd mkdir /models || true
-	../../../fat_man ../../../Storage.vhd delete /models/qwen.nqm || true
-	../../../fat_man ../../../Storage.vhd import $(MODEL_NQM) /models/qwen.nqm
+	../../../vhd_man ../../../ZenOS.vhd delete /bin/$(APP) || true
+	../../../vhd_man ../../../ZenOS.vhd import $(APP).elf /bin/$(APP)
+	../../../vhd_man ../../../Storage.vhd mkdir /models || true
+	../../../vhd_man ../../../Storage.vhd delete /models/qwen.nqm || true
+	../../../vhd_man ../../../Storage.vhd import $(MODEL_NQM) /models/qwen.nqm
 
 model-download: $(addprefix $(HF_MODEL_DIR)/,$(HF_FILES))
 

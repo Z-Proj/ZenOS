@@ -19,7 +19,7 @@ OBJS ?= $(SRCS:.c=.o)
 USERLAND_DIR := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 MLIBC_SYSROOT := $(USERLAND_DIR)/sysroot
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 VHD ?= ../../../ZenOS.vhd
 INSTALL_PATH ?= /bin/$(APP)
 
@@ -72,8 +72,8 @@ $(APP): $(OBJS)
 	      -R .debug_line -R .debug_str -R .debug_ranges $(APP).elf 2>/dev/null || true
 
 install: $(APP)
-	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
+	$(VHD_MAN) $(VHD) delete $(INSTALL_PATH) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 	@$(INSTALL_HOOK)
 
 clean:

@@ -14,7 +14,7 @@ CONFIG_MERGER = merge-config.sh
 USERLAND_DIR := $(abspath ../..)
 MLIBC_SYSROOT := $(USERLAND_DIR)/sysroot
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 CLANG ?= clang
 STUB = applet_stub.elf
 APPLET_TABLE := $(SRC_DIR)/include/applet_tables.h
@@ -57,10 +57,10 @@ $(STUB): applet_stub.c
 	strip -s $@ 2>/dev/null || true
 
 install: $(APP) $(STUB)
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) delete /bin/busybox || true
-	$(FATMAN) $(VHD) import $(APP) /bin/busybox
-	./install-applets.sh $(FATMAN) $(VHD) $(STUB) $(APPLET_TABLE) "$(STUB_EXCLUDE)"
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) delete /bin/busybox || true
+	$(VHD_MAN) $(VHD) import $(APP) /bin/busybox
+	./install-applets.sh $(VHD_MAN) $(VHD) $(STUB) $(APPLET_TABLE) "$(STUB_EXCLUDE)"
 
 clean:
 	[ ! -f $(SRC_DIR)/Makefile ] || $(MAKE) -C $(SRC_DIR) clean

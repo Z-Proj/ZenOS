@@ -372,17 +372,20 @@ int Sysdeps<VmProtect>::operator()(void *pointer, size_t size, int prot) {
 }
 
 int Sysdeps<Openat>::operator()(int dirfd, const char *path, int flags, mode_t mode, int *fd) {
-	(void)mode;
 	char rbuf[FD_PATH_LEN];
 	const char *rp;
 	int re = resolve_at(dirfd, path, rbuf, sizeof(rbuf), &rp);
 	if(re)
 		return re;
+	struct stat before{};
+	bool fresh = (flags & O_CREAT) && sysdep<Stat>(fsfd_target::path, -1, rp, 0, &before) == ENOENT;
 	int e = finish_fd(zenos_do_syscall2(ZENOS_SYSCALL_OPEN,
 			reinterpret_cast<long>(rp), flags), fd);
 	if(e)
 		return e;
 	fd_path_record(*fd, rp);
+	if(fresh)
+		sysdep<Chmod>(rp, mode & 0755);
 	if(flags & O_CLOEXEC)
 		set_cloexec(*fd, true);
 	return 0;
@@ -1385,20 +1388,30 @@ int Sysdeps<Fallocate>::operator()(int fd, off_t offset, size_t size) {
 	return sysdep<Ftruncate>(fd, end);
 }
 
-int Sysdeps<Link>::operator()(const char *, const char *) {
-	return EPERM;
+int Sysdeps<Link>::operator()(const char *path, const char *new_path) {
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_LINK, (long)path, (long)new_path));
 }
 
-int Sysdeps<Linkat>::operator()(int, const char *, int, const char *, int) {
-	return EPERM;
+int Sysdeps<Linkat>::operator()(int olddirfd, const char *path, int newdirfd, const char *new_path, int) {
+	char abuf[FD_PATH_LEN], bbuf[FD_PATH_LEN];
+	const char *ap, *bp;
+	if(int e = resolve_at(olddirfd, path, abuf, sizeof(abuf), &ap); e)
+		return e;
+	if(int e = resolve_at(newdirfd, new_path, bbuf, sizeof(bbuf), &bp); e)
+		return e;
+	return sysdep<Link>(ap, bp);
 }
 
-int Sysdeps<Symlink>::operator()(const char *, const char *) {
-	return EPERM;
+int Sysdeps<Symlink>::operator()(const char *target, const char *path) {
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_SYMLINK, (long)target, (long)path));
 }
 
-int Sysdeps<Symlinkat>::operator()(const char *, int, const char *) {
-	return EPERM;
+int Sysdeps<Symlinkat>::operator()(const char *target, int dirfd, const char *path) {
+	char rbuf[FD_PATH_LEN];
+	const char *rp;
+	if(int e = resolve_at(dirfd, path, rbuf, sizeof(rbuf), &rp); e)
+		return e;
+	return sysdep<Symlink>(target, rp);
 }
 
 int Sysdeps<SetItimer>::operator()(int which, const struct itimerval *new_value, struct itimerval *old_value) {
@@ -1517,13 +1530,12 @@ int Sysdeps<Fadvise>::operator()(int fd, off_t offset, off_t length, int advice)
 }
 
 int Sysdeps<Chmod>::operator()(const char *pathname, mode_t mode) {
-	(void)mode;
-	struct stat st{};
-	return sysdep<Stat>(fsfd_target::path, -1, pathname, 0, &st);
+	return sc_error(zenos_do_syscall2(ZENOS_SYSCALL_CHMOD, (long)pathname, mode));
 }
 
 int Sysdeps<Fchmod>::operator()(int fd, mode_t mode) {
-	(void)mode;
+	if(fd_path_valid(fd) && fd_paths[fd][0])
+		return sysdep<Chmod>(fd_paths[fd], mode);
 	struct stat st{};
 	return sysdep<Stat>(fsfd_target::fd, fd, nullptr, 0, &st);
 }
@@ -1539,16 +1551,13 @@ int Sysdeps<Fchmodat>::operator()(int fd, const char *pathname, mode_t mode, int
 }
 
 int Sysdeps<Fchownat>::operator()(int dirfd, const char *pathname, uid_t owner, gid_t group, int flags) {
-	(void)owner;
-	(void)group;
 	(void)flags;
 	char rbuf[FD_PATH_LEN];
 	const char *rp;
 	int re = resolve_at(dirfd, pathname, rbuf, sizeof(rbuf), &rp);
 	if(re)
 		return re;
-	struct stat st{};
-	return sysdep<Stat>(fsfd_target::path, -1, rp, 0, &st);
+	return sc_error(zenos_do_syscall3(ZENOS_SYSCALL_CHOWN, (long)rp, owner, group));
 }
 
 [[noreturn]] void Sysdeps<ThreadExit>::operator()() {

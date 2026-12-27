@@ -1,4 +1,3 @@
-
 #!/bin/bash
 set -euo pipefail
 
@@ -6,10 +5,32 @@ NBD_DEV=/dev/nbd0
 NBD_NAME=$(basename "$NBD_DEV")
 MOUNT_POINT="/run/media/$(whoami)/ZenOS"
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-VHD_FILE="$SCRIPT_DIR/ZenOS.vhd"
-PARTITION="${NBD_DEV}p1"
+VHD_FILE="${1:-$SCRIPT_DIR/ZenOS.vhd}"
 
-sudo mkdir -p "$MOUNT_POINT"
+fs_type() {
+    sudo blkid -p -s TYPE -o value "$1" 2>/dev/null || true
+}
+
+find_target() {
+    local dev type size best_size=0
+    TARGET=""
+    FSTYPE=""
+    for dev in "$NBD_DEV" "$NBD_DEV"p*; do
+        [ -b "$dev" ] || continue
+        type=$(fs_type "$dev")
+        case "$type" in
+            ext2|ext3|ext4|vfat) ;;
+            *) continue ;;
+        esac
+        size=$(sudo blockdev --getsize64 "$dev")
+        if [ "$size" -gt "$best_size" ]; then
+            best_size=$size
+            TARGET=$dev
+            FSTYPE=$type
+        fi
+    done
+    [ -n "$TARGET" ]
+}
 
 if [ -e "/sys/block/$NBD_NAME/pid" ]; then
     if mountpoint -q "$MOUNT_POINT"; then
@@ -19,22 +40,29 @@ if [ -e "/sys/block/$NBD_NAME/pid" ]; then
     sudo qemu-nbd --disconnect "$NBD_DEV"
     echo "Unmounted."
 else
+    [ -f "$VHD_FILE" ] || { echo "Error: $VHD_FILE not found." >&2; exit 1; }
+    sudo mkdir -p "$MOUNT_POINT"
     sudo modprobe nbd max_part=8
     sudo qemu-nbd --connect="$NBD_DEV" "$VHD_FILE"
+    trap 'sudo qemu-nbd --disconnect "$NBD_DEV"' EXIT
 
     for i in {1..20}; do
-        [ -b "$PARTITION" ] && break
+        find_target && break
         sleep 0.3
     done
 
-    if [ ! -b "$PARTITION" ]; then
-        echo "Error: Partition $PARTITION did not appear." >&2
-        sudo qemu-nbd --disconnect "$NBD_DEV"
+    if ! find_target; then
+        echo "Error: no ext or FAT filesystem found in $VHD_FILE." >&2
         exit 1
     fi
 
-    sudo mount -t vfat "$PARTITION" "$MOUNT_POINT" \
-        -o "uid=$(id -u),gid=$(id -g),utf8"
+    if [ "$FSTYPE" = vfat ]; then
+        sudo mount -t vfat "$TARGET" "$MOUNT_POINT" -o "uid=$(id -u),gid=$(id -g),utf8"
+    else
+        sudo mount -t "$FSTYPE" "$TARGET" "$MOUNT_POINT"
+    fi
 
-    echo "Mounted."
+    trap - EXIT
+    echo "Mounted $FSTYPE from $TARGET at $MOUNT_POINT."
+    [ "$FSTYPE" = vfat ] || echo "ext keeps its own file ownership: use sudo to write."
 fi

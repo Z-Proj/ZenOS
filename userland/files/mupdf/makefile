@@ -4,7 +4,7 @@ SYSROOT := $(USERLAND)/sysroot
 MU_VER := 1.26.9
 MU := $(USERLAND)/temp/mupdf-$(MU_VER)
 OUT := $(MU)/build/zenos
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 VHD ?= ../../../ZenOS.vhd
 INSTALL_PATH ?= /bin/$(APP)
 
@@ -55,8 +55,8 @@ $(APP).elf: $(OUT)/libmupdf.a zen/zen_main.c
 		-l:libc.so -l:libm.so $(SYSROOT)/usr/lib/crtn.o -o $@
 
 install: all
-	$(FATMAN) $(VHD) delete $(INSTALL_PATH) || true
-	$(FATMAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
+	$(VHD_MAN) $(VHD) delete $(INSTALL_PATH) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
 
 clean:
 	rm -f zen/*.o $(APP).elf

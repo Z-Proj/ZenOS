@@ -380,6 +380,10 @@ typedef struct {
 #define SYSCALL_POWER           136
 #define SYSCALL_SIGSUSPEND      137
 #define SYSCALL_SETITIMER       200
+#define SYSCALL_SYMLINK          201
+#define SYSCALL_LINK             202
+#define SYSCALL_CHMOD            203
+#define SYSCALL_CHOWN            204
 
 void init_syscalls(void);
 void syscall_prepare_user_return(uint64_t gs_base);

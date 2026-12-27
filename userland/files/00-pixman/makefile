@@ -3,7 +3,7 @@ BUILD_DIR = build
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 AR       := $(shell command -v llvm-ar 2>/dev/null || command -v ar)
 .DEFAULT_GOAL := all
@@ -100,12 +100,12 @@ install: $(LIB)
 	cp $(SRC_DIR)/pixman-version.h $(MLIBC_USR)/include/pixman-version.h
 	@mkdir -p $(MLIBC_USR)/lib/pkgconfig
 	printf 'prefix=$(MLIBC_USR)\nlibdir=$${prefix}/lib\nincludedir=$${prefix}/include\n\nName: Pixman\nDescription: Pixel manipulation library\nVersion: 0.44.0\nLibs: -L$${libdir} -lpixman\nLibs.private: -lm\nCflags: -I$${includedir}/pixman-1\n' > $(MLIBC_USR)/lib/pkgconfig/pixman-1.pc
-	$(FATMAN) $(VHD) mkdir /usr/lib
-	$(FATMAN) $(VHD) mkdir /usr/include/pixman-1
-	$(FATMAN) $(VHD) import $(LIB) /usr/lib/libpixman.a
-	$(FATMAN) $(VHD) import $(SRC_DIR)/pixman.h /usr/include/pixman-1/pixman.h
-	$(FATMAN) $(VHD) import $(SRC_DIR)/pixman-version.h /usr/include/pixman-1/pixman-version.h
-	$(FATMAN) $(VHD) import $(SRC_DIR)/pixman-version.h /usr/include/pixman-version.h
+	$(VHD_MAN) $(VHD) mkdir /usr/lib
+	$(VHD_MAN) $(VHD) mkdir /usr/include/pixman-1
+	$(VHD_MAN) $(VHD) import $(LIB) /usr/lib/libpixman.a
+	$(VHD_MAN) $(VHD) import $(SRC_DIR)/pixman.h /usr/include/pixman-1/pixman.h
+	$(VHD_MAN) $(VHD) import $(SRC_DIR)/pixman-version.h /usr/include/pixman-1/pixman-version.h
+	$(VHD_MAN) $(VHD) import $(SRC_DIR)/pixman-version.h /usr/include/pixman-version.h
 
 clean:
 	rm -rf $(BUILD_DIR)

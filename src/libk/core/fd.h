@@ -95,7 +95,33 @@ typedef struct
     int refcount;
     uint32_t ino;
     uint32_t devid;
+    const struct vfs_file_ops *fops;
+    void *priv;
 } fd_file_t;
+
+typedef struct vfs_attr
+{
+    uint32_t mode;
+    uint32_t nlink;
+    uint32_t uid;
+    uint32_t gid;
+    uint64_t ino;
+    uint64_t size;
+    uint64_t mtime;
+} vfs_attr_t;
+
+typedef struct vfs_file_ops
+{
+    int (*read)(fd_file_t *f, void *buf, uint32_t size, uint32_t *bytes_read);
+    int (*write)(fd_file_t *f, const void *buf, uint32_t size);
+    int (*lseek)(fd_file_t *f, int32_t offset, int whence);
+    uint32_t (*size)(fd_file_t *f);
+    int64_t (*mtime)(fd_file_t *f);
+    int (*truncate)(fd_file_t *f, uint32_t size);
+    int (*sync)(fd_file_t *f);
+    int (*getattr)(fd_file_t *f, vfs_attr_t *out);
+    void (*release)(fd_file_t *f);
+} vfs_file_ops_t;
 
 typedef struct pipe_buf
 {
@@ -129,6 +155,8 @@ typedef struct fd_dir
     uint32_t ino;
     uint32_t devid;
     int (*vnext)(struct fd_dir *d, char *name_out, int *is_dir_out);
+    void *priv;
+    void (*release)(struct fd_dir *d);
 } fd_dir_t;
 
 struct dev_entry;

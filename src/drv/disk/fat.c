@@ -13,6 +13,8 @@
  * 
  */
 
+#include "ext/ext_ops.h"
+#include "ata.h"
 #include "fat.h"
 #include "ata.h"
 #include "../../kernel/sched.h"
@@ -192,6 +194,7 @@ fat_error_t fat_mount_vol(int slot) {
         return FAT_ERR_IO;
     }
     vol_mounted[slot] = 1;
+    initialized = 1;
     log("Mounted volume %d.", 4, 0, slot);
     return FAT_OK;
 }
@@ -827,4 +830,29 @@ int fat_closedir_entry(fd_entry_t *e) {
     e->used = 0;
     e->dir = NULL;
     return 0;
+}
+void fat_sync_all(void)
+{
+    fat_lock();
+    ext_sync_locked();
+    fat_unlock();
+}
+
+void fat_sync_shutdown(void)
+{
+    int owned = 0;
+    for (int i = 0; i < 400 && !owned; i++)
+    {
+        uint32_t seq = sched_io_seq();
+        owned = !__atomic_exchange_n(&fat_busy, 1, __ATOMIC_ACQUIRE);
+        if (!owned)
+            sched_wait_io(seq, 5);
+    }
+    for (int i = 0; i < FAT_TRACK_MAX; i++)
+        if (tracked_files[i] && tracked_files[i]->writable)
+            f_sync(&tracked_files[i]->fil);
+    ext_sync_locked();
+    for (int i = 0; i < 4; i++)
+        if (ata_drive_exists(i) == ATA_SUCCESS && !ata_is_atapi(i))
+            ata_cache_flush(i);
 }

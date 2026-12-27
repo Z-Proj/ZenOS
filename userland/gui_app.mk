@@ -2,7 +2,7 @@ USERLAND := $(abspath ../..)
 SYSROOT ?= $(USERLAND)/sysroot
 WORK := $(USERLAND)/temp/$(APP)
 TOOLCHAIN ?= $(USERLAND)/toolchain/zenos.cmake
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 VHD ?= ../../../ZenOS.vhd
 GL_LIBS ?= $(SYSROOT)/usr/lib/libEGL.so $(SYSROOT)/usr/lib/libGLESv2.so
 JOBS ?= $(shell nproc 2>/dev/null || echo 4)
@@ -26,8 +26,8 @@ endef
 
 define import_tree
 	cd $(1) && find . -mindepth 1 -type d | sort | while read d; do \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) mkdir $(2)/$${d#./} >/dev/null 2>&1 || true; done
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) mkdir $(2)/$${d#./} >/dev/null 2>&1 || true; done
 	cd $(1) && find -L . -type f | while read f; do \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) delete $(2)/$${f#./} >/dev/null 2>&1 || true; \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) import "$$f" "$(2)/$${f#./}" || exit 1; done
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) delete $(2)/$${f#./} >/dev/null 2>&1 || true; \
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) import "$$f" "$(2)/$${f#./}" || exit 1; done
 endef

@@ -37,7 +37,7 @@ Network connection is required during the compilation process.
 | target | what it does |
 | --- | --- |
 | `deps` | checks the host tools, see above |
-| `fat` | builds `fat_man`, the host tool that edits FAT images without mounting them |
+| `vhdman` | builds `vhd_man`, the host tool that edits FAT and ext images without mounting them |
 | `disks` | creates `ZenOS.vhd` (512 MB) and `Storage.vhd` (4 GB), FAT32. Skipped if they exist. Uses sudo |
 | `ZenOS.iso` | the kernel, plus an ISO with Limine for BIOS and UEFI |
 | `mlibc` | builds mlibc twice (shared and static) and stages it into `userland/sysroot` |
@@ -104,13 +104,13 @@ VirtualBox needs a VM called `ZenOS`. The settings that work are in the README. 
 
 ## Disk integration (host side)
 
-`fat_man` works on the image file directly:
+`vhd_man` works on the image file directly:
 
 ```
-./fat_man ZenOS.vhd list /bin
-./fat_man ZenOS.vhd import notes.txt /notes.txt
-./fat_man ZenOS.vhd export /sys/init.run init.run
-./fat_man ZenOS.vhd delete /notes.txt
+./vhd_man ZenOS.vhd list /bin
+./vhd_man ZenOS.vhd import notes.txt /notes.txt
+./vhd_man ZenOS.vhd export /sys/init.run init.run
+./vhd_man ZenOS.vhd delete /notes.txt
 ```
 
-`./fat_man ZenOS.vhd help` has the rest (`info`, `mkdir`, `rmdir`, `format`). Use with caution when the vhd is attached to a running instance of ZenOS (Do it whilst the VM is idle, and not in the middle of disk-ops).
+`./vhd_man ZenOS.vhd help` has the rest (`info`, `mkdir`, `rmdir`, `format`). Use with caution when the vhd is attached to a running instance of ZenOS (Do it whilst the VM is idle, and not in the middle of disk-ops).

@@ -27,10 +27,10 @@ $(APP).elf: $(SDL_LIB) $(WORK)/.src
 	cp $(WORK)/build/bin/solvespace $@
 
 install: all
-	$(FATMAN) $(VHD) delete /bin/$(APP) || true
-	$(FATMAN) $(VHD) import $(APP).elf /bin/$(APP)
-	$(FATMAN) $(VHD) mkdir /usr/share || true
-	$(FATMAN) $(VHD) mkdir /usr/share/solvespace || true
+	$(VHD_MAN) $(VHD) delete /bin/$(APP) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf /bin/$(APP)
+	$(VHD_MAN) $(VHD) mkdir /usr/share || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/solvespace || true
 	$(call import_tree,$(STAGE)/usr/share/solvespace,/usr/share/solvespace)
 
 clean:

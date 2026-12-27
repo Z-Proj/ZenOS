@@ -3,7 +3,7 @@ BUILD_DIR = build
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 AR       := $(shell command -v llvm-ar 2>/dev/null || command -v ar)
 .DEFAULT_GOAL := all
@@ -45,10 +45,10 @@ install: $(LIB)
 	@mkdir -p $(MLIBC_USR)/lib $(MLIBC_USR)/include/bearssl
 	cp $(LIB) $(MLIBC_USR)/lib/libbearssl.a
 	cp $(INC_DIR)/*.h $(MLIBC_USR)/include/bearssl/
-	$(FATMAN) $(VHD) mkdir /usr/lib
-	$(FATMAN) $(VHD) mkdir /usr/include/bearssl
-	$(FATMAN) $(VHD) import $(LIB) /usr/lib/libbearssl.a
-	for h in $(INC_DIR)/*.h; do $(FATMAN) $(VHD) import $$h /usr/include/bearssl/$$(basename $$h); done
+	$(VHD_MAN) $(VHD) mkdir /usr/lib
+	$(VHD_MAN) $(VHD) mkdir /usr/include/bearssl
+	$(VHD_MAN) $(VHD) import $(LIB) /usr/lib/libbearssl.a
+	for h in $(INC_DIR)/*.h; do $(VHD_MAN) $(VHD) import $$h /usr/include/bearssl/$$(basename $$h); done
 
 clean:
 	rm -rf $(BUILD_DIR)

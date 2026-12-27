@@ -68,7 +68,7 @@ clang --sysroot=$SYSROOT -isystem $SYSROOT/usr/include \
 
 Keep `-z max-page-size=0x1000`. Every program in the tree passes it, including `mlibc_app.mk` and the BusyBox wrapper.
 
-Then `fat_man ZenOS.vhd import <elf> /bin/<name>`, or use `mlibc_app.mk` and let it do that for you.
+Then `vhd_man ZenOS.vhd import <elf> /bin/<name>`, or use `mlibc_app.mk` and let it do that for you.
 
 ### Give their build system a compiler
 
@@ -100,7 +100,7 @@ A library is built into the sysroot, and then copied to the disk. Look at `04-be
 install: $(LIB)
 	cp $(LIB) $(MLIBC_USR)/lib/libbearssl.a
 	cp $(INC_DIR)/*.h $(MLIBC_USR)/include/bearssl/
-	$(FATMAN) $(VHD) import $(LIB) /usr/lib/libbearssl.a
+	$(VHD_MAN) $(VHD) import $(LIB) /usr/lib/libbearssl.a
 	...
 ```
 

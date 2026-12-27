@@ -3,7 +3,7 @@ BUILD_DIR = build
 SYSROOT  ?= ../../sysroot
 MLIBC_SYSROOT := $(abspath $(SYSROOT))
 MLIBC_USR := $(MLIBC_SYSROOT)/usr
-FATMAN   ?= ../../../fat_man
+VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 AR       := $(shell command -v llvm-ar 2>/dev/null || command -v ar)
 

@@ -137,7 +137,7 @@ static int read_proc(int pid, proc_t *p)
     snprintf(path, sizeof(path), "/proc/%d/comm", pid);
     if (read_text(path, buf, sizeof(buf)))
         buf[strcspn(buf, "\n")] = 0;
-    snprintf(p->name, sizeof(p->name), "%.63s", buf[0] ? buf : "?");
+    snprintf(p->name, sizeof(p->name), "%.63s", buf[0] ? buf : "[Unnamed Proc]");
     return 1;
 }
 

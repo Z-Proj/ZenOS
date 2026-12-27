@@ -3,9 +3,9 @@ LDLIBS = -l:libnuklear.so ../../sysroot/usr/lib/libzicon.a ../../sysroot/usr/lib
 CPPFLAGS = -I ../../include
 
 INSTALL_HOOK = \
-	$(FATMAN) $(VHD) mkdir /usr || true; \
-	$(FATMAN) $(VHD) mkdir /usr/include || true; \
-	$(FATMAN) $(VHD) mkdir /usr/include/shelf || true; \
-	$(FATMAN) $(VHD) import ../../include/shelf_dialog.h usr/include/shelf/shelf_dialog.h
+	$(VHD_MAN) $(VHD) mkdir /usr || true; \
+	$(VHD_MAN) $(VHD) mkdir /usr/include || true; \
+	$(VHD_MAN) $(VHD) mkdir /usr/include/shelf || true; \
+	$(VHD_MAN) $(VHD) import ../../include/shelf_dialog.h usr/include/shelf/shelf_dialog.h
 
 include ../../mlibc_app.mk

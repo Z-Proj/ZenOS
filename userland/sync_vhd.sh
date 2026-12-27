@@ -4,17 +4,17 @@ set -Eeuo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SYSROOT="$ROOT/userland/sysroot"
 VHD="${VHD:-$ROOT/ZenOS.vhd}"
-FATMAN="$ROOT/fat_man"
+VHD_MAN="$ROOT/vhd_man"
 
 SYNC=true
 FAILED=0
 
 mkdir_in_vhd() {
-    "$FATMAN" "$VHD" mkdir "$1" >/dev/null 2>&1 || true
+    "$VHD_MAN" "$VHD" mkdir "$1" >/dev/null 2>&1 || true
 }
 
 import_file() {
-    if ! "$FATMAN" "$VHD" import "$1" "$2" >/dev/null; then
+    if ! "$VHD_MAN" "$VHD" import "$1" "$2" >/dev/null; then
         FAILED=$((FAILED + 1))
     fi
 }
@@ -46,13 +46,13 @@ echo "Syncing to VHD: $VHD"
 
 if [ "$SYNC" = true ]; then
     echo "Cleaning old files in VHD..."
-    "$FATMAN" "$VHD" rm -rf /usr/include
-    "$FATMAN" "$VHD" rm -rf /usr/lib
-    "$FATMAN" "$VHD" rm -f /lib/ld.so
+    "$VHD_MAN" "$VHD" rm -rf /usr/include
+    "$VHD_MAN" "$VHD" rm -rf /usr/lib
+    "$VHD_MAN" "$VHD" rm -f /lib/ld.so
 fi
 
 need_kb=$(du -skL "$SYSROOT/usr/include" "$SYSROOT/usr/lib" 2>/dev/null | awk '{s += $1} END {print s + 0}')
-free_kb=$("$FATMAN" "$VHD" info 2>/dev/null | awk '/Free:/ {print $2; exit}')
+free_kb=$("$VHD_MAN" "$VHD" info 2>/dev/null | awk '/Free:/ {print $2; exit}')
 if [ -n "$free_kb" ] && [ "$need_kb" -gt "$free_kb" ]; then
     echo "Error: sysroot needs about ${need_kb} KB but the VHD has ${free_kb} KB free." >&2
     exit 1

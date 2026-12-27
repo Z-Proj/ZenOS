@@ -3,7 +3,7 @@ include ../../toolchain/deplib.mk
 
 MESA_VER ?= 26.3.3
 LIB := $(USR)/lib/libEGL.so
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 
 all: $(LIB)
@@ -51,11 +51,11 @@ $(USR)/llvm/lib/libLLVMall.a:
 	$(MAKE) -C $(FILES)/28-llvm-jit install
 
 install: all
-	$(FATMAN) $(VHD) mkdir /usr || true
-	$(FATMAN) $(VHD) mkdir /usr/lib || true
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
 	for f in $(USR)/lib/libEGL.so.1 $(USR)/lib/libGLESv2.so.2 $(USR)/lib/libgallium-*.so; do \
 		n=$$(basename $$f); \
 		llvm-strip -o $(WORK)/$$n $$f || exit 1; \
-		$(FATMAN) $(VHD) delete /usr/lib/$$n || true; \
-		$(FATMAN) $(VHD) import $(WORK)/$$n /usr/lib/$$n || exit 1; \
+		$(VHD_MAN) $(VHD) delete /usr/lib/$$n || true; \
+		$(VHD_MAN) $(VHD) import $(WORK)/$$n /usr/lib/$$n || exit 1; \
 	done

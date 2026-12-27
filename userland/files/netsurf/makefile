@@ -4,7 +4,7 @@ ROOT    := $(abspath ../../..)
 SYSROOT ?= $(ROOT)/userland/sysroot
 NS_PREFIX ?= $(ROOT)/userland/temp/nsprefix
 NS_WORK ?= $(ROOT)/userland/temp/nswork
-FATMAN  ?= $(ROOT)/fat_man
+VHD_MAN  ?= $(ROOT)/vhd_man
 VHD     ?= $(ROOT)/ZenOS.vhd
 NS_SRC  := $(NS_WORK)/netsurf
 STAGE   := $(NS_WORK)/stage
@@ -89,29 +89,29 @@ $(APP): $(DEPS_STAMP) $(CURL_STAMP) $(if $(filter YES,$(NS_JS)),$(NSGB_STAMP)) $
 	$(MAKE) -C $(NS_SRC) $(NS_OPTS) install
 
 install: $(APP)
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) mkdir /certs || true
-	$(FATMAN) $(VHD) mkdir /netsurf || true
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) mkdir /certs || true
+	$(VHD_MAN) $(VHD) mkdir /netsurf || true
 	cd $(STAGE)/netsurf && find . -type d ! -name . | sort | while read d; do \
-		$(FATMAN) $(VHD) mkdir "/netsurf/$${d#./}" || true; done
+		$(VHD_MAN) $(VHD) mkdir "/netsurf/$${d#./}" || true; done
 	cd $(STAGE)/netsurf && find share -type f | while read f; do \
-		$(FATMAN) $(VHD) delete "/netsurf/$$f" || true; \
-		$(FATMAN) $(VHD) import "$$f" "/netsurf/$$f"; done
-	$(FATMAN) $(VHD) delete /netsurf/share/netsurf/welcome.html || true
-	$(FATMAN) $(VHD) import ZenOS_welcome.html /netsurf/share/netsurf/welcome.html || true
-	$(FATMAN) $(VHD) mkdir /netsurf/data || true
-	$(FATMAN) $(VHD) mkdir /netsurf/cache || true
-	$(FATMAN) $(VHD) mkdir /netsurf/share/fonts || true
-	$(FATMAN) $(VHD) delete /netsurf/share/fonts/sans.ttf || true
-	$(FATMAN) $(VHD) import $(FONT_SANS) /netsurf/share/fonts/sans.ttf
-	$(FATMAN) $(VHD) delete /netsurf/share/fonts/mono.ttf || true
-	$(FATMAN) $(VHD) import $(FONT_MONO) /netsurf/share/fonts/mono.ttf
-	$(FATMAN) $(VHD) delete /netsurf/share/netsurf/Choices || true
-	$(FATMAN) $(VHD) import $(HERE)/Choices /netsurf/share/netsurf/Choices
-	$(FATMAN) $(VHD) delete /bin/netsurf || true
-	$(FATMAN) $(VHD) import $(STAGE)/netsurf/bin/netsurf-fb /bin/netsurf
-	$(FATMAN) $(VHD) delete /certs/ca-bundle.pem || true
-	$(FATMAN) $(VHD) import $(CABUNDLE) /certs/ca-bundle.pem
+		$(VHD_MAN) $(VHD) delete "/netsurf/$$f" || true; \
+		$(VHD_MAN) $(VHD) import "$$f" "/netsurf/$$f"; done
+	$(VHD_MAN) $(VHD) delete /netsurf/share/netsurf/welcome.html || true
+	$(VHD_MAN) $(VHD) import ZenOS_welcome.html /netsurf/share/netsurf/welcome.html || true
+	$(VHD_MAN) $(VHD) mkdir /netsurf/data || true
+	$(VHD_MAN) $(VHD) mkdir /netsurf/cache || true
+	$(VHD_MAN) $(VHD) mkdir /netsurf/share/fonts || true
+	$(VHD_MAN) $(VHD) delete /netsurf/share/fonts/sans.ttf || true
+	$(VHD_MAN) $(VHD) import $(FONT_SANS) /netsurf/share/fonts/sans.ttf
+	$(VHD_MAN) $(VHD) delete /netsurf/share/fonts/mono.ttf || true
+	$(VHD_MAN) $(VHD) import $(FONT_MONO) /netsurf/share/fonts/mono.ttf
+	$(VHD_MAN) $(VHD) delete /netsurf/share/netsurf/Choices || true
+	$(VHD_MAN) $(VHD) import $(HERE)/Choices /netsurf/share/netsurf/Choices
+	$(VHD_MAN) $(VHD) delete /bin/netsurf || true
+	$(VHD_MAN) $(VHD) import $(STAGE)/netsurf/bin/netsurf-fb /bin/netsurf
+	$(VHD_MAN) $(VHD) delete /certs/ca-bundle.pem || true
+	$(VHD_MAN) $(VHD) import $(CABUNDLE) /certs/ca-bundle.pem
 
 clean:
 	rm -rf $(STAGE) $(NS_SRC)/build $(DEPS_STAMP) $(NSGB_STAMP)

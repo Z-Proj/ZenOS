@@ -1,7 +1,7 @@
 #!/bin/bash
 set -Eeuo pipefail
 
-FATMAN="$1"
+VHD_MAN="$1"
 VHD="$2"
 STUB="$3"
 TABLE="$4"
@@ -14,8 +14,8 @@ n=0
 for a in "${APPLETS[@]}"; do
     case "$EXCLUDE" in *" $a "*) continue ;; esac
     case "$a" in *[!A-Za-z0-9._+-]*) continue ;; esac
-    "$FATMAN" "$VHD" delete "/bin/$a" >/dev/null 2>&1 || true
-    "$FATMAN" "$VHD" import "$STUB" "/bin/$a" >/dev/null
+    "$VHD_MAN" "$VHD" delete "/bin/$a" >/dev/null 2>&1 || true
+    "$VHD_MAN" "$VHD" import "$STUB" "/bin/$a" >/dev/null
     n=$((n + 1))
 done
 echo "[busybox] installed $n applet launchers"

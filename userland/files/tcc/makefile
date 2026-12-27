@@ -17,13 +17,13 @@ libtcc1.a: lib/libtcc1.c
 
 $(APP): libtcc1.a
 
-INSTALL_HOOK = $(FATMAN) $(VHD) mkdir /lib || true; \
-	$(FATMAN) $(VHD) mkdir /lib/tcc || true; \
-	$(FATMAN) $(VHD) mkdir /lib/tcc/include || true; \
-	$(FATMAN) $(VHD) import ../../userlib.h usr/userlib.h || true; \
-	if [ -f libtcc1.a ]; then $(FATMAN) $(VHD) import libtcc1.a /lib/tcc/libtcc1.a || true; fi; \
+INSTALL_HOOK = $(VHD_MAN) $(VHD) mkdir /lib || true; \
+	$(VHD_MAN) $(VHD) mkdir /lib/tcc || true; \
+	$(VHD_MAN) $(VHD) mkdir /lib/tcc/include || true; \
+	$(VHD_MAN) $(VHD) import ../../userlib.h usr/userlib.h || true; \
+	if [ -f libtcc1.a ]; then $(VHD_MAN) $(VHD) import libtcc1.a /lib/tcc/libtcc1.a || true; fi; \
 	for hdr in include/*; do \
-		$(FATMAN) $(VHD) import $$hdr /lib/tcc/include/$$(basename $$hdr) || true; \
+		$(VHD_MAN) $(VHD) import $$hdr /lib/tcc/include/$$(basename $$hdr) || true; \
 	done
 
 include ../../mlibc_app.mk

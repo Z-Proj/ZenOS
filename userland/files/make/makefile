@@ -14,7 +14,7 @@ MK_CONFIGURE_EXTRA ?=
 PATCH_STAMP := $(MK_WORK)/.patched
 CONFIG_STAMP := $(MK_WORK)/.configured
 CC_WRAPPER = $(HERE)/zenos-clang
-FATMAN ?= ../../../fat_man
+VHD_MAN ?= ../../../vhd_man
 VHD ?= ../../../ZenOS.vhd
 
 all: $(APP)
@@ -51,9 +51,9 @@ $(APP): $(CONFIG_STAMP)
 	      -R .debug_line -R .debug_str -R .debug_ranges $(APP) 2>/dev/null || true
 
 install: $(APP)
-	$(FATMAN) $(VHD) mkdir /bin || true
-	$(FATMAN) $(VHD) delete /bin/make || true
-	$(FATMAN) $(VHD) import $(APP) /bin/make
+	$(VHD_MAN) $(VHD) mkdir /bin || true
+	$(VHD_MAN) $(VHD) delete /bin/make || true
+	$(VHD_MAN) $(VHD) import $(APP) /bin/make
 
 clean:
 	rm -f $(APP) $(CONFIG_STAMP)

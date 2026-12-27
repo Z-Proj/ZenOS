@@ -69,7 +69,7 @@
 #### Filesystem
 
 - FAT32 via a port of [FatFs](https://elm-chan.org/fsw/ff/) by CHAN
-- Native host-side disk image tooling (`fat_man`)
+- Native host-side disk image tooling (`vhd_man`)
 
 #### Applications
 

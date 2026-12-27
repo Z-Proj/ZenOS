@@ -49,15 +49,15 @@ $(APP).elf: $(SDL_LIB) $(WORK)/.deps $(WORK)/.src makefile
 	cp $(STAGE)/usr/bin/celestia-sdl $@
 
 install: all
-	$(FATMAN) $(VHD) delete /bin/$(APP) || true
-	$(FATMAN) $(VHD) import $(APP).elf /bin/$(APP)
-	$(FATMAN) $(VHD) mkdir /usr/share || true
-	$(FATMAN) $(VHD) mkdir /usr/share/celestia || true
+	$(VHD_MAN) $(VHD) delete /bin/$(APP) || true
+	$(VHD_MAN) $(VHD) import $(APP).elf /bin/$(APP)
+	$(VHD_MAN) $(VHD) mkdir /usr/share || true
+	$(VHD_MAN) $(VHD) mkdir /usr/share/celestia || true
 	$(call import_tree,$(STAGE)/usr/share/celestia,/usr/share/celestia)
-	$(FATMAN) $(VHD) mkdir /usr/lib || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
 	llvm-strip -o $(SYSROOT)/usr/lib/libcelestia.so.1.7 $(STAGE)/usr/lib/libcelestia.so.1.7
-	$(FATMAN) $(VHD) delete /usr/lib/libcelestia.so.1.7 || true
-	$(FATMAN) $(VHD) import $(SYSROOT)/usr/lib/libcelestia.so.1.7 /usr/lib/libcelestia.so.1.7
+	$(VHD_MAN) $(VHD) delete /usr/lib/libcelestia.so.1.7 || true
+	$(VHD_MAN) $(VHD) import $(SYSROOT)/usr/lib/libcelestia.so.1.7 /usr/lib/libcelestia.so.1.7
 
 clean:
 	rm -rf $(APP).elf $(WORK)

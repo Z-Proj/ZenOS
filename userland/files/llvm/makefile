@@ -41,32 +41,32 @@ $(STUB_ELFS): %.elf: launcher.c $(TOOLCHAIN_DIR)/zenos-cc makefile
 install: all
 	for t in clang lld $(TOOLS); do llvm-strip -o $(BUILD)/$$t.stripped $(BUILD)/bin/$$t || exit 1; done
 	for d in /tmp /bin /etc /etc/clang /lib /lib/clang /lib/clang/$(VER) /lib/clang/$(VER)/include; do \
-		$(FATMAN) $(VHD) mkdir $$d || true; \
+		$(VHD_MAN) $(VHD) mkdir $$d || true; \
 	done
 	for p in $(BUILD)/clang.stripped:/bin/clang $(BUILD)/lld.stripped:/bin/ld.lld $(foreach s,$(STUB_ELFS),$(s):/bin/$(basename $(s))) \
 		$(foreach t,$(TOOLS),$(BUILD)/$(t).stripped:/bin/$(t)) \
 		clang.cfg:/etc/clang/clang.cfg clang++.cfg:/etc/clang/clang++.cfg; do \
-		$(FATMAN) $(VHD) delete $${p#*:} || true; \
-		$(FATMAN) $(VHD) import $${p%%:*} $${p#*:} || exit 1; \
+		$(VHD_MAN) $(VHD) delete $${p#*:} || true; \
+		$(VHD_MAN) $(VHD) import $${p%%:*} $${p#*:} || exit 1; \
 	done
 	cd $(BUILD)/lib/clang/$(VER)/include && \
 		find . -mindepth 1 -type d | sed 's|^\./||' | while read -r d; do \
-			$(FATMAN) $(VHD) mkdir "/lib/clang/$(VER)/include/$$d" >/dev/null 2>&1 || true; \
+			$(VHD_MAN) $(VHD) mkdir "/lib/clang/$(VER)/include/$$d" >/dev/null 2>&1 || true; \
 		done; \
 		find . -type f | sed 's|^\./||' | while read -r f; do \
-			$(FATMAN) $(VHD) import "$$f" "/lib/clang/$(VER)/include/$$f" >/dev/null || echo "failed: $$f"; \
+			$(VHD_MAN) $(VHD) import "$$f" "/lib/clang/$(VER)/include/$$f" >/dev/null || echo "failed: $$f"; \
 		done
 	$(MAKE) kernel-src
 
 kernel-src:
 	cd $(abspath ../../..) && for d in /ZenOS $$(find src -type d | sed 's|^|/ZenOS/|'); do \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) mkdir $$d >/dev/null 2>&1 || true; \
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) mkdir $$d >/dev/null 2>&1 || true; \
 	done && for f in linker.ld $$(find src -type f ! -name '*.o' ! -name '*.d'); do \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) delete /ZenOS/$$f >/dev/null 2>&1 || true; \
-		$(abspath $(FATMAN)) $(abspath $(VHD)) import $$f /ZenOS/$$f >/dev/null || exit 1; \
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) delete /ZenOS/$$f >/dev/null 2>&1 || true; \
+		$(abspath $(VHD_MAN)) $(abspath $(VHD)) import $$f /ZenOS/$$f >/dev/null || exit 1; \
 	done && \
-	{ $(abspath $(FATMAN)) $(abspath $(VHD)) delete /ZenOS/makefile >/dev/null 2>&1 || true; } && \
-	$(abspath $(FATMAN)) $(abspath $(VHD)) import makefile.zenos /ZenOS/makefile >/dev/null
+	{ $(abspath $(VHD_MAN)) $(abspath $(VHD)) delete /ZenOS/makefile >/dev/null 2>&1 || true; } && \
+	$(abspath $(VHD_MAN)) $(abspath $(VHD)) import makefile.zenos /ZenOS/makefile >/dev/null
 
 clean:
 	rm -rf $(BUILD) $(STUB_ELFS)

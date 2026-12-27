@@ -47,6 +47,11 @@ typedef struct fs_ops {
     int      (*create)  (void *fs_data, const char *path);
     int      (*utime)   (void *fs_data, const char *path, uint64_t mtime);
     int      (*readlink)(void *fs_data, const char *path, char *buf, size_t bufsz);
+    int      (*getattr) (void *fs_data, const char *path, int follow, vfs_attr_t *out);
+    int      (*symlink) (void *fs_data, const char *target, const char *path);
+    int      (*link)    (void *fs_data, const char *path, const char *new_path);
+    int      (*chmod)   (void *fs_data, const char *path, uint32_t mode);
+    int      (*chown)   (void *fs_data, const char *path, uint32_t uid, uint32_t gid);
 } fs_ops_t;
 
 #endif

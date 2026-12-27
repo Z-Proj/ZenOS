@@ -2,7 +2,7 @@ NAME := ffmpeg
 include ../../toolchain/deplib.mk
 
 FF_VER ?= n6.1.3
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 SDLP := $(USERLAND_DIR)/temp/ffplay/sdlp
 
@@ -31,13 +31,13 @@ $(WORK)/.built: $(WORK)/.src $(SDLP)/lib/libSDL2.a makefile
 	touch $@
 
 install: all
-	$(FATMAN) $(VHD) mkdir /usr || true
-	$(FATMAN) $(VHD) mkdir /usr/lib || true
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
 	mkdir -p $(WORK)
 	for f in $(USR)/lib/libav*.so.[0-9][0-9] $(USR)/lib/libsw*.so.[0-9] $(USR)/lib/libsw*.so.[0-9][0-9]; do \
 		[ -e $$f ] || continue; \
 		n=$${f##*/}; \
 		llvm-strip -o $(WORK)/stripped $$f || exit 1; \
-		$(FATMAN) $(VHD) delete /usr/lib/$$n || true; \
-		$(FATMAN) $(VHD) import $(WORK)/stripped /usr/lib/$$n || exit 1; \
+		$(VHD_MAN) $(VHD) delete /usr/lib/$$n || true; \
+		$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/lib/$$n || exit 1; \
 	done

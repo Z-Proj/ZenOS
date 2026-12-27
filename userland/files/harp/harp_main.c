@@ -409,22 +409,45 @@ static int split_args(char *line, char *argv[], int max)
 
 static void launch_launcher_app(int idx)
 {
-    if (idx < 0 || idx >= launcher_app_count || !launcher_apps[idx].active)
+    fprintf(stderr, "[Harp] launch requested: idx=%d\n", idx);
+
+    if (idx < 0 || idx >= launcher_app_count)
+    {
+        fprintf(stderr, "[Harp] Invalid app index\n");
+        return;
+    }
+
+    launcher_app_t *app = &launcher_apps[idx];
+
+    fprintf(stderr, "[Harp] active=%d\n", app->active);
+    fprintf(stderr, "[Harp] path='%s'\n", app->path);
+    fprintf(stderr, "[Harp] args='%s'\n", app->args);
+
+    if (!app->active)
         return;
 
     char argsbuf[96];
-    strncpy(argsbuf, launcher_apps[idx].args, sizeof(argsbuf) - 1);
-    argsbuf[sizeof(argsbuf) - 1] = 0;
+    snprintf(argsbuf, sizeof(argsbuf), "%s", app->args);
 
     char *argv[18];
     int argc = 0;
-    argv[argc++] = launcher_apps[idx].path;
+
+    argv[argc++] = app->path;
     argc += split_args(argsbuf, argv + argc, 18 - argc);
     argv[argc] = NULL;
 
-    int pid = zen_spawn(launcher_apps[idx].path, argv);
+    for (int i = 0; i < argc; i++)
+        fprintf(stderr, "[Harp] argv[%d]='%s'\n", i, argv[i]);
+
+    fprintf(stderr, "[Harp] Calling zen_spawn...\n");
+
+    int pid = zen_spawn(app->path, argv);
+
+    fprintf(stderr, "[Harp] zen_spawn returned %d\n", pid);
+
     if (pid < 0)
         return;
+
     zen_set_focus(pid);
     play_sfx("launch");
 }
@@ -1014,7 +1037,7 @@ static void write_default_cfg(FILE *fp)
     fprintf(fp, "%s/bin/procman;0x424242;CFG;;Proc Manager;1;Process Manager\n", drive_root);
     fprintf(fp, "%s/bin/settings;0x424242;CFG;;Settings;1;Settings\n", drive_root);
     fprintf(fp, "%s/bin/doom;0xD62828;GUN;;DOOM;0;DOOM\n", drive_root);
-    fprintf(fp, "%s/bin/lite-xl /;0xD4A017;ED;;LiteXL;1;Lite XL\n", drive_root);
+    fprintf(fp, "%s/bin/lite-xl;0xD4A017;ED;;LiteXL;1;Lite XL\n", drive_root);
     fprintf(fp, "%s/bin/gltri;0xD62828;TST;;GLTri;0;OpenGL Demo\n", drive_root);
     fprintf(fp, "%s/bin/quake;0x8B4513;QKE;;Quake;1;Quake\n", drive_root);
     fprintf(fp, "%s/bin/typer;0x2E8B57;TYP;;Typer;1;Typer\n", drive_root);

@@ -684,6 +684,32 @@ int elf_exec(const char *filename, int argc, char **argv)
     return 0;
 }
 
+static char **spawn_env(task_t *parent, int *count)
+{
+    static char *defaults[] = {"PATH=/bin:/usr/bin", "HOME=/root", NULL};
+    char **src = (parent && parent->envp && parent->envp[0]) ? parent->envp : defaults;
+    int n = 0;
+    while (src[n] && n < EXEC_MAX_ENVP)
+        n++;
+    char **kv = kmalloc(sizeof(char *) * (size_t)(n + 1));
+    if (!kv)
+        return NULL;
+    for (int i = 0; i < n; i++)
+    {
+        size_t len = strlen(src[i]) + 1;
+        kv[i] = kmalloc(len);
+        if (!kv[i])
+        {
+            free_string_vector(kv, i);
+            return NULL;
+        }
+        memcpy(kv[i], src[i], len);
+    }
+    kv[n] = NULL;
+    *count = n;
+    return kv;
+}
+
 int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
 {
     exec_lock_acquire();
@@ -765,20 +791,24 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         .execfn = kfilename
     };
     uint64_t user_rsp = 0;
-    if (build_user_stack(pml4, argc, kargv, 0, NULL, &stack_info, &user_rsp) < 0) {
+    int envc = 0;
+    char **kenv = spawn_env(parent, &envc);
+    if (build_user_stack(pml4, argc, kargv, envc, kenv, &stack_info, &user_rsp) < 0) {
         free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
             free_user_range(pml4, interp_loaded.map_start, interp_loaded.map_end);
         free_user_range(pml4, loaded.map_start, loaded.map_end);
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
+        if (kenv)
+            free_string_vector(kenv, envc);
         kfree(kfilename);
         exec_lock_release();
         return -1;
     }
 
     uint64_t entry = interp_loaded.entry ? interp_loaded.entry : loaded.entry;
-    task_t *task = task_create_user_from_parent((void (*)(void))entry, kfilename, pml4, user_rsp, argc, kargv, NULL, parent);
+    task_t *task = task_create_user_from_parent((void (*)(void))entry, kfilename, pml4, user_rsp, argc, kargv, kenv, parent);
     if (!task) {
         free_user_range(pml4, USER_STACK_BASE, USER_STACK_BASE + USER_STACK_SIZE);
         if (interp_loaded.map_end > interp_loaded.map_start)
@@ -786,6 +816,8 @@ int elf_spawn(const char *filename, int argc, char **argv, task_t *parent)
         free_user_range(pml4, loaded.map_start, loaded.map_end);
         free_page_directory(pml4);
         free_string_vector(kargv, argc);
+        if (kenv)
+            free_string_vector(kenv, envc);
         kfree(kfilename);
         exec_lock_release();
         return -1;

@@ -3,7 +3,7 @@ include ../../toolchain/deplib.mk
 
 GST_VER ?= 1.26.10
 LIB := $(USR)/lib/gstreamer-1.0/libgstzenos.so
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 
 MESON = meson setup $(WORK)/build-$(1) $(WORK)/subprojects/$(1) --cross-file $(WORK)/cross.ini \
@@ -45,15 +45,15 @@ deps:
 .PHONY: deps
 
 install: all
-	$(FATMAN) $(VHD) mkdir /usr || true
-	$(FATMAN) $(VHD) mkdir /usr/lib || true
-	$(FATMAN) $(VHD) mkdir /usr/lib/gstreamer-1.0 || true
+	$(VHD_MAN) $(VHD) mkdir /usr || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib || true
+	$(VHD_MAN) $(VHD) mkdir /usr/lib/gstreamer-1.0 || true
 	for f in $(USR)/lib/libgst*.so.0 $(USR)/lib/libgstreamer-1.0.so.0 $(USR)/lib/gstreamer-1.0/*.so \
 		$(USR)/lib/libav*.so.[0-9][0-9] $(USR)/lib/libav*.so.[0-9] $(USR)/lib/libsw*.so.[0-9] \
 		$(USR)/lib/libsw*.so.[0-9][0-9]; do \
 		[ -e $$f ] || continue; \
 		n=$${f#$(USR)/}; \
 		llvm-strip -o $(WORK)/stripped $$f || exit 1; \
-		$(FATMAN) $(VHD) delete /usr/$$n || true; \
-		$(FATMAN) $(VHD) import $(WORK)/stripped /usr/$$n || exit 1; \
+		$(VHD_MAN) $(VHD) delete /usr/$$n || true; \
+		$(VHD_MAN) $(VHD) import $(WORK)/stripped /usr/$$n || exit 1; \
 	done

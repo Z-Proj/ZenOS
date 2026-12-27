@@ -66,10 +66,14 @@ static void fd_close_entry(fd_entry_t *e)
         if (e->file) {
             e->file->refcount--;
             if (e->file->refcount <= 0) {
-                fat_lock();
-                f_close(&e->file->fil);
-                fat_untrack_file(e->file);
-                fat_unlock();
+                if (e->file->fops) {
+                    e->file->fops->release(e->file);
+                } else {
+                    fat_lock();
+                    f_close(&e->file->fil);
+                    fat_untrack_file(e->file);
+                    fat_unlock();
+                }
                 kfree(e->file);
             }
         }
@@ -77,9 +81,13 @@ static void fd_close_entry(fd_entry_t *e)
         if (e->dir) {
             e->dir->refcount--;
             if (e->dir->refcount <= 0) {
-                fat_lock();
-                f_closedir(&e->dir->dir);
-                fat_unlock();
+                if (e->dir->release) {
+                    e->dir->release(e->dir);
+                } else if (!e->dir->virt_only) {
+                    fat_lock();
+                    f_closedir(&e->dir->dir);
+                    fat_unlock();
+                }
                 kfree(e->dir);
             }
         }

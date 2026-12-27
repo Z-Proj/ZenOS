@@ -3,14 +3,14 @@ set -Eeuo pipefail
 
 FILES_DIR="userland/files"
 VHD_PATH="ZenOS.vhd"
-FATMAN="./fat_man"
+VHD_MAN="./vhd_man"
 APPS_CONF="userland/apps.conf"
 JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)"
 
-[ -x "$FATMAN" ]   || { echo "[!] fat_man not found"; exit 1; }
+[ -x "$VHD_MAN" ]   || { echo "[!] vhd_man not found"; exit 1; }
 [ -f "$VHD_PATH" ] || { echo "[!] VHD not found"; exit 1; }
 
-$FATMAN "$VHD_PATH" mkdir /bin || true
+$VHD_MAN "$VHD_PATH" mkdir /bin || true
 
 FAILED_APPS=()
 SKIPPED_APPS=()

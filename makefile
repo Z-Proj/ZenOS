@@ -43,6 +43,7 @@ BUILD_DIR = build
 ISO_DIR = iso
 USER_DIR = userland
 DISK_TOOL = qemu-img
+FS ?=
 NBD = /dev/nbd0
 SUDO = sudo
 
@@ -62,7 +63,7 @@ KERNEL = $(BUILD_DIR)/kernel.bin
 
 ISO_IMAGE = ZenOS.iso
 
-all: deps apps fat disks $(ISO_IMAGE) mlibc init user
+all: deps apps vhdman disks $(ISO_IMAGE) mlibc init user
 
 %.o: %.c
 	$(CC) $(CFLAGS) -c $< -o $@
@@ -104,8 +105,8 @@ user:
 
 init:
 	@printf "/bin/harp\n# /bin/ash" > init.run
-	./fat_man ZenOS.vhd mkdir /sys
-	./fat_man ZenOS.vhd import init.run /sys/init.run
+	./vhd_man ZenOS.vhd mkdir /sys
+	./vhd_man ZenOS.vhd import init.run /sys/init.run
 	@rm init.run
 	@echo "init.run imported successfully."
 
@@ -136,24 +137,31 @@ funcs:
 	rm tags
 	@echo "✓ Generated funcs.txt"
 
-fat:
-	$(CC) -O2 fat_man.c \
+vhdman:
+	$(CC) -O2 vhd_man.c \
 	src/drv/disk/fatfs/ff.c \
 	src/drv/disk/fatfs/ffunicode.c \
 	-Isrc/drv/disk/fatfs \
 	-DFF_FS_REENTRANT=0 \
 	-DFF_USE_LFN=2 \
 	-DFF_MAX_LFN=255 \
-	-o fat_man 2>&1
+	tools/extfs.c src/drv/disk/ext/lwext4/src/*.c \
+	-Isrc/drv/disk/ext/lwext4/include \
+	-w -o vhd_man 2>&1
 
 disks:
 	@set -e; \
 	create_disk() { \
-		file="$$1"; size="$$2"; label="$$3"; \
+		file="$$1"; size="$$2"; label="$$3"; fs="$$4"; \
 		if [ -f "$$file" ]; then \
 			echo "$$file already exists. Skipping."; \
 			return; \
 		fi; \
+		if [ -z "$$fs" ]; then \
+			printf 'Filesystem for %s [ext4/fat] (ext4): ' "$$file"; \
+			read -r fs || fs=; fs=$${fs:-ext4}; \
+		fi; \
+		case "$$fs" in ext4|fat) ;; *) echo "Unknown filesystem: $$fs"; exit 1;; esac; \
 		echo "Creating $$file ($$size)..."; \
 		tmp="$$file.tmp"; \
 		rm -f "$$tmp"; \
@@ -161,7 +169,11 @@ disks:
 		$(SUDO) qemu-nbd --connect=$(NBD) "$$tmp"; \
 		trap '$(SUDO) qemu-nbd --disconnect $(NBD) >/dev/null 2>&1 || true; rm -f "$$tmp"' EXIT; \
 		$(SUDO) wipefs -a $(NBD); \
-		$(SUDO) mkfs.fat -F 32 -I -n "$$label" $(NBD); \
+		if [ "$$fs" = ext4 ]; then \
+			$(SUDO) mkfs.ext4 -F -q -O '^metadata_csum,^metadata_csum_seed,^orphan_file' -L "$$label" $(NBD); \
+		else \
+			$(SUDO) mkfs.fat -F 32 -I -n "$$label" $(NBD); \
+		fi; \
 		$(SUDO) qemu-nbd --disconnect $(NBD); \
 		trap - EXIT; \
 		mv "$$tmp" "$$file"; \
@@ -170,8 +182,8 @@ disks:
 	if [ ! -f ZenOS.vhd ] || [ ! -f Storage.vhd ]; then \
 		$(SUDO) modprobe nbd; \
 	fi; \
-	create_disk ZenOS.vhd 8G ZENOS; \
-	create_disk Storage.vhd 16G STORAGE
+	create_disk ZenOS.vhd 8G ZENOS "$(FS)"; \
+	create_disk Storage.vhd 16G STORAGE "$(FS)"
 
 clean:
 	rm -rf $(OBJ) $(DEPS) $(KERNEL) $(ISO_IMAGE) $(ISO_DIR) $(BUILD_DIR) src/cpu/ap.bin
@@ -385,7 +397,9 @@ mlibc:
 	ninja -C mlibc-build-zenos-static
 	$(USER_DIR)/install_mlibc.sh
 
-.PHONY: apps all clean run qemu qemu-uefi out stop gdb fat funcs mlibc disks vbox qemuExtended help deps init sync_vhd
+.PHONY: apps all clean run qemu qemu-uefi out stop gdb vhdman funcs mlibc disks vbox qemuExtended help deps init sync_vhd
+
+src/drv/disk/ext/%.o: CFLAGS += -w -Isrc/drv/disk/ext/lwext4/include -Isrc/drv/disk/ext/compat
 
 src/libk/string.o: CFLAGS += -fno-builtin-memcpy -fno-builtin-memmove -fno-builtin-memset -fno-builtin-memcmp -fno-builtin-memchr
 

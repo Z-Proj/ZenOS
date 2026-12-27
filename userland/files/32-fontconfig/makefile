@@ -3,7 +3,7 @@ include ../../toolchain/deplib.mk
 
 FC_VER ?= 2.15.0
 LIB := $(USR)/lib/libfontconfig.a
-FATMAN ?= $(ROOT)/fat_man
+VHD_MAN ?= $(ROOT)/vhd_man
 VHD ?= $(ROOT)/ZenOS.vhd
 
 all: $(LIB)
@@ -32,7 +32,7 @@ $(USR)/lib/pkgconfig/freetype2.pc:
 	$(MAKE) -C $(FILES)/16-harfbuzz $@
 
 install: all
-	$(FATMAN) $(VHD) mkdir /etc || true
-	$(FATMAN) $(VHD) mkdir /etc/fonts || true
-	$(FATMAN) $(VHD) delete /etc/fonts/fonts.conf || true
-	$(FATMAN) $(VHD) import fonts.conf /etc/fonts/fonts.conf
+	$(VHD_MAN) $(VHD) mkdir /etc || true
+	$(VHD_MAN) $(VHD) mkdir /etc/fonts || true
+	$(VHD_MAN) $(VHD) delete /etc/fonts/fonts.conf || true
+	$(VHD_MAN) $(VHD) import fonts.conf /etc/fonts/fonts.conf

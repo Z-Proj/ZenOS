@@ -19,5 +19,5 @@ clang --sysroot="$SYSROOT" -isystem "$USR/include" -I ../../ -O2 -std=c99 \
   -Wl,-rpath,/usr/lib -L"$USR/lib" -lc -lm \
   -o lua
 
-"$ROOT/fat_man" "$ROOT/ZenOS.vhd" delete /bin/lua || true
-"$ROOT/fat_man" "$ROOT/ZenOS.vhd" import lua /bin/lua
+"$ROOT/vhd_man" "$ROOT/ZenOS.vhd" delete /bin/lua || true
+"$ROOT/vhd_man" "$ROOT/ZenOS.vhd" import lua /bin/lua

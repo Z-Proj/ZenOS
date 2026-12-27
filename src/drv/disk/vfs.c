@@ -16,6 +16,7 @@
 #include "vfs.h"
 #include "vfs_mount.h"
 #include "fatfs_ops.h"
+#include "ext/ext_ops.h"
 #include "devfs.h"
 #include "procfs.h"
 #include "shmfs.h"
@@ -28,9 +29,18 @@
 #include "../../libk/core/mem.h"
 #include "../../kernel/sched.h"
 
+#define FOPS(e) ((e)->type == FD_FILE && (e)->file && (e)->file->fops)
+
 static int  drive_vol[4] = {-1, -1, -1, -1};
 static char drive_path[4][32];
 static uint8_t vol_used[FF_VOLUMES];
+static void *drive_ext[4];
+static int boot_drive_hint;
+
+void vfs_set_boot_drive(int d)
+{
+    boot_drive_hint = d;
+}
 
 int vfs_drive_vol(int d)
 {
@@ -57,26 +67,35 @@ int vfs_attach_drive(int d)
     }
     if (vol < 0) return -1;
 
-    fat_map_volume(vol, (uint8_t)d);
-    if (vol > 0 && fat_mount_vol(vol) != FAT_OK) {
-        log("VFS: ATA drive %d: no FAT filesystem, skipping", 3, 0, d);
-        return -1;
+    void *ext = ext_probe(d) ? ext_attach(d) : NULL;
+    void *fdata;
+    if (ext) {
+        fdata = ext;
+    } else {
+        fat_map_volume(vol, (uint8_t)d);
+        if (vol > 0 && fat_mount_vol(vol) != FAT_OK) {
+            log("VFS: ATA drive %d: no usable filesystem, skipping", 3, 0, d);
+            return -1;
+        }
+        fdata = fatfs_make_data(vol);
+        if (!fdata) return -1;
     }
-
-    fatfs_data_t *fdata = fatfs_make_data(vol);
-    if (!fdata) return -1;
 
     char mpath[32];
     if (vol == 0)
         strcpy(mpath, "/");
     else
         snprintf(mpath, sizeof(mpath), "/mnt/drv%d", vol);
-    if (vfs_mount(mpath, fatfs_get_ops(), fdata) != 0) {
-        kfree(fdata);
-        if (vol > 0) fat_unmount_vol(vol);
+    if (vfs_mount(mpath, ext ? ext_get_ops() : fatfs_get_ops(), fdata) != 0) {
+        if (ext) ext_detach(ext);
+        else {
+            kfree(fdata);
+            if (vol > 0) fat_unmount_vol(vol);
+        }
         return -1;
     }
 
+    drive_ext[d] = ext;
     vol_used[vol] = 1;
     drive_vol[d] = vol;
     strcpy(drive_path[d], mpath);
@@ -90,8 +109,14 @@ int vfs_detach_drive(int d)
     int vol = drive_vol[d];
     if (vol < 0) return 0;
     if (vol == 0) return -1;
-    if (vfs_umount(drive_path[d]) != 0) return -1;
-    fat_unmount_vol(vol);
+    if (drive_ext[d]) {
+        if (ext_detach(drive_ext[d]) != 0) return -1;
+        drive_ext[d] = NULL;
+        vfs_umount(drive_path[d]);
+    } else {
+        if (vfs_umount(drive_path[d]) != 0) return -1;
+        fat_unmount_vol(vol);
+    }
     vol_used[vol] = 0;
     drive_vol[d] = -1;
     drive_path[d][0] = '\0';
@@ -121,12 +146,14 @@ int vfs_init(void)
         log("VFS: mounted shmfs at /dev/shm", 4, 0);
 
     int mounted = 0;
+    if (vfs_attach_drive(boot_drive_hint) >= 0)
+        mounted++;
     for (int d = 0; d < 4; d++) {
         if (vfs_attach_drive(d) >= 0)
             mounted++;
     }
 
-    log("VFS: %d FAT volume(s) mounted.", 4, 0, mounted);
+    log("VFS: %d volume(s) mounted.", 4, 0, mounted);
     return mounted;
 }
 
@@ -325,7 +352,7 @@ int vfs_open_entry(const char *path, int write, fd_entry_t *out)
     if (!m) return -1;
     int r = m->ops->open(m->fs_data, rel, write, out);
     if (r == 0 && out->type == FD_FILE && out->file) {
-        out->file->ino = path_ino(rpath);
+        if (!out->file->fops) out->file->ino = path_ino(rpath);
         out->file->devid = mount_devid(m);
     }
     return r;
@@ -345,6 +372,7 @@ int vfs_read_entry(fd_entry_t *e, void *buf, uint32_t size, uint32_t *bytes_read
         if (bytes_read) *bytes_read = (uint32_t)n;
         return 0;
     }
+    if (FOPS(e)) return e->file->fops->read(e->file, buf, size, bytes_read);
     return fat_read_entry(e, buf, size, bytes_read);
 }
 
@@ -357,6 +385,7 @@ int vfs_write_entry(fd_entry_t *e, const void *buf, uint32_t size)
         return d->write(buf, size);
     }
     if (e->type == FD_SHM) return shm_obj_write(e->shm, buf, size) < 0 ? -1 : 0;
+    if (FOPS(e)) return e->file->fops->write(e->file, buf, size);
     return fat_write_entry(e, buf, size);
 }
 
@@ -376,6 +405,16 @@ int vfs_close_entry(fd_entry_t *e)
         e->pipe = NULL;
         return 0;
     }
+    if (FOPS(e)) {
+        fd_file_t *f = e->file;
+        e->used = 0;
+        e->file = NULL;
+        if (__atomic_sub_fetch(&f->refcount, 1, __ATOMIC_SEQ_CST) <= 0) {
+            f->fops->release(f);
+            kfree(f);
+        }
+        return 0;
+    }
     return fat_close_entry(e);
 }
 
@@ -385,6 +424,7 @@ int vfs_lseek_entry(fd_entry_t *e, int32_t offset, int whence)
     if (e->type == FD_DEV) return 0;
     if (e->type == FD_SHM) return (int)shm_obj_seek(e->shm, offset, whence);
     if (e->type == FD_PIPE_READ && e->pipe && e->pipe->is_proc) return procfs_seek(e->pipe, offset, whence);
+    if (FOPS(e)) return e->file->fops->lseek(e->file, offset, whence);
     return fat_lseek_entry(e, offset, whence);
 }
 
@@ -393,12 +433,14 @@ uint32_t vfs_size_entry(fd_entry_t *e)
     if (!e || !e->used) return 0;
     if (e->type == FD_DEV) return 0;
     if (e->type == FD_SHM) return (uint32_t)e->shm->size;
+    if (FOPS(e)) return e->file->fops->size(e->file);
     return fat_size_entry(e);
 }
 
 int64_t vfs_mtime_entry(fd_entry_t *e)
 {
     if (!e || !e->used || e->type != FD_FILE) return 0;
+    if (FOPS(e)) return e->file->fops->mtime(e->file);
     return fat_mtime_entry(e);
 }
 
@@ -406,12 +448,14 @@ int vfs_truncate_entry(fd_entry_t *e, uint32_t size)
 {
     if (e && e->used && e->type == FD_SHM) return shm_obj_resize(e->shm, size) < 0 ? -1 : 0;
     if (!e || !e->used || e->type != FD_FILE) return -1;
+    if (FOPS(e)) return e->file->fops->truncate(e->file, size);
     return fat_truncate_entry(e, size);
 }
 
 int vfs_sync_entry(fd_entry_t *e)
 {
     if (!e || !e->used || e->type != FD_FILE) return -1;
+    if (FOPS(e)) return e->file->fops->sync(e->file);
     return fat_sync_entry(e);
 }
 
@@ -468,7 +512,20 @@ int vfs_readdir_entry(fd_entry_t *e, char *name_out, int *is_dir_out)
     if (is_dir_out) *is_dir_out = 1;
     return 1;
 }
-int vfs_closedir_entry(fd_entry_t *e)                                  { return fat_closedir_entry(e); }
+int vfs_closedir_entry(fd_entry_t *e)
+{
+    if (e && e->used && e->type == FD_DIR && e->dir && e->dir->release) {
+        fd_dir_t *d = e->dir;
+        e->used = 0;
+        e->dir = NULL;
+        if (--d->refcount <= 0) {
+            d->release(d);
+            kfree(d);
+        }
+        return 0;
+    }
+    return fat_closedir_entry(e);
+}
 
 int vfs_chdir(const char *path)
 {
@@ -686,19 +743,92 @@ int vfs_statfs(const char *path, vfs_statfs_t *out)
     return m->ops->statfs(m->fs_data, rel, out);
 }
 
+#define VFS_KFDS 8
+
+static fd_entry_t kfds[VFS_KFDS];
+
 int vfs_open(const char *path, int write)
 {
-    char rpath[512]; resolve_path(path, rpath, sizeof(rpath));
-    const char *rel = NULL;
-    vfs_mount_t *m = vfs_mount_find(rpath, &rel);
-    if (!m) return -1;
-    fd_entry_t tmp;
-    if (m->ops->open(m->fs_data, rel, write, &tmp) < 0) return -1;
-    vfs_close_entry(&tmp);
-    fatfs_data_t *fd = (fatfs_data_t *)m->fs_data;
-    return fat_open_vol(rel, write, fd ? fd->vol : 0);
+    for (int i = 0; i < VFS_KFDS; i++) {
+        if (__atomic_exchange_n(&kfds[i].used, 1, __ATOMIC_ACQUIRE)) continue;
+        fd_entry_t tmp;
+        memset(&tmp, 0, sizeof(tmp));
+        if (vfs_open_entry(path, write, &tmp) < 0) {
+            kfds[i].used = 0;
+            return -1;
+        }
+        kfds[i] = tmp;
+        return i;
+    }
+    return -1;
 }
 
-int      vfs_read (int fd, void *buf, uint32_t size, uint32_t *br) { return fat_read(fd, buf, size, br); }
-int      vfs_close(int fd)                                          { return fat_close(fd); }
-uint32_t vfs_size (int fd)                                          { return fat_size(fd); }
+int vfs_read(int fd, void *buf, uint32_t size, uint32_t *br)
+{
+    return (fd >= 0 && fd < VFS_KFDS) ? vfs_read_entry(&kfds[fd], buf, size, br) : -1;
+}
+
+int vfs_close(int fd)
+{
+    return (fd >= 0 && fd < VFS_KFDS) ? vfs_close_entry(&kfds[fd]) : -1;
+}
+
+uint32_t vfs_size(int fd)
+{
+    return (fd >= 0 && fd < VFS_KFDS) ? vfs_size_entry(&kfds[fd]) : 0;
+}
+
+static vfs_mount_t *route(const char *path, char *rpath, size_t size, const char **rel)
+{
+    resolve_path(path, rpath, size);
+    return vfs_mount_find(rpath, rel);
+}
+
+int vfs_getattr(const char *path, int follow, vfs_attr_t *out)
+{
+    char rpath[512];
+    const char *rel = NULL;
+    vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (!m || !m->ops->getattr) return -95;
+    int r = m->ops->getattr(m->fs_data, rel, follow, out);
+    if (!r) out->ino = out->ino ? out->ino : path_ino(rpath);
+    return r ? -2 : (int)mount_devid(m);
+}
+
+int vfs_symlink(const char *target, const char *path)
+{
+    char rpath[512];
+    const char *rel = NULL;
+    vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (!m) return -2;
+    return m->ops->symlink ? m->ops->symlink(m->fs_data, target, rel) : -1;
+}
+
+int vfs_link(const char *path, const char *new_path)
+{
+    char a[512], b[512];
+    const char *ra = NULL, *rb = NULL;
+    vfs_mount_t *ma = route(path, a, sizeof(a), &ra);
+    vfs_mount_t *mb = route(new_path, b, sizeof(b), &rb);
+    if (!ma || !mb) return -2;
+    if (ma != mb) return -18;
+    return ma->ops->link ? ma->ops->link(ma->fs_data, ra, rb) : -1;
+}
+
+int vfs_chmod(const char *path, uint32_t mode)
+{
+    char rpath[512];
+    const char *rel = NULL;
+    vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (!m || !m->ops->chmod) return vfs_stat(path) ? -2 : 0;
+    return m->ops->chmod(m->fs_data, rel, mode) ? -2 : 0;
+}
+
+int vfs_chown(const char *path, uint32_t uid, uint32_t gid)
+{
+    char rpath[512];
+    const char *rel = NULL;
+    vfs_mount_t *m = route(path, rpath, sizeof(rpath), &rel);
+    if (!m || !m->ops->chown) return vfs_stat(path) ? -2 : 0;
+    return m->ops->chown(m->fs_data, rel, uid, gid) ? -2 : 0;
+}

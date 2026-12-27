@@ -30,6 +30,7 @@ typedef struct
 } disk_t;
 
 static uint32_t crc_tab[256];
+static uint8_t root_type = 0x0C;
 static int cd_fd = -1;
 static uint8_t io_buf[65536];
 static unsigned long n_files;
@@ -368,7 +369,7 @@ static void mbr_build(uint8_t *s, int gpt, uint64_t total, uint64_t esp, uint64_
     }
     else
     {
-        mbr_entry(s + 446, 0, 0x0C, data, total - data);
+        mbr_entry(s + 446, 0, root_type, data, total - data);
         mbr_entry(s + 462, 0x80, 0xEF, esp, ESP_SECTORS);
     }
     s[510] = 0x55;
@@ -640,6 +641,14 @@ int main(void)
     }
     int gpt = line[0] == '2';
 
+    if (ask("Root filesystem  1) ext4 (recommended)  2) FAT32 : ", line, sizeof(line)) || (line[0] != '1' && line[0] != '2'))
+    {
+        printf("Invalid selection.\n");
+        return 1;
+    }
+    int want_ext = line[0] == '1';
+    root_type = want_ext ? 0x83 : 0x0C;
+
     uint64_t total = dk->info.sectors;
     if (total > MAX_LBA28)
         total = MAX_LBA28;
@@ -707,6 +716,7 @@ int main(void)
     tfs_finish();
 
     step(5, "Creating system partition");
+    tfs_use_ext = want_ext;
     fr = tfs_format(fd, ds, dc, "ZENOS");
     if (fr)
         return fail(fr == -1 ? "mkfs failed" : "mount failed");
@@ -717,6 +727,8 @@ int main(void)
 
     step(7, "Finalizing filesystem");
     tfs_finish();
+
+    tfs_use_ext = 0;
 
     step(8, "Installing Limine bootloader (BIOS)");
     if (limine_install(fd, gpt, img, isz))

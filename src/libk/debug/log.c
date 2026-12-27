@@ -13,6 +13,7 @@
  * 
  */
 
+#include "../../drv/disk/fat.h"
 #include "log.h"
 #include <stddef.h>
 #include <stdarg.h>
@@ -173,6 +174,7 @@ static void quiesce(void)
 
 __attribute__((noreturn)) void shutdown(void)
 {
+    fat_sync_shutdown();
     quiesce();
     log("Powering off...", 4, 1);
     AcpiShutdown();
@@ -183,6 +185,7 @@ __attribute__((noreturn)) void shutdown(void)
 
 __attribute__((noreturn)) void reboot(void)
 {
+    fat_sync_shutdown();
     quiesce();
     log("Rebooting...", 4, 1);
     AcpiReboot();

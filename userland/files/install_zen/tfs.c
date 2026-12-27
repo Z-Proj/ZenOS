@@ -4,6 +4,7 @@
 #include "ff.h"
 #include "diskio.h"
 #include "inst.h"
+#include "extfs.h"
 
 static int t_fd = -1;
 static uint64_t t_base;
@@ -93,11 +94,24 @@ DRESULT disk_ioctl(BYTE pdrv, BYTE cmd, void *buff)
     return RES_PARERR;
 }
 
+int tfs_use_ext;
+
+static int tfs_ext_io(uint64_t lba, uint32_t n, void *buf, int wr)
+{
+    return blk_rw(t_fd, lba, n, buf, wr) != 0;
+}
+
 int tfs_format(int fd, uint64_t base, uint64_t count, const char *label)
 {
     t_fd = fd;
     t_base = base;
     t_count = count;
+    if (tfs_use_ext)
+    {
+        if (extfs_format(tfs_ext_io, base, count, label))
+            return -1;
+        return extfs_attach(tfs_ext_io, base, count) ? -2 : 0;
+    }
     MKFS_PARM opt = {.fmt = FM_FAT32 | FM_SFD, .n_fat = 2, .align = 0, .n_root = 0, .au_size = 0};
     if (f_mkfs("0:", &opt, t_work, sizeof(t_work)) != FR_OK)
         return -1;
@@ -116,6 +130,8 @@ static void mkpath(const char *in, char *out, size_t sz)
 
 int tfs_mkdir(const char *path)
 {
+    if (tfs_use_ext)
+        return extfs_mkdir(path);
     char p[300];
     mkpath(path, p, sizeof(p));
     FRESULT fr = f_mkdir(p);
@@ -124,6 +140,8 @@ int tfs_mkdir(const char *path)
 
 int tfs_begin(const char *path)
 {
+    if (tfs_use_ext)
+        return extfs_begin(path);
     char p[300];
     mkpath(path, p, sizeof(p));
     if (f_open(&t_fil, p, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
@@ -134,6 +152,8 @@ int tfs_begin(const char *path)
 
 int tfs_write(const void *buf, uint32_t n)
 {
+    if (tfs_use_ext)
+        return extfs_write(buf, n);
     UINT bw;
     if (!t_open || f_write(&t_fil, buf, n, &bw) != FR_OK || bw != n)
         return -1;
@@ -142,6 +162,8 @@ int tfs_write(const void *buf, uint32_t n)
 
 int tfs_end(void)
 {
+    if (tfs_use_ext)
+        return extfs_end();
     if (!t_open)
         return -1;
     t_open = 0;
@@ -150,6 +172,8 @@ int tfs_end(void)
 
 int tfs_finish(void)
 {
+    if (tfs_use_ext)
+        return extfs_finish();
     if (t_open)
         tfs_end();
     f_mount(NULL, "0:", 0);

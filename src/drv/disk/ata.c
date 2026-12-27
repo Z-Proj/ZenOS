@@ -743,3 +743,23 @@ ata_error_t atapi_read_sectors(uint8_t drive, uint32_t lba, uint8_t count, void 
         err = atapi_cmd(drive, pkt, buffer, (uint32_t)count * 2048);
     return err;
 }
+
+ata_error_t ata_cache_flush(uint8_t drive)
+{
+    if (drive >= 4 || !drives[drive].exists)
+        return ATA_ERR_INVALID_PARAM;
+    uint8_t chan = (drive < 2) ? 0 : 1;
+    uint16_t base_io = drives[drive].base_io;
+    spinlock_acquire_raw(&ata_lock[chan]);
+    ata_select_drive(base_io, drives[drive].drive_select);
+    ata_error_t err = ata_wait_ready(base_io);
+    if (err == ATA_SUCCESS)
+    {
+        outportb(base_io + ATA_REG_COMMAND, ATA_CMD_CACHE_FLUSH);
+        for (int i = 0; i < 100; i++)
+            if ((err = ata_wait_ready(base_io)) != ATA_ERR_TIMEOUT)
+                break;
+    }
+    spinlock_release_raw(&ata_lock[chan]);
+    return err;
+}

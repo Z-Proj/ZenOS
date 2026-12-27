@@ -8,9 +8,9 @@ CFLAGS += -flto -ffast-math -fvisibility=hidden -finline-functions -fmerge-all-c
 LDFLAGS += -s
 LDLIBS += $(MLIBC_USR)/lib/libfont.a $(MLIBC_USR)/lib/libfreetype.a
 INSTALL_HOOK = \
-	$(FATMAN) $(VHD) mkdir /lib || true; \
-	$(FATMAN) $(VHD) mkdir /lib/fonts || true; \
-	$(FATMAN) $(VHD) delete /lib/fonts/monospace.ttf || true; \
-	$(FATMAN) $(VHD) import monospace.ttf /lib/fonts/monospace.ttf
+	$(VHD_MAN) $(VHD) mkdir /lib || true; \
+	$(VHD_MAN) $(VHD) mkdir /lib/fonts || true; \
+	$(VHD_MAN) $(VHD) delete /lib/fonts/monospace.ttf || true; \
+	$(VHD_MAN) $(VHD) import monospace.ttf /lib/fonts/monospace.ttf
 
 include ../../mlibc_app.mk
