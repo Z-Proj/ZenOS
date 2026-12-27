@@ -34,12 +34,12 @@
 
 <table>
   <tr>
-    <td><img alt="1" src="https://github.com/user-attachments/assets/8ff742ab-d8a6-43c4-b624-ec73b0814778" /></td>
-    <td><img alt="2" src="https://github.com/user-attachments/assets/a336b534-e855-4e9b-9378-99277d74d493" /></td>
+    <td><img alt="1" src="https://github.com/user-attachments/assets/7f345738-dbbd-4d51-9af4-cbad62228179" /></td>
+    <td><img alt="2" src="https://github.com/user-attachments/assets/032fc1f2-c50b-45b0-9cca-adab52cb074d" /></td>
   </tr>
   <tr>
-    <td><img alt="3" src="https://github.com/user-attachments/assets/5b416dcd-678f-496a-9878-fdfa7b99e8e1" /></td>
-    <td><img alt="4" src="https://github.com/user-attachments/assets/f7874866-a396-4b92-8c11-b975dfae74a2" /></td>
+    <td><img alt="3" src="https://github.com/user-attachments/assets/b7593914-0e77-430f-8c5b-a8626bca4157" /></td>
+    <td><img alt="4" src="https://github.com/user-attachments/assets/fe7ed10a-facc-414c-90b2-80492b80272c" /></td>
   </tr>
 </table>
 
