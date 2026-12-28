@@ -15,6 +15,7 @@
 #define FOCUS(p) ((void)(p))
 #endif
 
+#define HARP_EXIT_LOGOUT 42
 #define SYS_PATH "/bin:/usr/bin"
 #define DB_MAX 65536
 
@@ -230,11 +231,22 @@ static void session(const struct passwd *pw, int argc, char **argv)
     int n = 0;
     for (int i = 2; i < argc && n < 8; i++)
         extra[n++] = start(argv[i]);
-    if (main_pid > 0)
-        waitpid(main_pid, NULL, 0);
+    int st = 0;
+    if (main_pid > 0 && waitpid(main_pid, &st, 0) != main_pid)
+        st = 0;
     while (n--)
         if (extra[n] > 0)
             kill(extra[n], SIGTERM);
+    if (WIFEXITED(st) && WEXITSTATUS(st) == HARP_EXIT_LOGOUT)
+    {
+        unsetenv("HARP_UNLOCKED");
+        FOCUS(getpid());
+        tcflush(0, TCIFLUSH);
+        fputs("\033[2J\033[H", stdout);
+        fflush(stdout);
+        execl(pw->pw_shell, pw->pw_shell, "-l", (char *)NULL);
+        die("cannot start shell");
+    }
     _exit(0);
 }
 

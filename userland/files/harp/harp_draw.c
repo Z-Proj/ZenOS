@@ -341,6 +341,7 @@ void bb_shadow(int x, int y, int w, int h, int r, int blur, int dy, uint32_t alp
     int x1 = ox + ow > cx1 ? cx1 : ox + ow;
     if (r > w / 2) r = w / 2;
     if (r > h / 2) r = h / 2;
+    const uint8_t *lut = r > 0 ? cov_for(r) : NULL;
     for (int py = y0; py < y1; py++) {
         uint32_t vy = sh_py[py - oy];
         if (!vy) continue;
@@ -348,12 +349,19 @@ void bb_shadow(int x, int y, int w, int h, int r, int blur, int dy, uint32_t alp
         int skip_a = x, skip_b = x + w;
         if (in_y < 0 || in_y >= h) { skip_a = skip_b = 0; }
         else if (in_y < r || in_y >= h - r) { skip_a = x + r; skip_b = x + w - r; }
+        int cj = -1;
+        if (lut && in_y >= 0 && in_y < h) cj = in_y < r ? in_y : (in_y >= h - r ? h - 1 - in_y : -1);
         uint32_t *d = s_backbuf + py * SCR_W;
         for (int px = x0; px < x1; px++) {
             if (px >= skip_a && px < skip_b) { px = skip_b - 1; continue; }
             uint32_t vx = sh_px[px - ox];
             if (!vx) continue;
             uint32_t a = (alpha * ((vx * vy) >> 8)) >> 8;
+            if (cj >= 0 && px >= x && px < x + w) {
+                int rx = px - x;
+                int ci = rx < r ? rx : (rx >= w - r ? w - 1 - rx : -1);
+                if (ci >= 0) a = (a * (255u - lut[cj * r + ci]) + 127) / 255;
+            }
             a = eff_alpha(a);
             if (a) d[px] = blend_rgb(d[px], 0x000000u, a);
         }

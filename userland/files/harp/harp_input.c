@@ -61,6 +61,10 @@ static int      s_wheel    = 0;
 static int      s_super    = 0;
 static int      s_esc      = 0;
 static int      s_grab     = 0;
+static int      s_lock     = 0;
+static int      s_meta     = 0;
+static int      s_combo    = 0;
+static int      s_eat_l    = 0;
 
 void input_init(int kbd_fd, int mouse_fd, uint32_t start_x, uint32_t start_y)
 {
@@ -105,6 +109,7 @@ int      input_consume_tab(void) { int v = s_tab_flag; s_tab_flag = 0; return v;
 int      input_consume_wheel(void) { int v = s_wheel; s_wheel = 0; return v; }
 int      input_consume_super(void) { int v = s_super; s_super = 0; return v; }
 int      input_consume_esc(void) { int v = s_esc; s_esc = 0; return v; }
+int      input_consume_lock(void) { int v = s_lock; s_lock = 0; return v; }
 void     input_set_kbd_grab(int on) { s_grab = on; }
 
 int translate_key(uint16_t code, uint32_t mods, int32_t value)
@@ -190,6 +195,31 @@ static void update_mods(uint16_t code, int32_t value)
 
 static void (*s_sink)(int key);
 
+static int handle_super(uint16_t code, int32_t value)
+{
+    if (code == KEY_LEFTMETA || code == KEY_RIGHTMETA) {
+        if (value == 1) { s_meta = 1; s_combo = 0; }
+        else if (value == 0) {
+            if (s_meta && !s_combo && !s_sink) s_super = 1;
+            s_meta = 0;
+        }
+        return 1;
+    }
+    if (code == KEY_L && s_eat_l) {
+        if (value == 0) s_eat_l = 0;
+        return 1;
+    }
+    if (s_meta && value == 1) {
+        s_combo = 1;
+        if (code == KEY_L && !s_sink) {
+            s_lock = 1;
+            s_eat_l = 1;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 void input_set_key_sink(void (*sink)(int key))
 {
     s_sink = sink;
@@ -207,12 +237,11 @@ int input_pump_keyboard(void)
         if (n != (int)sizeof(ev)) break;
         if (ev.type == EV_KEY) {
             update_mods((uint16_t)ev.code, ev.value);
-            if (s_sink) {
+            if (handle_super((uint16_t)ev.code, ev.value)) {
+            }
+            else if (s_sink) {
                 int k = translate_key((uint16_t)ev.code, s_mods, ev.value);
                 if (k) s_sink(k);
-            }
-            else if (ev.code == KEY_LEFTMETA || ev.code == KEY_RIGHTMETA) {
-                if (ev.value == 1) s_super = 1;
             }
             else if (ev.code == KEY_TAB && ev.value == 1 && (s_mods & HARP_MOD_ALT))
                 s_tab_flag = 1;

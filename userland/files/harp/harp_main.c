@@ -45,6 +45,8 @@
 
 #include "../../userlib.h"
 #include "harp_lock.h"
+#include <dirent.h>
+#include <signal.h>
 #include "harp_proto.h"
 #include "harp_wm.h"
 #include "libfont.h"
@@ -1368,6 +1370,106 @@ static void fade_out_and_power(int restart)
         zen_shutdown();
 }
 
+static void lock_session(void)
+{
+    char who[64];
+    ctx_close();
+    if (menu_is_open())
+        menu_close();
+    drag_win = -1;
+    dragging = 0;
+    resize_win = -1;
+    lock_run((uint32_t *)(uintptr_t)fb.addr, fb.pitch, backbuf, 0, who, sizeof(who));
+    damage_all();
+    compose_pending();
+    dirty_all();
+    push_to_fb((uint32_t *)(uintptr_t)fb.addr, input_ptr_x(), input_ptr_y(), fb.pitch);
+}
+
+static int parent_of(int pid)
+{
+    char path[32], buf[256];
+    snprintf(path, sizeof(path), "/proc/%d/stat", pid);
+    int fd = open(path, O_RDONLY);
+    if (fd < 0)
+        return 0;
+    int n = (int)read(fd, buf, sizeof(buf) - 1);
+    close(fd);
+    if (n <= 0)
+        return 0;
+    buf[n] = '\0';
+    char *p = strrchr(buf, ')');
+    int ppid = 0;
+    if (!p || sscanf(p + 1, " %*c %d", &ppid) != 1)
+        return 0;
+    return ppid;
+}
+
+static void kill_apps(void)
+{
+    int pids[TASK_SNAPSHOT_MAX];
+    int n = 0, self = (int)getpid();
+    for (int i = 0; i < MAX_WINDOWS && n < TASK_SNAPSHOT_MAX; i++)
+        if (windows[i].active)
+        {
+            int pid = (int)(windows[i].pid & 0xFFFFFFu);
+            if (pid > 1 && pid != self)
+                pids[n++] = pid;
+        }
+    for (int grew = 1; grew;)
+    {
+        grew = 0;
+        DIR *d = opendir("/proc");
+        if (!d)
+            break;
+        struct dirent *e;
+        while ((e = readdir(d)) && n < TASK_SNAPSHOT_MAX)
+        {
+            int pid = atoi(e->d_name), known = 0;
+            if (pid <= 1 || pid == self)
+                continue;
+            for (int i = 0; i < n; i++)
+                known |= pids[i] == pid;
+            if (known)
+                continue;
+            int parent = parent_of(pid), child = parent == self;
+            for (int i = 0; i < n; i++)
+                child |= pids[i] == parent;
+            if (child)
+            {
+                pids[n++] = pid;
+                grew = 1;
+            }
+        }
+        closedir(d);
+    }
+    for (int i = 0; i < n; i++)
+        zen_kill(pids[i], SIGTERM);
+    zen_sleep_ms(300);
+    for (int i = 0; i < n; i++)
+        zen_kill(pids[i], SIGKILL);
+}
+
+static void logout_session(void)
+{
+    uint32_t t0 = anim_now();
+    for (;;)
+    {
+        uint32_t n = anim_now() - t0;
+        if (n >= 500)
+            break;
+        float e = ease_in_cubic((float)n / 500.0f);
+        present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, (int)((1.0f - 0.1f * e) * 256.0f), (int)((1.0f - e) * 256.0f));
+    }
+    present_scaled((uint32_t *)(uintptr_t)fb.addr, fb.pitch, 230, 0);
+    kill_apps();
+    for (int i = 0; i < MAX_WINDOWS; i++)
+        wm_close_window(i);
+    socket_close(ev_sock);
+    socket_delete(WM_SOCK);
+    exit(HARP_EXIT_LOGOUT);
+}
+
 static void minimize_window(int idx)
 {
     windows[idx].minimized = 1;
@@ -1571,6 +1673,8 @@ int main(int argc, char *argv[])
             ctx_close();
             menu_toggle();
         }
+        if (input_consume_lock())
+            lock_session();
         input_set_kbd_grab(menu_is_visible() || ctx_is_open());
         if (input_consume_esc())
         {
@@ -1677,6 +1781,15 @@ int main(int argc, char *argv[])
                 {
                     fade_out_and_power(1);
                     consumed = 1;
+                }
+                else if (res == MENU_LOCK)
+                {
+                    lock_session();
+                    consumed = 1;
+                }
+                else if (res == MENU_LOGOUT)
+                {
+                    logout_session();
                 }
                 else if (res == MENU_INSIDE)
                 {

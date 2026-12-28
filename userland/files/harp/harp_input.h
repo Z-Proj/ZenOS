@@ -50,6 +50,7 @@ int input_consume_tab(void);
 int input_consume_wheel(void);
 int input_consume_super(void);
 int input_consume_esc(void);
+int input_consume_lock(void);
 void input_set_kbd_grab(int on);
 
 int translate_key(uint16_t code, uint32_t modifiers, int32_t value);

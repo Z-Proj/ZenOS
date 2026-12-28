@@ -41,6 +41,10 @@ jobs:
       uses: hendrikmuhs/ccache-action@v1
       with:
         key: zenos-userland
+        max-size: 4G
+
+    - name: Route compilers through ccache
+      run: echo "/usr/lib/ccache" >> "$GITHUB_PATH"
 
     - name: Creating disks...
       run: make vhdman disks FS=ext4 -j$(nproc) 2>&1
@@ -52,14 +56,15 @@ jobs:
       uses: actions/cache@v4
       with:
         path: userland/temp
-        key: userland-temp-${{ github.sha }}
-        restore-keys: |
-          userland-temp-
+        key: userland-temp-${{ hashFiles('userland/files/*/makefile', 'userland/files/*/patches/**', 'userland/toolchain/**') }}
 
     - name: Building and initializing userland...
       run: |
         make init
         make user -j$(nproc) 2>&1
+
+    - name: Trimming build dirs before cache save...
+      run: rm -rf userland/temp/*/build
 
     - name: Collecting packages...
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'

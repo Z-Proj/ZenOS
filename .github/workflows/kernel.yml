@@ -41,6 +41,10 @@ jobs:
       uses: hendrikmuhs/ccache-action@v1
       with:
         key: zenos-build
+        max-size: 500M
+
+    - name: Route compilers through ccache
+      run: echo "/usr/lib/ccache" >> "$GITHUB_PATH"
 
     - name: Creating disks...
       run: make vhdman disks FS=ext4 -j$(nproc) 2>&1

@@ -187,22 +187,23 @@ static int cell_at(const layout_t *L, int mx, int my)
     return idx < launcher_app_count ? idx : -1;
 }
 
-static void btn_rects(const layout_t *L, int *px, int *rx, int *by)
+static int btn_x(const layout_t *L, int i)
 {
-    int half = L->rw / 2;
-    *px = L->rx + half / 2 - 22;
-    *rx = L->rx + half + half / 2 - 22;
-    *by = L->card_y + L->card_h - 78;
+    int col = L->rw / 4;
+    return L->rx + col * i + col / 2 - 22;
+}
+
+static int btn_y(const layout_t *L)
+{
+    return L->card_y + L->card_h - 78;
 }
 
 static int btn_at(const layout_t *L, int mx, int my)
 {
-    int pxx, rxx, by;
-    btn_rects(L, &pxx, &rxx, &by);
-    if (my >= by && my < by + 44) {
-        if (mx >= pxx && mx < pxx + 44) return 1;
-        if (mx >= rxx && mx < rxx + 44) return 2;
-    }
+    int by = btn_y(L);
+    if (my >= by && my < by + 44)
+        for (int i = 0; i < 4; i++)
+            if (mx >= btn_x(L, i) && mx < btn_x(L, i) + 44) return i + 1;
     return 0;
 }
 
@@ -229,8 +230,10 @@ int menu_click(int mx, int my, int *app_idx)
     int c = cell_at(&L, mx, my);
     if (c >= 0) { if (app_idx) *app_idx = c; return MENU_LAUNCH; }
     int b = btn_at(&L, mx, my);
-    if (b == 1) return MENU_SHUTDOWN;
-    if (b == 2) return MENU_RESTART;
+    if (b == 1) return MENU_LOCK;
+    if (b == 2) return MENU_LOGOUT;
+    if (b == 3) return MENU_RESTART;
+    if (b == 4) return MENU_SHUTDOWN;
     return MENU_INSIDE;
 }
 
@@ -309,6 +312,7 @@ static void draw_glyph_btn(int x, int y, const img_t *ic, int hover, int danger,
         img_blit_mask(ic, x + 10, y + 10, 24, 0xFFFFFF, 255);
         return;
     }
+    if (is_power < 0) return;
     float cx = x + 22.0f, cy = y + 22.0f;
     bb_ring_a(cx, cy, 9.0f, 2.0f, 0xFFFFFFFFu);
     if (is_power) bb_line_a(cx, cy - 11.0f, cx, cy - 2.0f, 2.2f, 0xFFFFFFFFu);
@@ -387,13 +391,18 @@ static void draw_status_card(const layout_t *L)
     int tx = (have_power && (pinfo.flags & ZEN_POWER_BATTERY) && pinfo.percent >= 0) ? 56 : 46;
     fit_text(fitb, sizeof(fitb), buf, w - tx - 16, 14);
     bb_text_at(x + tx, text_baseline(by, 22, 14), 14, 0xF2F4F6, fitb);
-    int pxx, rxx, bty;
-    btn_rects(L, &pxx, &rxx, &bty);
-    draw_glyph_btn(pxx, bty, draw_icon_power(), hover_btn == 1, 1, 1);
-    draw_glyph_btn(rxx, bty, draw_icon_restart(), hover_btn == 2, 0, 0);
-    int w1 = text_w_sz("Shut down", 12), w2 = text_w_sz("Restart", 12);
-    bb_text_at(pxx + 22 - w1 / 2, text_baseline(bty + 48, 16, 12), 12, 0x9AA0A8, "Shut down");
-    bb_text_at(rxx + 22 - w2 / 2, text_baseline(bty + 48, 16, 12), 12, 0x9AA0A8, "Restart");
+    static const char *names[4] = {"Lock", "Log out", "Restart", "Shut down"};
+    int bty = btn_y(L);
+    for (int i = 0; i < 4; i++) {
+        int bx = btn_x(L, i);
+        if (i < 2) {
+            draw_glyph_btn(bx, bty, NULL, hover_btn == i + 1, 0, -1);
+            draw_zicon(i ? "logout" : "lock", bx + 10, bty + 10, 24, 0xFFFFFF, 255);
+        } else
+            draw_glyph_btn(bx, bty, i == 3 ? draw_icon_power() : draw_icon_restart(), hover_btn == i + 1, i == 3, i == 3);
+        int tw = text_w_sz(names[i], 12);
+        bb_text_at(bx + 22 - tw / 2, text_baseline(bty + 48, 16, 12), 12, 0x9AA0A8, names[i]);
+    }
 }
 
 static void draw_app_grid(const layout_t *L)

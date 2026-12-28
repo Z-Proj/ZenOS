@@ -38,6 +38,8 @@
 #define MENU_RESTART   3
 #define MENU_OUTSIDE   4
 #define MENU_INSIDE    5
+#define MENU_LOCK      6
+#define MENU_LOGOUT    7
 
 int  menu_is_open(void);
 int  menu_is_visible(void);
