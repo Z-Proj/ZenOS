@@ -339,7 +339,9 @@ void net_daemon(void)
         sys_check_timeouts();
         net_housekeeping();
         unlock_net(fl);
-        if (!n)
+        if (n)
+            sched_wake_io();
+        else
             sched_wait_io(seq, 5);
     }
 }

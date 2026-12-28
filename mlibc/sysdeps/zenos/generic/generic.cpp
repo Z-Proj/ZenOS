@@ -11,6 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
+#include <sys/wait.h>
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include <sys/select.h>
@@ -1186,6 +1187,47 @@ int Sysdeps<Execve>::operator()(const char *path, char *const argv[], char *cons
 	long ret = zenos_do_syscall4(ZENOS_SYSCALL_EXEC, reinterpret_cast<long>(path),
 			compute_argc(argv), reinterpret_cast<long>(argv), reinterpret_cast<long>(envp));
 	return sc_error(ret);
+}
+
+int Sysdeps<Waitid>::operator()(idtype_t idtype, id_t id, siginfo_t *info, int options) {
+	if(!(options & (WEXITED | WSTOPPED | WCONTINUED))
+			|| (options & ~(WNOHANG | WEXITED | WSTOPPED | WCONTINUED | WNOWAIT)))
+		return EINVAL;
+	long pid;
+	if(idtype == P_ALL)
+		pid = -1;
+	else if(idtype == P_PID && id > 0)
+		pid = id;
+	else if(idtype == P_PGID)
+		pid = -static_cast<long>(id);
+	else
+		return EINVAL;
+	int flags = options & (WNOHANG | WSTOPPED | WNOWAIT);
+	if(!(options & WEXITED))
+		flags |= ZENOS_WAIT_NOEXIT;
+	int status = 0;
+	long ret = zenos_do_syscall3(ZENOS_SYSCALL_WAIT_PID, pid, reinterpret_cast<long>(&status), flags);
+	int e = sc_error(ret);
+	if(e)
+		return e;
+	if(!info)
+		return 0;
+	memset(info, 0, sizeof(*info));
+	if(ret == 0)
+		return 0;
+	info->si_signo = SIGCHLD;
+	info->si_pid = ret;
+	if((status & 0xff) == 0x7f) {
+		info->si_code = CLD_STOPPED;
+		info->si_status = (status >> 8) & 0xff;
+	} else if(status & 0x7f) {
+		info->si_code = CLD_KILLED;
+		info->si_status = status & 0x7f;
+	} else {
+		info->si_code = CLD_EXITED;
+		info->si_status = (status >> 8) & 0xff;
+	}
+	return 0;
 }
 
 int Sysdeps<Waitpid>::operator()(pid_t pid, int *status, int flags, struct rusage *ru, pid_t *ret_pid) {

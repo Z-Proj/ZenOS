@@ -173,19 +173,6 @@ void e1000_init_tx(void)
     e1000_write(E1000_REG_TIPG, 0x0060200A);
 }
 
-static void e1000_interrupt_handler_legacy(registers_t *regs)
-{
-    (void)regs;
-    e1000_handle_interrupt();
-}
-
-static void e1000_interrupt_handler_msi(registers_t *regs)
-{
-    (void)regs;
-    e1000_handle_interrupt();
-    LocalApicSendEOI();
-}
-
 void e1000_init(void)
 {
     memset(&dev, 0, sizeof(e1000_device));
@@ -240,35 +227,14 @@ void e1000_init(void)
     e1000_init_rx();
     e1000_init_tx();
 
-    e1000_write(E1000_REG_ITR, 488);
-    e1000_write(E1000_REG_IMS, 0x1F6DC);
-
-    e1000_read(E1000_REG_ICR);
-
     uint32_t ctrl = e1000_read(E1000_REG_CTRL);
     ctrl |= (1 << 6);
     ctrl &= ~(1 << 3);
     ctrl &= ~(1 << 31);
     e1000_write(E1000_REG_CTRL, ctrl);
 
-    if (pci_dev->msi_capable)
-    {
-        pci_enable_msi(pci_dev, 50, e1000_interrupt_handler_msi, "E1000 MSI");
-    }
-    else
-    {
-        if (dev.irq < 16 && dev.irq != 9)
-        {
-            for (pci_device_t *d = pci_first_device(); d; d = pci_next_device(d))
-                if (d != pci_dev && d->interrupt_line == dev.irq)
-                    pci_write16(d->bus, d->slot, d->func, 0x04,
-                                pci_read16(d->bus, d->slot, d->func, 0x04) | 0x400);
-            register_interrupt_handler(32 + dev.irq, e1000_interrupt_handler_legacy, "E1000 Legacy");
-            pci_write16(dev.bus, dev.slot, dev.func, 0x04,
-                        pci_read16(dev.bus, dev.slot, dev.func, 0x04) & ~0x400);
-            IoApicSetIrqPci(dev.irq, 32 + dev.irq);
-        }
-    }
+    pci_write16(dev.bus, dev.slot, dev.func, 0x04,
+                pci_read16(dev.bus, dev.slot, dev.func, 0x04) | 0x400);
 
     log("E1000: %02x:%02x:%02x:%02x:%02x:%02x @ %02x:%02x.%x IRQ %d", 1, 0,
         dev.mac[0], dev.mac[1], dev.mac[2], dev.mac[3], dev.mac[4], dev.mac[5],

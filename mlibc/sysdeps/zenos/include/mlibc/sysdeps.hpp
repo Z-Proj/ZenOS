@@ -138,6 +138,7 @@ struct ZenosSysdepTags :
 	VmMap,
 	VmProtect,
 	VmUnmap,
+	Waitid,
 	Waitpid,
 	Write,
 	Writev,

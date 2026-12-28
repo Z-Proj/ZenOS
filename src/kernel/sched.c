@@ -722,6 +722,26 @@ static int wait_pid_matches(task_t *waiter, task_t *child, int64_t pid)
     return child->pgid == (uint64_t)(-pid);
 }
 
+#define WAIT_WNOHANG 1
+#define WAIT_WSTOPPED 2
+#define WAIT_NOEXIT 0x20000000
+#define WAIT_WNOWAIT 0x01000000
+#define WAIT_PEEK (WAIT_NOEXIT | WAIT_WNOWAIT)
+
+static void wake_peek_waiters_locked(task_t *leader, task_t *child)
+{
+    task_t *t = task_list_head;
+    if (!t)
+        return;
+    do
+    {
+        if (task_vm_owner(t) == leader && t->state == TASK_BLOCKED && t->waiting_on_pid &&
+            (t->wait_options & WAIT_PEEK) && wait_pid_matches(t, child, t->wait_pid_target))
+            task_make_ready_locked(t);
+        t = t->next;
+    } while (t != task_list_head);
+}
+
 static task_t *find_group_waiter_locked(task_t *leader, task_t *child)
 {
     task_t *t = task_list_head;
@@ -730,7 +750,7 @@ static task_t *find_group_waiter_locked(task_t *leader, task_t *child)
     do
     {
         if (task_vm_owner(t) == leader && t->state != TASK_DEAD && t->waiting_on_pid &&
-            wait_pid_matches(t, child, t->wait_pid_target))
+            !(t->wait_options & WAIT_PEEK) && wait_pid_matches(t, child, t->wait_pid_target))
             return t;
         t = t->next;
     } while (t != task_list_head);
@@ -867,6 +887,7 @@ static void reap_dead_tasks(void)
             {
                 iter->chld_notified = 1;
                 notify_parent_sigchld_locked(parent);
+                wake_peek_waiters_locked(parent, iter);
             }
 
             if (parent && parent->state != TASK_DEAD && !iter->wait_collected)
@@ -1808,7 +1829,6 @@ static int write_wait_status(task_t *task, int *status_ptr, int value)
 
 int sched_wait_pid(int64_t pid, int *status, int options)
 {
-#define WNOHANG 1
     task_t *current = sched_current_task();
     if (!current)
         return -1;
@@ -1850,13 +1870,19 @@ int sched_wait_pid(int64_t pid, int *status, int options)
                 continue;
             }
 
+            if ((options & WAIT_NOEXIT) && iter->state == TASK_DEAD)
+            {
+                iter = iter->next;
+                continue;
+            }
+
             has_child_match = 1;
-            if (iter->state == TASK_DEAD && iter->group_threads == 0)
+            if (!(options & WAIT_NOEXIT) && iter->state == TASK_DEAD && iter->group_threads == 0)
             {
                 dead_match = iter;
                 break;
             }
-            if ((options & 2) && iter->stopped && !iter->stop_reported && !stopped_match)
+            if ((options & WAIT_WSTOPPED) && iter->stopped && !iter->stop_reported && !stopped_match)
                 stopped_match = iter;
 
             iter = iter->next;
@@ -1864,7 +1890,8 @@ int sched_wait_pid(int64_t pid, int *status, int options)
 
         if (dead_match)
         {
-            dead_match->wait_collected = 1;
+            if (!(options & WAIT_WNOWAIT))
+                dead_match->wait_collected = 1;
             current->wait_status = task_wait_status(dead_match);
             current->wait_result_pid = (pid_t)dead_match->pid;
             current->wait_pid_target = -1;
@@ -1881,7 +1908,8 @@ int sched_wait_pid(int64_t pid, int *status, int options)
 
         if (stopped_match)
         {
-            stopped_match->stop_reported = 1;
+            if (!(options & WAIT_WNOWAIT))
+                stopped_match->stop_reported = 1;
             current->wait_pid_target = -1;
             current->waiting_on_pid = 0;
             int stop_ret = (int)stopped_match->pid;
@@ -1904,9 +1932,10 @@ int sched_wait_pid(int64_t pid, int *status, int options)
         current->wait_pid_target = pid;
         current->wait_result_pid = -1;
         current->wait_status = 0;
+        current->wait_options = options;
         current->waiting_on_pid = 1;
 
-        if (options & WNOHANG)
+        if (options & WAIT_WNOHANG)
         {
             current->waiting_on_pid = 0;
             spinlock_release(&sched_lock);

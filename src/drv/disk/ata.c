@@ -144,27 +144,24 @@ static ata_error_t ata_wait_ready(uint16_t base_io)
 static ata_error_t ata_wait_drq(uint16_t base_io)
 {
     uint32_t timeout = 0;
-    asm volatile("sti");
     while (timeout < ATA_TIMEOUT_MS)
     {
         uint8_t status = inportb(base_io + ATA_REG_STATUS);
         if (!(status & ATA_SR_BSY))
         {
             if (status & ATA_SR_ERR){
-                asm volatile("cli");
-                return ATA_ERR_GENERAL;}
+                return ATA_ERR_GENERAL;
+            }
             if (status & ATA_SR_DF){
-                asm volatile("cli");
-                return ATA_ERR_DRIVE_FAULT;}
+                return ATA_ERR_DRIVE_FAULT;
+            }
             if (status & ATA_SR_DRQ){
-                asm volatile("cli");
-                return ATA_SUCCESS;}
-            asm volatile("cli");
+                return ATA_SUCCESS;
+            }
             return ATA_ERR_NO_DRQ;
         }
         timeout++;
     }
-    asm volatile("cli");
     return ATA_ERR_TIMEOUT;
 }
 
@@ -225,24 +222,25 @@ static void ata_get_drive_name(uint8_t drive, char *name_buffer)
 
 ata_device_type_t ata_detect_drive(uint8_t drive)
 {
+    uint64_t flags;
     if (drive >= 4)
         return ATA_DEVICE_UNKNOWN;
 
     uint8_t chan = (drive < 2) ? 0 : 1;
-    spinlock_acquire_raw(&ata_lock[chan]);
+    flags = spinlock_acquire_irqsave(&ata_lock[chan]);
     uint16_t base_io = (drive < 2) ? ATA_PRIMARY_IO : ATA_SECONDARY_IO;
     uint8_t drive_select = drive & 1;
 
     ata_select_drive(base_io, drive_select);
 
     if (ata_wait_ready(base_io) != ATA_SUCCESS) {
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         return ATA_DEVICE_UNKNOWN;
     }
 
     uint8_t cl = inportb(base_io + ATA_REG_LBA1);
     uint8_t ch = inportb(base_io + ATA_REG_LBA2);
-    spinlock_release_raw(&ata_lock[chan]);
+    spinlock_release_irqrestore(&ata_lock[chan], flags);
 
     if (cl == 0x14 && ch == 0xEB) return ATA_DEVICE_PATAPI;
     if (cl == 0x69 && ch == 0x96) return ATA_DEVICE_SATAPI;
@@ -353,26 +351,27 @@ static int ata_build_prdt(uint64_t phys, uint32_t total_bytes)
 
 ata_error_t ata_identify_drive(uint8_t drive, uint16_t *buffer)
 {
+    uint64_t flags;
     if (drive >= 4 || !drives[drive].exists || !buffer)
         return ATA_ERR_INVALID_PARAM;
     uint8_t chan = (drive < 2) ? 0 : 1;
-    spinlock_acquire_raw(&ata_lock[chan]);
+    flags = spinlock_acquire_irqsave(&ata_lock[chan]);
     uint16_t base_io = drives[drive].base_io;
     ata_select_drive(base_io, drives[drive].drive_select);
     ata_error_t err = ata_wait_ready(base_io);
     if (err != ATA_SUCCESS) {
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         return err;
     }
     outportb(base_io + ATA_REG_COMMAND, ATA_CMD_IDENTIFY);
     err = ata_wait_drq(base_io);
     if (err != ATA_SUCCESS) {
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         return err;
     }
     for (int i = 0; i < 256; i++)
         buffer[i] = inportw(base_io + ATA_REG_DATA);
-    spinlock_release_raw(&ata_lock[chan]);
+    spinlock_release_irqrestore(&ata_lock[chan], flags);
     return ATA_SUCCESS;
 }
 
@@ -428,7 +427,6 @@ static ata_error_t ata_dma_transfer(uint8_t drive, uint32_t lba, uint8_t count, 
     outportb(bm_base + BMIDE_REG_CMD, dmactl | BMIDE_CMD_START);
 
     uint32_t timeout = 0;
-    __asm__ volatile("sti" ::: "memory");
     while (1)
     {
         __asm__ volatile("mfence" ::: "memory");
@@ -447,12 +445,10 @@ static ata_error_t ata_dma_transfer(uint8_t drive, uint32_t lba, uint8_t count, 
             log("DMA[%d]: TIMEOUT lba=%u", 3, 0, chan, lba);
             outportb(bm_base + BMIDE_REG_CMD, 0);
             outportb(bm_base + BMIDE_REG_STATUS, BMIDE_STATUS_ERR | BMIDE_STATUS_IRQ);
-            __asm__ volatile("cli" ::: "memory");
             return ATA_ERR_TIMEOUT;
         }
         asm volatile("pause" ::: "memory");
     }
-    __asm__ volatile("cli" ::: "memory");
 
     outportb(bm_base + BMIDE_REG_CMD, 0);
 
@@ -475,43 +471,45 @@ static ata_error_t ata_dma_transfer(uint8_t drive, uint32_t lba, uint8_t count, 
 
 ata_error_t ata_read_sectors(uint8_t drive, uint32_t lba, uint8_t count, void *buffer)
 {
+    uint64_t cflags;
+    uint64_t flags;
     if (drive >= 4 || !drives[drive].exists || !buffer || count == 0 || count > ATA_MAX_SECTORS)
         return ATA_ERR_INVALID_PARAM;
 
     uint8_t *buf8 = (uint8_t *)buffer;
     uint8_t hits = 0;
 
-    spinlock_acquire_raw(&cache_lock);
+    cflags = spinlock_acquire_irqsave(&cache_lock);
     for (uint8_t i = 0; i < count; i++)
     {
         if (cache_lookup(drive, lba + i, buf8 + (uint32_t)i * 512))
             hits++;
     }
-    spinlock_release_raw(&cache_lock);
+    spinlock_release_irqrestore(&cache_lock, cflags);
 
     if (hits == count)
         return ATA_SUCCESS;
 
     uint8_t chan = (drive < 2) ? 0 : 1;
-    spinlock_acquire_raw(&ata_lock[chan]);
+    flags = spinlock_acquire_irqsave(&ata_lock[chan]);
     uint16_t base_io = drives[drive].base_io;
 
     ata_select_drive(base_io, drives[drive].drive_select);
     ata_error_t err = ata_wait_ready(base_io);
     if (err != ATA_SUCCESS) {
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         return err;
     }
 
     if (dma_available) {
         err = ata_dma_transfer(drive, lba, count, buffer, 0);
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         if (err == ATA_SUCCESS)
         {
-            spinlock_acquire_raw(&cache_lock);
+            cflags = spinlock_acquire_irqsave(&cache_lock);
             for (uint8_t i = 0; i < count; i++)
                 cache_insert(drive, lba + i, buf8 + (uint32_t)i * 512);
-            spinlock_release_raw(&cache_lock);
+            spinlock_release_irqrestore(&cache_lock, cflags);
         }
         return err;
     }
@@ -524,46 +522,48 @@ ata_error_t ata_read_sectors(uint8_t drive, uint32_t lba, uint8_t count, void *b
     {
         err = ata_wait_drq(base_io);
         if (err != ATA_SUCCESS) {
-            spinlock_release_raw(&ata_lock[chan]);
+            spinlock_release_irqrestore(&ata_lock[chan], flags);
             return err;
         }
         for (int word = 0; word < 256; word++)
             buf[sector * 256 + word] = inportw(base_io + ATA_REG_DATA);
     }
-    spinlock_release_raw(&ata_lock[chan]);
-    spinlock_acquire_raw(&cache_lock);
+    spinlock_release_irqrestore(&ata_lock[chan], flags);
+    cflags = spinlock_acquire_irqsave(&cache_lock);
     for (uint8_t i = 0; i < count; i++)
         cache_insert(drive, lba + i, buf8 + (uint32_t)i * 512);
-    spinlock_release_raw(&cache_lock);
+    spinlock_release_irqrestore(&cache_lock, cflags);
     return ATA_SUCCESS;
 }
 
 ata_error_t ata_write_sectors(uint8_t drive, uint32_t lba, uint8_t count, const void *buffer)
 {
+    uint64_t cflags;
+    uint64_t flags;
     if (drive >= 4 || !drives[drive].exists || !buffer || count == 0 || count > ATA_MAX_SECTORS)
         return ATA_ERR_INVALID_PARAM;
 
     uint8_t chan = (drive < 2) ? 0 : 1;
-    spinlock_acquire_raw(&ata_lock[chan]);
+    flags = spinlock_acquire_irqsave(&ata_lock[chan]);
     uint16_t base_io = drives[drive].base_io;
 
     ata_select_drive(base_io, drives[drive].drive_select);
     ata_error_t err = ata_wait_ready(base_io);
     if (err != ATA_SUCCESS) {
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         return err;
     }
 
     if (dma_available)
     {
         err = ata_dma_transfer(drive, lba, count, (void *)buffer, 1);
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         if (err == ATA_SUCCESS)
         {
-            spinlock_acquire_raw(&cache_lock);
+            cflags = spinlock_acquire_irqsave(&cache_lock);
             for (uint8_t i = 0; i < count; i++)
                 cache_invalidate(drive, lba + i);
-            spinlock_release_raw(&cache_lock);
+            spinlock_release_irqrestore(&cache_lock, cflags);
         }
         return err;
     }
@@ -576,7 +576,7 @@ ata_error_t ata_write_sectors(uint8_t drive, uint32_t lba, uint8_t count, const 
     {
         err = ata_wait_drq(base_io);
         if (err != ATA_SUCCESS) {
-            spinlock_release_raw(&ata_lock[chan]);
+            spinlock_release_irqrestore(&ata_lock[chan], flags);
             return err;
         }
         for (int word = 0; word < 256; word++)
@@ -585,18 +585,18 @@ ata_error_t ata_write_sectors(uint8_t drive, uint32_t lba, uint8_t count, const 
 
     err = ata_wait_ready(base_io);
     if (err != ATA_SUCCESS) {
-        spinlock_release_raw(&ata_lock[chan]);
+        spinlock_release_irqrestore(&ata_lock[chan], flags);
         return err;
     }
     outportb(base_io + ATA_REG_COMMAND, ATA_CMD_CACHE_FLUSH);
     err = ata_wait_ready(base_io);
-    spinlock_release_raw(&ata_lock[chan]);
+    spinlock_release_irqrestore(&ata_lock[chan], flags);
     if (err == ATA_SUCCESS)
     {
-        spinlock_acquire_raw(&cache_lock);
+        cflags = spinlock_acquire_irqsave(&cache_lock);
         for (uint8_t i = 0; i < count; i++)
             cache_invalidate(drive, lba + i);
-        spinlock_release_raw(&cache_lock);
+        spinlock_release_irqrestore(&cache_lock, cflags);
     }
     return err;
 }
@@ -660,11 +660,12 @@ static ata_error_t atapi_wait(uint16_t io, int need_drq)
 
 static ata_error_t atapi_cmd(uint8_t drive, const uint8_t *pkt, void *buf, uint32_t buflen)
 {
+    uint64_t flags;
     if (drive >= 4 || !ata_is_atapi(drive))
         return ATA_ERR_INVALID_PARAM;
     uint8_t chan = (drive < 2) ? 0 : 1;
     uint16_t io = drives[drive].base_io;
-    spinlock_acquire_raw(&ata_lock[chan]);
+    flags = spinlock_acquire_irqsave(&ata_lock[chan]);
     outportb(drives[drive].ctrl_io, 0x02);
     ata_select_drive(io, drives[drive].drive_select);
     ata_error_t err = atapi_wait(io, 0);
@@ -710,7 +711,7 @@ static ata_error_t atapi_cmd(uint8_t drive, const uint8_t *pkt, void *buf, uint3
         }
     }
     outportb(drives[drive].ctrl_io, 0);
-    spinlock_release_raw(&ata_lock[chan]);
+    spinlock_release_irqrestore(&ata_lock[chan], flags);
     return err;
 }
 
@@ -746,11 +747,12 @@ ata_error_t atapi_read_sectors(uint8_t drive, uint32_t lba, uint8_t count, void 
 
 ata_error_t ata_cache_flush(uint8_t drive)
 {
+    uint64_t flags;
     if (drive >= 4 || !drives[drive].exists)
         return ATA_ERR_INVALID_PARAM;
     uint8_t chan = (drive < 2) ? 0 : 1;
     uint16_t base_io = drives[drive].base_io;
-    spinlock_acquire_raw(&ata_lock[chan]);
+    flags = spinlock_acquire_irqsave(&ata_lock[chan]);
     ata_select_drive(base_io, drives[drive].drive_select);
     ata_error_t err = ata_wait_ready(base_io);
     if (err == ATA_SUCCESS)
@@ -760,6 +762,6 @@ ata_error_t ata_cache_flush(uint8_t drive)
             if ((err = ata_wait_ready(base_io)) != ATA_ERR_TIMEOUT)
                 break;
     }
-    spinlock_release_raw(&ata_lock[chan]);
+    spinlock_release_irqrestore(&ata_lock[chan], flags);
     return err;
 }

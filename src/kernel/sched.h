@@ -81,6 +81,7 @@ typedef struct task
     uint8_t stop_reported;
     int wait_status;
     int64_t wait_pid_target;
+    int wait_options;
     pid_t wait_result_pid;
     uint8_t waiting_on_pid;
     uint8_t wait_collected;
