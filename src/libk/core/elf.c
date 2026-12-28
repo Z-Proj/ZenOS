@@ -946,7 +946,6 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
         return -12;
     }
     free_string_vector(kargv, argc);
-    free_string_vector(kenvp, envc);
 
     page_table_t *old_pml4 = task->pml4;
     uint8_t old_owns_user_pages = task->owns_user_pages;
@@ -958,7 +957,7 @@ int elf_execve_replace(const char *filename, int argc, char **argv, char **envp)
     task->mmap_base = 0x0000200000000000ULL;
     task->argc = argc;
     task->argv = NULL;
-    task->envp = NULL;
+    task->envp = kenvp;
     task->user_stack = USER_STACK_BASE;
 
     task->term_sig = 0;

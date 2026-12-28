@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -515,6 +516,7 @@ static void copy_dir(const char *src, const char *dst, int depth)
     DIR *d = opendir(src);
     if (!d)
     {
+        printf("\nFAILED opendir %s: %s\n", src, strerror(errno));
         n_errs++;
         return;
     }
@@ -530,11 +532,16 @@ static void copy_dir(const char *src, const char *dst, int depth)
         join(t, sizeof(t), dst, e->d_name);
         struct stat st;
         if (stat(s, &st))
+        {
+            printf("\nFAILED stat %s: %s\n", s, strerror(errno));
+            n_errs++;
             continue;
+        }
         if (S_ISDIR(st.st_mode))
         {
             if (depth >= 12 || tfs_mkdir(t))
             {
+                printf("\nFAILED mkdir %s\n", t);
                 n_errs++;
                 continue;
             }
@@ -545,7 +552,10 @@ static void copy_dir(const char *src, const char *dst, int depth)
             printf("\r  %-60.60s", t);
             fflush(stdout);
             if (copy_file(s, t))
+            {
+                printf("\nFAILED copy %s\n", s);
                 n_errs++;
+            }
             else
                 n_files++;
         }
