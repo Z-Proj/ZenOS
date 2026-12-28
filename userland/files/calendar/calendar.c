@@ -16,7 +16,13 @@
 #define ZEN_TEXT_DIM nk_rgb(140, 145, 153)
 #define ZEN_TEXT_HI nk_rgb(255, 255, 255)
 
-#define NOTES_PATH "/calendar.txt"
+static const char *notes_path(void)
+{
+    static char path[256];
+    const char *home = getenv("HOME");
+    snprintf(path, sizeof(path), "%s/calendar.txt", home && home[0] && home[1] ? home : "");
+    return path;
+}
 #define MAX_NOTES 512
 #define NOTE_CAP 128
 
@@ -39,7 +45,7 @@ static int find_note(int key)
 
 static void load_notes(void)
 {
-    FILE *f = fopen(NOTES_PATH, "r");
+    FILE *f = fopen(notes_path(), "r");
     if (!f) return;
     char line[NOTE_CAP + 32];
     while (note_count < MAX_NOTES && fgets(line, sizeof(line), f)) {
@@ -55,7 +61,7 @@ static void load_notes(void)
 
 static void save_notes(void)
 {
-    FILE *f = fopen(NOTES_PATH, "w");
+    FILE *f = fopen(notes_path(), "w");
     if (!f) { snprintf(status, sizeof(status), "Save failed."); return; }
     for (int i = 0; i < note_count; i++)
         fprintf(f, "%d\t%s\n", notes[i].key, notes[i].text);

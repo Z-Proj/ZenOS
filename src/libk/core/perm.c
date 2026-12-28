@@ -379,3 +379,15 @@ int perm_signal(uint64_t pid)
         return 0;
     return c->uid == t.uid || c->uid == t.suid || c->euid == t.uid || c->euid == t.suid ? 0 : -1;
 }
+
+uint32_t perm_euid(void)
+{
+    cred_t *c = perm_cred();
+    return c ? c->euid : 0;
+}
+
+int perm_ipc(uint32_t owner)
+{
+    cred_t *c = perm_cred();
+    return !c || !c->euid || !owner || c->euid == owner;
+}

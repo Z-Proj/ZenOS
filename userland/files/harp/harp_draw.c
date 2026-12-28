@@ -85,6 +85,8 @@ void dirty_mark(int x, int y, int w, int h)
 
 void dirty_all(void) { dirty_full = 1; }
 
+const uint32_t *draw_wallpaper(void) { return s_bgbuf; }
+
 void draw_init(uint32_t *backbuf, uint32_t *bgbuf, uint32_t *bgblur, font_face_t *font)
 {
     s_backbuf = backbuf;

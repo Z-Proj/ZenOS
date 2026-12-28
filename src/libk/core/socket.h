@@ -49,9 +49,12 @@ typedef struct
     spinlock_t lock;
     bool in_use;
     uint64_t owner_pid;
+    uint32_t owner_uid;
 } socket_file_t;
 
 void socket_init(void);
+int socket_handle_ok(const socket_file_t *file);
+int socket_name_ok(const char *name);
 socket_error_t socket_create(const char *name);
 socket_error_t socket_open(const char *name, socket_file_t **file);
 socket_error_t socket_read(socket_file_t *file, void *buffer, uint32_t size, uint32_t *bytes_read);

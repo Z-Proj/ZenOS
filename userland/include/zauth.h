@@ -1,6 +1,7 @@
 #ifndef ZAUTH_H
 #define ZAUTH_H
 
+#include <signal.h>
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -204,7 +205,7 @@ static inline int z_readline(const char *prompt, char *buf, size_t n, int secret
     if (!tcgetattr(0, &old))
     {
         t = old;
-        t.c_lflag &= ~(tcflag_t)(ECHO | ICANON);
+        t.c_lflag &= ~(tcflag_t)(ECHO | ICANON | ISIG);
         t.c_cc[VMIN] = 1;
         t.c_cc[VTIME] = 0;
         tty = !tcsetattr(0, secret ? TCSAFLUSH : TCSANOW, &t);
@@ -214,6 +215,15 @@ static inline int z_readline(const char *prompt, char *buf, size_t n, int secret
     ssize_t r;
     while ((r = read(0, &c, 1)) == 1 && c != '\n' && c != '\r')
     {
+        if (tty && (old.c_lflag & ISIG) && c && ((cc_t)c == old.c_cc[VINTR] || (cc_t)c == old.c_cc[VQUIT]))
+        {
+            tcsetattr(0, TCSANOW, &old);
+            fputc('\n', stdout);
+            fflush(stdout);
+            raise((cc_t)c == old.c_cc[VINTR] ? SIGINT : SIGQUIT);
+            memset(buf, 0, n);
+            return -1;
+        }
         if (tty && (c == '\b' || c == 127))
         {
             if (len)

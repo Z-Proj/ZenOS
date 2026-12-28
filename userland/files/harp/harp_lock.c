@@ -13,12 +13,20 @@
 #include "harp_input.h"
 #include "harp_lock.h"
 #include "harp_wm.h"
+#include "libfont.h"
 #include "../../userlib.h"
 
 #define LOCK_USERS 8
 #define PASS_MAX 128
 #define IN_MS 700
-#define OUT_MS 350
+#define OUT_MS 150
+#define MARGIN 40
+#define FIELD_W 230
+#define FIELD_H 34
+#define BLUR_R 3
+#define CLOCK_FONT "/lib/fonts/clock.ttf"
+#define FROST_R 9
+#define RIM 2
 #define SHAKE_MS 420
 #define SWAP_MS 260
 
@@ -33,7 +41,10 @@ static char pass[PASS_MAX];
 static int len;
 static pid_t checker;
 static uint32_t typed_at, failed_at, swapped_at;
-static int changed, greeting;
+static int changed;
+static font_face_t *clock_font;
+static uint32_t *canvas, *frost;
+static zen_powerinfo_t power;
 
 static void add_account(const struct passwd *pw)
 {
@@ -154,30 +165,22 @@ static void label(int cx, int y, int size, uint32_t rgb, const char *s)
 
 typedef struct
 {
-    int ay, rad, fx, fy, fw, fh, power_y;
+    int fx, fy, name_y, power_y;
 } layout_t;
 
 static layout_t layout(void)
 {
     layout_t l;
-    l.rad = 40;
-    l.ay = (int)SCR_H * 62 / 100;
-    l.fw = 210;
-    l.fh = 32;
-    l.fx = (int)SCR_W / 2 - l.fw / 2;
-    l.fy = l.ay + l.rad + 46;
+    l.fx = (int)SCR_W - MARGIN - FIELD_W;
+    l.fy = (int)SCR_H - MARGIN - FIELD_H;
+    l.name_y = l.fy - 14;
     l.power_y = (int)SCR_H - 58;
     return l;
 }
 
-static int account_x(int i)
-{
-    return (int)SCR_W / 2 + (2 * i - (count - 1)) * 60;
-}
-
 static int power_x(int i)
 {
-    return (int)SCR_W / 2 + (i ? 56 : -56);
+    return MARGIN + 28 + (i ? 84 : 0);
 }
 
 static int inside(int x, int y, int cx, int cy, int r)
@@ -199,10 +202,9 @@ static void on_click(int x, int y)
 {
     layout_t l = layout();
     changed = 1;
-    for (int i = 0; i < count; i++)
-        if (inside(x, y, account_x(i), l.ay, l.rad))
-            select_account(i);
-    if (len && inside(x, y, l.fx + l.fw - l.fh / 2, l.fy + l.fh / 2, l.fh / 2))
+    if (count > 1 && x >= l.fx && x < l.fx + FIELD_W && y >= l.name_y - 24 && y < l.name_y + 8)
+        select_account((sel + 1) % count);
+    if (len && inside(x, y, l.fx + FIELD_W - FIELD_H / 2, l.fy + FIELD_H / 2, FIELD_H / 2))
         submit();
     if (inside(x, y, power_x(0), l.power_y, 22))
         zen_reboot();
@@ -210,18 +212,9 @@ static void on_click(int x, int y)
         zen_shutdown();
 }
 
-static void draw_avatar(int cx, int cy, float rad)
-{
-    bb_circle_a((float)cx, (float)cy, rad, 0xFF8E939C);
-    bb_circle_a((float)cx, (float)cy - rad * 0.22f, rad * 0.34f, 0xFFF2F3F5);
-    draw_set_clip(cx - (int)rad, cy, (int)rad * 2, (int)(rad * 0.72f));
-    bb_circle_a((float)cx, (float)cy + rad * 0.85f, rad * 0.63f, 0xFFF2F3F5);
-    draw_reset_clip();
-}
-
 static void draw_field(uint32_t now, const layout_t *l, int dx)
 {
-    int x = l->fx + dx, y = l->fy, w = l->fw, h = l->fh, mid = y + h / 2;
+    int x = l->fx + dx, y = l->fy, w = FIELD_W, h = FIELD_H, mid = y + h / 2;
     bb_shadow(x, y, w, h, h / 2, 12, 3, 70);
     bb_rrect_a(x, y, w, h, h / 2, 0x48FFFFFF, ROUND_ALL);
     bb_rrect_ring(x, y, w, h, h / 2, 0x50FFFFFF);
@@ -254,56 +247,169 @@ static void draw_field(uint32_t now, const layout_t *l, int dx)
     bb_line_a(ax + 1.0f, ay + 4.0f, ax + 5.0f, ay, 1.5f, 0xFFFFFFFF);
 }
 
+static uint32_t mix(uint32_t d, uint32_t s, uint32_t a)
+{
+    uint32_t rb = (((d & 0xFF00FF) * (255 - a) + (s & 0xFF00FF) * a) >> 8) & 0xFF00FF;
+    uint32_t g = (((d & 0x00FF00) * (255 - a) + (s & 0x00FF00) * a) >> 8) & 0x00FF00;
+    return 0xFF000000 | rb | g;
+}
+
+static uint32_t coverage(const uint32_t *g, int w, int h, int x, int y)
+{
+    return x < 0 || y < 0 || x >= w || y >= h ? 0 : g[y * w + x] & 0xFF;
+}
+
+static void draw_glass(const uint32_t *g, int w, int h, int left, int top, uint32_t opacity)
+{
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            int sx = left + x, sy = top + y;
+            uint32_t a = coverage(g, w, h, x, y);
+            if (!a || sx < 0 || sy < 0 || sx >= (int)SCR_W || sy >= (int)SCR_H)
+                continue;
+            uint32_t lit = a - a * coverage(g, w, h, x - RIM, y - RIM) / 255;
+            uint32_t dim = a - a * coverage(g, w, h, x + RIM, y + RIM) / 255;
+            uint32_t edge = lit + dim * 5 / 8;
+            int i = sy * (int)SCR_W + sx;
+            uint32_t glass = mix(frost ? frost[i] : canvas[i], 0xFFFFFF, 0xA8 - 0x30 * y / h);
+            glass = mix(glass, 0xFFFFFF, (edge > 255 ? 255 : edge) * 3 / 4);
+            canvas[i] = mix(canvas[i], glass, a * opacity / 255);
+        }
+}
+
+static void draw_clock(const char *date, const char *text, int top, uint32_t opacity)
+{
+    int size = (int)SCR_H * 6 / 25;
+    int small = size / 10 < 16 ? 16 : size / 10;
+    int w = clock_font ? font_measure(clock_font, size, text) : text_w_sz(text, 80);
+    int dx = MARGIN + (w - text_w_sz(date, small)) / 2;
+    bb_text_at(dx, top + small, small, 0xFFFFFF, date);
+    bb_text_at(dx + 1, top + small, small, 0xFFFFFF, date);
+    top += small + 16;
+    if (!clock_font)
+    {
+        bb_text_at(MARGIN, top + 80, 80, 0xFFFFFF, text);
+        return;
+    }
+    int h = size + 16;
+    uint32_t *glyphs = (uint32_t *)calloc((size_t)w * h, 4);
+    if (!glyphs)
+        return;
+    font_draw(clock_font, glyphs, w, h, 0, size + 8, size, 0xFFFFFF, 0, text);
+    draw_glass(glyphs, w, h, MARGIN, top, opacity);
+    free(glyphs);
+}
+
+static void draw_status(uint32_t alpha)
+{
+    int battery = power.flags & ZEN_POWER_BATTERY;
+    int online = !!(power.flags & ZEN_POWER_NET);
+    int w = battery ? 122 : 46, h = 30, x = (int)SCR_W - 20 - w, y = 16;
+    bb_rrect_a(x, y, w, h, h / 2, 0x40FFFFFF, ROUND_ALL);
+    bb_rrect_ring(x, y, w, h, h / 2, 0x30FFFFFF);
+    draw_zicon("network", x + 14, y + 6, 18, 0xFFFFFF, online ? alpha : alpha / 3);
+    if (!online)
+        bb_line_a((float)(x + 14), (float)(y + 24), (float)(x + 32), (float)(y + 6), 2.0f, 0xE0FFFFFF);
+    if (!battery)
+        return;
+    int pct = power.percent < 0 ? 0 : power.percent > 100 ? 100 : power.percent;
+    int bx = x + 44, by = y + 9;
+    bb_rrect_ring(bx, by, 26, 12, 3, 0xD0FFFFFF);
+    bb_rect_a(bx + 27, by + 4, 2, 4, 0xD0FFFFFF);
+    if (pct)
+        bb_rrect_a(bx + 2, by + 2, 1 + pct * 21 / 100, 8, 1,
+                   power.flags & ZEN_POWER_CHARGING ? 0xFF4CD964 : pct <= 20 ? 0xFFFF453A : 0xFFFFFFFF, ROUND_ALL);
+    char text[8];
+    snprintf(text, sizeof(text), "%d%%", pct);
+    bb_text_at(x + 78, text_baseline(y, h, 12), 12, 0xFFFFFF, text);
+}
+
+static void right_label(int y, int size, uint32_t rgb, const char *s)
+{
+    int x = (int)SCR_W - MARGIN - text_w_sz(s, size);
+    bb_text_at(x + 1, y + 1, size, 0x20242C, s);
+    bb_text_at(x, y, size, rgb, s);
+}
+
 static void draw_scene(uint32_t now, float in)
 {
-    int cx = (int)SCR_W / 2, h = (int)SCR_H;
     int rise = (int)((1.0f - in) * 18.0f);
+    uint32_t alpha = (uint32_t)(in * 255.0f);
     layout_t l = layout();
     char line[64];
     time_t t = time(NULL);
     struct tm *tm = localtime(&t);
 
-    draw_set_alpha((uint32_t)(in * 255.0f));
+    draw_set_alpha(alpha);
     if (tm)
     {
-        strftime(line, sizeof(line), "%A, %e %B", tm);
-        label(cx, h / 10 - rise, 20, 0xF0F2F6, line);
-        strftime(line, sizeof(line), "%H:%M", tm);
-        label(cx, h / 10 + 84 - rise, 80, 0xFFFFFF, line);
-        centered(cx + 2, h / 10 + 84 - rise, 80, 0xFFFFFF, line);
+        strftime(line, sizeof(line), "%a %b %e", tm);
+        char clock[8];
+        strftime(clock, sizeof(clock), "%H:%M", tm);
+        draw_clock(line, clock, 28 - rise, alpha);
     }
+    draw_status(alpha);
 
     float swap = ease_out_cubic(progress(now, swapped_at, SWAP_MS));
-    for (int i = 0; i < count; i++)
-    {
-        int ax = account_x(i);
-        float rad = i == sel ? 34.0f + 6.0f * swap : 30.0f;
-        draw_set_alpha((uint32_t)(in * (i == sel ? 255.0f : 130.0f)));
-        draw_avatar(ax, l.ay + rise, rad);
-        label(ax, l.ay + l.rad + 26 + rise, i == sel ? 16 : 13, 0xFFFFFF, accounts[i].title);
-    }
-    draw_set_alpha((uint32_t)(in * 255.0f));
+    draw_set_alpha((uint32_t)(in * swap * 255.0f));
+    right_label(l.name_y + rise, 18, 0xFFFFFF, accounts[sel].title);
+    draw_set_alpha(alpha);
 
     float shake = progress(now, failed_at, SHAKE_MS);
     int dx = shake < 1.0f ? (int)(sinf(shake * 18.85f) * 14.0f * (1.0f - shake)) : 0;
     draw_field(now, &l, dx);
     if (input_modifiers() & HARP_MOD_CAPS)
-        label(cx, l.fy + l.fh + 22, 12, 0xE0E3E8, "Caps Lock is on");
+        right_label(l.name_y - 28, 12, 0xE0E3E8, "Caps Lock is on");
 
     static const char *icons[2] = {"refresh", "power"};
     static const char *names[2] = {"Restart", "Shut Down"};
     for (int i = 0; i < 2; i++)
     {
         bb_circle_a((float)power_x(i), (float)l.power_y, 20.0f, 0x38FFFFFF);
-        draw_zicon(icons[i], power_x(i) - 9, l.power_y - 9, 18, 0xFFFFFF, (uint32_t)(in * 255.0f));
+        draw_zicon(icons[i], power_x(i) - 9, l.power_y - 9, 18, 0xFFFFFF, alpha);
         label(power_x(i), l.power_y + 36, 12, 0xF0F2F6, names[i]);
     }
     draw_set_alpha(255);
 }
 
+static void blur_line(uint32_t *p, int n, int step, int radius, uint32_t *tmp)
+{
+    for (int i = 0; i < n; i++)
+        tmp[i] = p[i * step];
+    uint32_t r = 0, g = 0, b = 0;
+#define AT(i) tmp[(i) < 0 ? 0 : (i) >= n ? n - 1 : (i)]
+    for (int i = -radius; i <= radius; i++)
+        r += AT(i) >> 16 & 0xFF, g += AT(i) >> 8 & 0xFF, b += AT(i) & 0xFF;
+    for (int i = 0; i < n; i++)
+    {
+        const int d = 2 * radius + 1;
+        p[i * step] = 0xFF000000 | (r / d) << 16 | (g / d) << 8 | (b / d);
+        uint32_t in = AT(i + radius + 1), out = AT(i - radius);
+        r += (in >> 16 & 0xFF) - (out >> 16 & 0xFF);
+        g += (in >> 8 & 0xFF) - (out >> 8 & 0xFF);
+        b += (in & 0xFF) - (out & 0xFF);
+    }
+#undef AT
+}
+
+static void soft_blur(uint32_t *img, int w, int h, int radius)
+{
+    uint32_t *tmp = (uint32_t *)malloc((size_t)(w > h ? w : h) * 4);
+    if (!tmp)
+        return;
+    for (int pass_no = 0; pass_no < 2; pass_no++)
+    {
+        for (int y = 0; y < h; y++)
+            blur_line(img + y * w, w, 1, radius, tmp);
+        for (int x = 0; x < w; x++)
+            blur_line(img + x, h, w, radius, tmp);
+    }
+    free(tmp);
+}
+
 int lock_run(uint32_t *fb, uint32_t pitch, uint32_t *back, int greeter, char *user, size_t n)
 {
-    greeting = greeter;
     load_accounts(greeter);
     if (!count)
         return 0;
@@ -313,10 +419,25 @@ int lock_run(uint32_t *fb, uint32_t pitch, uint32_t *back, int greeter, char *us
         return 0;
     draw_reset_clip();
     draw_set_alpha(255);
-    bb_rect_a(0, 0, (int)SCR_W, (int)SCR_H, 0xFF101218);
-    bb_rrect_backdrop(0, 0, (int)SCR_W, (int)SCR_H, 0);
-    bb_rect_a(0, 0, (int)SCR_W, (int)SCR_H, 0x28000000);
+    canvas = back;
+    if (draw_wallpaper())
+    {
+        memcpy(back, draw_wallpaper(), bytes);
+        soft_blur(back, (int)SCR_W, (int)SCR_H, BLUR_R);
+    }
+    else
+        bb_rect_a(0, 0, (int)SCR_W, (int)SCR_H, 0xFF101218);
+    bb_rect_a(0, 0, (int)SCR_W, (int)SCR_H, 0x20000000);
+    if (!clock_font)
+        clock_font = font_load(CLOCK_FONT);
+    zen_powerinfo(&power);
     memcpy(base, back, bytes);
+    frost = (uint32_t *)malloc(bytes);
+    if (frost)
+    {
+        memcpy(frost, back, bytes);
+        soft_blur(frost, (int)SCR_W, (int)SCR_H, FROST_R);
+    }
 
     signal(SIGINT, SIG_IGN);
     signal(SIGQUIT, SIG_IGN);
@@ -355,6 +476,13 @@ int lock_run(uint32_t *fb, uint32_t pitch, uint32_t *back, int greeter, char *us
             }
         }
         time_t minute = time(NULL) / 60;
+        zen_powerinfo_t latest = power;
+        zen_powerinfo(&latest);
+        if (memcmp(&latest, &power, sizeof(power)))
+        {
+            power = latest;
+            changed = 1;
+        }
         if (changed || live || minute != shown)
         {
             float in = ease_out_cubic(progress(now, start, IN_MS));
@@ -391,6 +519,8 @@ int lock_run(uint32_t *fb, uint32_t pitch, uint32_t *back, int greeter, char *us
 
     snprintf(user, n, "%s", accounts[sel].name);
     free(base);
+    free(frost);
+    frost = NULL;
     wipe();
     input_set_key_sink(NULL);
     signal(SIGINT, SIG_DFL);

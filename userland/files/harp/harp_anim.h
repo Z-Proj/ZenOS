@@ -41,7 +41,7 @@
 
 #define ANIM_WIN_MS     400
 #define ANIM_MENU_MS    500
-#define ANIM_STARTUP_MS 1000
+#define ANIM_STARTUP_MS 220
 #define MAX_GHOSTS      6
 
 uint32_t anim_now(void);

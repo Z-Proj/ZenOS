@@ -644,7 +644,7 @@ static void cmd_rm(const char *path, int recursive, int force)
 static void show_help(void)
 {
     printf("vhd_man - ZenOS FAT32 disk image manager\n");
-    printf("Supports raw images and fixed/dynamic VHD files.\nMBR/GPT partitioned images are mounted automatically (first FAT partition).\n\n");
+    printf("Supports raw images and fixed/dynamic VHD files.\nMBR/GPT partitioned images are mounted automatically (first ext or FAT partition).\n\n");
     printf("Usage: vhd_man <image> <command> [args]\n\n");
     printf("Commands:\n");
     printf("  format [force]             Format as FAT32 (refuses partitioned images without force)\n");
@@ -718,12 +718,66 @@ static int ext_import(const char *host, const char *dst)
     return r;
 }
 
-static int ext_command(int argc, char **argv, uint64_t sectors)
+static uint64_t le_read(const uint8_t *p, int n)
+{
+    uint64_t v = 0;
+    while (n--)
+        v = (v << 8) | p[n];
+    return v;
+}
+
+static int try_ext(uint64_t start, uint64_t len, uint64_t total, uint64_t *base, uint64_t *count)
+{
+    if (!start || len < 3 || start >= total || len > total - start || !extfs_probe(ext_io, start))
+        return 0;
+    *base = start;
+    *count = len;
+    return 1;
+}
+
+static int find_ext(uint64_t total, uint64_t *base, uint64_t *count)
+{
+    *base = 0;
+    *count = total;
+    if (extfs_probe(ext_io, 0))
+        return 1;
+    uint8_t mbr[512], s[512];
+    if (ext_io(0, 1, mbr, 0) || mbr[510] != 0x55 || mbr[511] != 0xAA)
+        return 0;
+    if (!ext_io(1, 1, s, 0) && !memcmp(s, "EFI PART", 8))
+    {
+        uint64_t table = le_read(s + 72, 8);
+        uint32_t num = (uint32_t)le_read(s + 80, 4);
+        uint32_t size = (uint32_t)le_read(s + 84, 4);
+        if (size < 128 || size > 512 || 512 % size || table >= total)
+            return 0;
+        for (uint32_t i = 0; i < num && i < 128; i++)
+        {
+            uint32_t per = 512 / size;
+            if (ext_io(table + i / per, 1, s, 0))
+                return 0;
+            uint8_t *e = s + (i % per) * size;
+            uint64_t first = le_read(e + 32, 8), last = le_read(e + 40, 8);
+            if (last >= first && try_ext(first, last - first + 1, total, base, count))
+                return 1;
+        }
+        return 0;
+    }
+    for (int i = 0; i < 4; i++)
+    {
+        uint8_t *e = mbr + 446 + i * 16;
+        if (e[4] && try_ext(le_read(e + 8, 4), le_read(e + 12, 4), total, base, count))
+            return 1;
+    }
+    return 0;
+}
+
+static int ext_command(int argc, char **argv, uint64_t base, uint64_t sectors)
 {
     const char *cmd = argv[2];
     const char *path = argc > 3 ? argv[argc - 1] : "/";
     int r = 0;
-    if (extfs_attach(ext_io, 0, sectors))
+    if (extfs_attach(ext_io, base, sectors))
     {
         fputs("ext mount failed\n", stderr);
         return 1;
@@ -783,7 +837,7 @@ int main(int argc, char **argv)
     if (open_image(img) != 0)
         return 1;
 
-    uint64_t sectors = 0;
+    uint64_t sectors = 0, base = 0, count = 0;
     {
         LBA_t n = 0;
         disk_ioctl(0, GET_SECTOR_COUNT, &n);
@@ -791,8 +845,8 @@ int main(int argc, char **argv)
     }
     if (!strcmp(cmd, "mkext4"))
         g_rc = extfs_format(ext_io, 0, sectors, "ZENOS") ? 1 : 0;
-    else if (strcmp(cmd, "format") && extfs_probe(ext_io, 0))
-        g_rc = ext_command(argc, argv, sectors);
+    else if (strcmp(cmd, "format") && find_ext(sectors, &base, &count))
+        g_rc = ext_command(argc, argv, base, count);
     else if (!strcmp(cmd, "format"))
     {
         cmd_format(argc >= 4 && !strcmp(argv[3], "force"));

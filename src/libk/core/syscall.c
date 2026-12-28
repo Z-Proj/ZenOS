@@ -66,9 +66,18 @@ typedef struct
     size_t pages;
     uint32_t refs;
     bool in_use;
+    uint32_t owner_uid;
 } shm_region_t;
 
 static shm_region_t shm_table[SHM_MAX];
+
+static int shm_name_ok(const char *name)
+{
+    for (int i = 0; name && i < SHM_MAX; i++)
+        if (shm_table[i].in_use && !strcmp(shm_table[i].name, name))
+            return perm_ipc(shm_table[i].owner_uid);
+    return 1;
+}
 
 #define MSR_EFER 0xC0000080
 #define MSR_STAR 0xC0000081
@@ -1887,9 +1896,180 @@ static void fsx_post(uint64_t num, fsx_event_t *ev, int64_t ret)
     kfree(ev);
 }
 
+static int uptr(task_t *t, uint64_t a, uint64_t len, int write)
+{
+    if (!a || !len)
+        return 1;
+    if (a < PAGE_SIZE || a >= USER_SPACE_END || len > USER_SPACE_END - a)
+        return 0;
+    for (uint64_t p = a & ~(uint64_t)(PAGE_SIZE - 1); p < a + len; p += PAGE_SIZE)
+    {
+        uint64_t e = vm_get_pte(t->pml4, p);
+        if (!(e & (PAGE_PRESENT | PAGE_LAZY)) || (e & PAGE_PROTNONE) || !(e & PAGE_USER))
+            return 0;
+        if (write && !(e & (PAGE_WRITABLE | PAGE_COW)))
+            return 0;
+    }
+    return 1;
+}
+
+static int ustr(task_t *t, uint64_t a, uint64_t max)
+{
+    if (!a)
+        return 1;
+    for (uint64_t i = 0; i < max; i++)
+    {
+        if ((!i || !((a + i) & (PAGE_SIZE - 1))) && !uptr(t, a + i, 1, 0))
+            return 0;
+        if (!((const char *)a)[i])
+            return 1;
+    }
+    return 1;
+}
+
+static int uvec(task_t *t, uint64_t a, uint64_t max)
+{
+    for (uint64_t i = 0; a && i < max; i++, a += sizeof(uint64_t))
+    {
+        if (!uptr(t, a, sizeof(uint64_t), 0))
+            return 0;
+        uint64_t s = *(const uint64_t *)a;
+        if (!s)
+            break;
+        if (!ustr(t, s, 131072))
+            return 0;
+    }
+    return 1;
+}
+
+static int umsg(task_t *t, uint64_t a, int recv)
+{
+    if (!a)
+        return 1;
+    if (!uptr(t, a, sizeof(zen_unix_msg_t), recv))
+        return 0;
+    zen_unix_msg_t m = *(const zen_unix_msg_t *)a;
+    if (m.iovlen > 1024 || !uptr(t, m.iov, m.iovlen * 16, 0))
+        return 0;
+    const uint64_t *iov = (const uint64_t *)m.iov;
+    for (uint64_t i = 0; iov && i < m.iovlen; i++)
+        if (!uptr(t, iov[2 * i], iov[2 * i + 1], recv))
+            return 0;
+    return uptr(t, m.fds, (uint64_t)m.nfds * 4, recv) && uptr(t, m.name, m.namelen, recv);
+}
+
+#define CAP(v, m) ((uint64_t)(v) > (m) ? (uint64_t)(m) : (uint64_t)(v))
+#define S(a) ustr(t, a, 4096)
+#define R(a, n) uptr(t, a, n, 0)
+#define W(a, n) uptr(t, a, n, 1)
+
+static int syscall_args_ok(uint64_t num, uint64_t a1, uint64_t a2, uint64_t a3, uint64_t a4, uint64_t a5)
+{
+    task_t *t = sched_current_task();
+    if (!t || t->is_kernel_task)
+        return 1;
+    switch (num)
+    {
+    case SYSCALL_EXEC:
+        return S(a1) && uvec(t, a3, CAP(a2, 4096)) && uvec(t, a4, 4096);
+    case SYSCALL_SPAWN:
+        return S(a1) && uvec(t, a3, CAP(a2, 4096));
+    case SYSCALL_LS:
+    case SYSCALL_GETCWD: return W(a1, a2);
+    case SYSCALL_PRINTS: return ustr(t, a1, CAP(a2, 4096));
+    case SYSCALL_OPEN:
+    case SYSCALL_CREATE:
+    case SYSCALL_DELETE:
+    case SYSCALL_ACCESS:
+    case SYSCALL_CHDIR:
+    case SYSCALL_MKDIR:
+    case SYSCALL_RMDIR:
+    case SYSCALL_OPENDIR:
+    case SYSCALL_UTIME:
+    case SYSCALL_LOG:
+    case SYSCALL_CHMOD:
+    case SYSCALL_CHOWN:
+    case SYSCALL_SOCKET_CREATE:
+    case SYSCALL_SOCKET_EXISTS: return S(a1);
+    case SYSCALL_SHM_CLOSE: return S(a1) && shm_name_ok((const char *)a1);
+    case SYSCALL_SOCKET_DELETE: return S(a1) && socket_name_ok((const char *)a1);
+    case SYSCALL_SOCKET_CLOSE:
+    case SYSCALL_SOCKET_AVAILABLE: return socket_handle_ok((const socket_file_t *)a1);
+    case SYSCALL_RENAME:
+    case SYSCALL_SYMLINK:
+    case SYSCALL_LINK: return S(a1) && S(a2);
+    case SYSCALL_INOTIFY_ADD:
+    case SYSCALL_INOTIFY_RM: return num == SYSCALL_INOTIFY_RM || S(a2);
+    case SYSCALL_FCNTL_LOCK: return W(a3, sizeof(fsx_uflock_t));
+    case SYSCALL_SENDFILE: return W(a3, 8);
+    case SYSCALL_READ: return W(a2, a3);
+    case SYSCALL_WRITE: return R(a2, a3);
+    case SYSCALL_STATFS: return S(a1) && W(a2, sizeof(statfs_t));
+    case SYSCALL_FSTATFS: return W(a2, sizeof(statfs_t));
+    case SYSCALL_PRCTL: return a1 == 15 ? ustr(t, a2, 16) : a1 == 16 ? W(a2, 16) : 1;
+    case SYSCALL_SYSINFO: return W(a1, sizeof(sysinfo_t));
+    case SYSCALL_SCHED_GETAFFINITY: return W(a3, CAP(a2, 128));
+    case SYSCALL_SCHED_SETAFFINITY: return R(a3, CAP(a2, 128));
+    case SYSCALL_READLINK: return S(a1) && W(a2, a3);
+    case SYSCALL_LSTAT:
+    case SYSCALL_STAT: return S(a1) && W(a2, sizeof(stat_t));
+    case SYSCALL_FSTAT: return W(a2, sizeof(stat_t));
+    case SYSCALL_MMAP_FD: return R(a1, sizeof(zen_mmap_fd_args_t));
+    case SYSCALL_GETTIMEOFDAY: return W(a1, sizeof(timeval_t)) && W(a2, 8);
+    case SYSCALL_CLOCK_GETTIME: return W(a2, sizeof(timespec_t));
+    case SYSCALL_NANOSLEEP: return R(a1, sizeof(timespec_t));
+    case SYSCALL_SOCKET_OPEN: return S(a1) && socket_name_ok((const char *)a1) && W(a2, 8);
+    case SYSCALL_SOCKET_READ: return socket_handle_ok((const socket_file_t *)a1) && W(a2, a3) && W(a4, 4);
+    case SYSCALL_SOCKET_WRITE: return socket_handle_ok((const socket_file_t *)a1) && R(a2, a3);
+    case SYSCALL_UNAME: return W(a1, sizeof(utsname_t));
+    case SYSCALL_GET_FRAMEBUFFER: return W(a1, sizeof(fb_info_t));
+    case SYSCALL_WAIT_PID: return W(a2, 4);
+    case SYSCALL_LIST_TASKS: return W(a1, CAP(a2, 4096) * sizeof(task_info_t));
+    case SYSCALL_PIPE:
+    case SYSCALL_PTY_OPEN: return W(a1, 8);
+    case SYSCALL_UNIX_SOCKETPAIR: return W(a3, 8);
+    case SYSCALL_READDIR: return W(a2, sizeof(zen_dirent_t));
+    case SYSCALL_CONNECT: return R(a2, sizeof(zen_sockaddr_in_t));
+    case SYSCALL_SEND: return R(a2, a3);
+    case SYSCALL_RECV: return W(a2, a3);
+    case SYSCALL_GETSOCKOPT: return W(a4, 4) && W(a5, 4);
+    case SYSCALL_SCHED_SETSCHEDULER: return R(a3, 4);
+    case SYSCALL_POLL: return W(a1, CAP(a2, 1024) * sizeof(pollfd_t));
+    case SYSCALL_SETITIMER: return R(a2, 32) && W(a3, 32);
+    case SYSCALL_PING: return R(a1, 4);
+    case SYSCALL_GETHOSTBYNAME: return S(a1) && W(a2, 4);
+    case SYSCALL_FUTEX: return R(a1, 4) && ((a2 & 127) || R(a4, sizeof(timespec_t)));
+    case SYSCALL_IOCTL: return a3 < USER_SPACE_START || R(a3, 4);
+    case SYSCALL_SHM_CREATE: return S(a1) && shm_name_ok((const char *)a1) && W(a3, sizeof(shm_info_t));
+    case SYSCALL_SHM_OPEN: return S(a1) && shm_name_ok((const char *)a1) && W(a2, sizeof(shm_info_t));
+    case SYSCALL_UNIX_BIND:
+    case SYSCALL_UNIX_CONNECT: return R(a2, sizeof(sa_un_t));
+    case SYSCALL_UNIX_ACCEPT: return W(a2, sizeof(sa_un_t)) && W(a3, 4);
+    case SYSCALL_UNIX_SEND: return R(a2, a3) && R(a4, sizeof(sa_un_t));
+    case SYSCALL_UNIX_RECV: return W(a2, a3) && W(a4, sizeof(sa_un_t)) && W(a5, 4);
+    case SYSCALL_UNIX_SENDMSG: return umsg(t, a2, 0);
+    case SYSCALL_UNIX_RECVMSG: return umsg(t, a2, 1);
+    case SYSCALL_GETSOCKNAME:
+    case SYSCALL_GETPEERNAME: return W(a2, CAP(a3, sizeof(sa_un_t))) && W(a4, 4);
+    case SYSCALL_EPOLL_CTL: return R(a4, sizeof(zen_epoll_event_t));
+    case SYSCALL_EPOLL_WAIT: return W(a2, CAP(a3, EPOLL_MAX_ITEMS) * sizeof(zen_epoll_event_t));
+    case SYSCALL_ARCH_PRCTL: return a2 < USER_SPACE_END;
+    case SYSCALL_MPROTECT: return a1 >= PAGE_SIZE && a1 < USER_SPACE_END && a2 <= USER_SPACE_END - a1;
+    case SYSCALL_MMAP: return a2 < USER_SPACE_END && a1 < USER_SPACE_END;
+    default: return 1;
+    }
+}
+
+#undef CAP
+#undef S
+#undef R
+#undef W
+
 uint64_t syscall_handler(uint64_t num, uint64_t arg1, uint64_t arg2, uint64_t arg3, uint64_t arg4, uint64_t arg5, uint64_t frame_ptr)
 {
     uint64_t ret;
+    if (!syscall_args_ok(num, arg1, arg2, arg3, arg4, arg5))
+        return (uint64_t)-14;
     if (num == SYSCALL_MMAP || num == SYSCALL_MUNMAP || num == SYSCALL_MPROTECT ||
         num == SYSCALL_BRK || num == SYSCALL_SBRK || num == SYSCALL_MLOCK ||
         num == SYSCALL_MMAP_FD || num == SYSCALL_MREMAP || num == SYSCALL_MADVISE)
@@ -4981,6 +5161,7 @@ static uint64_t syscall_dispatch(uint64_t num, uint64_t arg1, uint64_t arg2, uin
         shm_table[slot].phys = phys;
         shm_table[slot].pages = pages;
         shm_table[slot].refs = 1;
+        shm_table[slot].owner_uid = perm_euid();
         shm_table[slot].in_use = true;
 
         info->addr = virt;

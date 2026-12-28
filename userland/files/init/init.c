@@ -1,4 +1,6 @@
+#include <dirent.h>
 #include <fcntl.h>
+#include <stdio.h>
 #include <pwd.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -160,6 +162,56 @@ static void _own_file(const char *path, uid_t uid, gid_t gid)
         chown(path, uid, gid);
 }
 
+static void _own_tree(const char *path, uid_t uid, gid_t gid, int depth)
+{
+    struct stat st;
+    if (lstat(path, &st))
+        return;
+    int dir = S_ISDIR(st.st_mode);
+    if (!dir && !(S_ISREG(st.st_mode) && st.st_nlink <= 1))
+        return;
+    if (st.st_uid != uid)
+        chown(path, uid, gid);
+    if (!dir || depth >= 12)
+        return;
+    DIR *d = opendir(path);
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char sub[512];
+        if (!_strcmp(e->d_name, ".") || !_strcmp(e->d_name, ".."))
+            continue;
+        snprintf(sub, sizeof(sub), "%s/%s", path, e->d_name);
+        _own_tree(sub, uid, gid, depth + 1);
+    }
+    if (d)
+        closedir(d);
+}
+
+static int _is_system(const char *name)
+{
+    static const char *sys[] = {".", "..", "bin", "sbin", "lib", "lib64", "usr", "dev", "etc", "sys", "boot",
+                                "EFI", "root", "proc", "mnt", "home", "tmp", "share", "certs", "lost+found"};
+    for (unsigned i = 0; i < sizeof(sys) / sizeof(*sys); i++)
+        if (!_strcmp(name, sys[i]))
+            return 1;
+    return 0;
+}
+
+static void _own_data(uid_t uid, gid_t gid)
+{
+    DIR *d = opendir("/");
+    struct dirent *e;
+    while (d && (e = readdir(d))) {
+        char path[512];
+        if (_is_system(e->d_name))
+            continue;
+        snprintf(path, sizeof(path), "/%s", e->d_name);
+        _own_tree(path, uid, gid, 0);
+    }
+    if (d)
+        closedir(d);
+}
+
 static void _secure_system(void)
 {
     static const char *suid[] = {"/bin/sudo", "/bin/pls", "/bin/su", "/bin/passwd", "/bin/checkpass"};
@@ -192,6 +244,7 @@ static void _secure_system(void)
                 chown("/lib/harp/scrshot", pw->pw_uid, pw->pw_gid);
             for (int i = 0; i < 4; i++)
                 _own_file(cfg[i], pw->pw_uid, pw->pw_gid);
+            _own_data(pw->pw_uid, pw->pw_gid);
             primary = 0;
         }
     }
@@ -212,6 +265,11 @@ int main(int argc, char *argv[])
 
     _bfd = (int)_sc_ret(_syscall3(10, (uint64_t)"/sys/init.run", 0, 0));
     if (_bfd < 0) {
+        char why[] = "init: open /sys/init.run failed, errno 000";
+        int e = errno, n = sizeof(why) - 2;
+        for (int i = 0; i < 3; i++, e /= 10)
+            why[n - i] = (char)('0' + e % 10);
+        zen_log(why, 2, 0);
         MSG("\x1b[38;2;255;50;50mInit: fatal: /sys/init.run not found\x1b[0m\n");
         _exit_proc(3);
     }

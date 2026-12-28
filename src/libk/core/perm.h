@@ -29,5 +29,7 @@ int perm_getgroups(size_t n, uint32_t *list);
 int perm_real_access(const char *path, int mask);
 int perm_signal(uint64_t pid);
 int perm_can_power(void);
+int perm_ipc(uint32_t owner);
+uint32_t perm_euid(void);
 
 #endif

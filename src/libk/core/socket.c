@@ -14,6 +14,7 @@
  */
 
 #include "socket.h"
+#include "perm.h"
 #include "mem.h"
 #include "string.h"
 #include "../debug/log.h"
@@ -113,6 +114,7 @@ socket_error_t socket_create(const char *name)
             socket_files[i].in_use = true;
             task_t *owner = sched_current_task();
             socket_files[i].owner_pid = owner ? owner->pid : 0;
+            socket_files[i].owner_uid = perm_euid();
             spinlock_release_irqrestore(&socket_table_lock, table_flags);
 
             log("Socket created: %s", 1, 0, name);
@@ -350,4 +352,20 @@ void socket_list(void)
 
     spinlock_release_irqrestore(&socket_table_lock, table_flags);
     log("Total: %d/%d sockets", 1, 0, count, SOCKET_MAX_FILES);
+}
+
+int socket_handle_ok(const socket_file_t *file)
+{
+    for (int i = 0; i < SOCKET_MAX_FILES; i++)
+        if (file == &socket_files[i])
+            return socket_files[i].in_use && perm_ipc(socket_files[i].owner_uid);
+    return 0;
+}
+
+int socket_name_ok(const char *name)
+{
+    for (int i = 0; name && i < SOCKET_MAX_FILES; i++)
+        if (socket_files[i].in_use && !strcmp(socket_files[i].name, name))
+            return perm_ipc(socket_files[i].owner_uid);
+    return 1;
 }

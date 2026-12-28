@@ -6,9 +6,12 @@
 #include <zrun.h>
 #include "../../userlib.h"
 #include "nk_harp.h"
+#include "zicon_nk.h"
 
 #define UAC_W 440
-#define UAC_H 340
+#define UAC_H_ADMIN 312
+#define UAC_H_OTHER 368
+#define CMD_COLS 40
 
 static int is_admin(void)
 {
@@ -35,6 +38,25 @@ static void password_field(struct nk_context *ctx, char *pass, int *len, int max
     *len = n;
     if (f & NK_EDIT_COMMITED)
         *submit = 1;
+}
+
+static void place(struct nk_context *ctx, float x, float y, float w, float h)
+{
+    nk_layout_space_push(ctx, nk_rect(x, y, w, h));
+}
+
+static void draw_header(struct nk_context *ctx, const struct nk_user_font *big, float w)
+{
+    struct nk_command_buffer *cv = nk_window_get_canvas(ctx);
+    struct nk_color accent = nk_rgb(255, 205, 70);
+    nk_fill_rect(cv, nk_rect(0, 0, w, 94), 0, nk_rgba(255, 205, 70, 30));
+    nk_fill_rect(cv, nk_rect(0, 94, w, 2), 0, accent);
+    nk_fill_circle(cv, nk_rect(16, 19, 56, 56), nk_rgba(255, 205, 70, 55));
+    struct nk_image img = zicon_nk_image("shield", 32);
+    if (img.handle.ptr)
+        nk_draw_image(cv, nk_rect(28, 31, 32, 32), &img, accent);
+    nk_draw_text(cv, nk_rect(86, 16, w - 100, big->height + 4), "Permission required", 19,
+                 big, nk_rgba(0, 0, 0, 0), nk_rgb(255, 255, 255));
 }
 
 int main(int argc, char **argv)
@@ -75,9 +97,18 @@ int main(int argc, char **argv)
         fprintf(stderr, "uac: WM unreachable\n");
         return ZRUN_CANCELLED;
     }
-    nk_harp_t *nh = nk_harp_init("Permission required", 200, 140, UAC_W, UAC_H, "/lib/fonts/default.ttf");
+    int height = admin ? UAC_H_ADMIN : UAC_H_OTHER;
+    fb_info_t fb;
+    memset(&fb, 0, sizeof(fb));
+    zen_fbinfo(&fb);
+    int x = fb.width > UAC_W ? (int)(fb.width - UAC_W) / 2 : 0;
+    int y = (int)fb.height > height ? ((int)fb.height - height) / 2 : 0;
+    nk_harp_t *nh = nk_harp_init("Permission required", x, y, UAC_W, height, "/lib/fonts/default.ttf");
     if (!nh)
         return ZRUN_CANCELLED;
+    struct nk_user_font big = nh->nk_font;
+    big.height = 22;
+    nh->ctx.style.window.padding = nk_vec2(0, 0);
 
     char name[32] = "", pass[256], status[160] = "", last[160] = "";
     int nlen = 0, plen = 0, result = ZRUN_CANCELLED, done = 0;
@@ -102,38 +133,58 @@ int main(int argc, char **argv)
         if (nk_begin(&nh->ctx, "uac", nk_rect(0, 0, nh->win->w, nh->win->h), NK_WINDOW_NO_SCROLLBAR))
         {
             struct nk_context *ctx = &nh->ctx;
-            nk_layout_row_dynamic(ctx, 24, 1);
-            nk_label(ctx, "Do you want to allow this action?", NK_TEXT_LEFT);
-            nk_layout_row_dynamic(ctx, 34, 1);
-            nk_label_wrap(ctx, what);
-            nk_layout_row_dynamic(ctx, 74, 1);
-            if (nk_group_begin(ctx, "command", NK_WINDOW_BORDER))
+            float w = nh->win->w, h = nh->win->h, inner = w - 32;
+            struct nk_color card = nk_rgb(20, 22, 26), muted = nk_rgb(160, 165, 175);
+            draw_header(ctx, &big, w);
+            nk_layout_space_begin(ctx, NK_STATIC, h, 10);
+            place(ctx, 86, 46, w - 100, 40);
+            nk_label_colored_wrap(ctx, what, muted);
+
+            place(ctx, 16, 110, inner, 66);
+            nk_style_push_style_item(ctx, &ctx->style.window.fixed_background, nk_style_item_color(card));
+            if (nk_group_begin(ctx, "command", 0))
             {
-                for (size_t o = 0, total = strlen(command); o < total; o += 44)
+                for (size_t o = 0, total = strlen(command); o < total; o += CMD_COLS)
                 {
                     nk_layout_row_dynamic(ctx, 16, 1);
-                    nk_text(ctx, command + o, total - o < 44 ? (int)(total - o) : 44, NK_TEXT_LEFT);
+                    nk_text(ctx, command + o, total - o < CMD_COLS ? (int)(total - o) : CMD_COLS, NK_TEXT_LEFT);
                 }
                 nk_group_end(ctx);
             }
+            nk_style_pop_style_item(ctx);
+
+            float row = 188;
             if (!admin)
             {
-                nk_layout_row_dynamic(ctx, 18, 1);
-                nk_label(ctx, "Administrator username", NK_TEXT_LEFT);
-                nk_layout_row_dynamic(ctx, 26, 1);
+                place(ctx, 16, row, inner, 18);
+                nk_label_colored(ctx, "Administrator username", NK_TEXT_LEFT, muted);
+                place(ctx, 16, row + 20, inner, 30);
                 nk_edit_string(ctx, NK_EDIT_FIELD, name, &nlen, sizeof(name) - 1, nk_filter_default);
+                row += 56;
             }
-            nk_layout_row_dynamic(ctx, 18, 1);
-            nk_label(ctx, admin ? "Your password" : "Administrator password", NK_TEXT_LEFT);
-            nk_layout_row_dynamic(ctx, 26, 1);
+            place(ctx, 16, row, inner, 18);
+            nk_label_colored(ctx, admin ? "Your password" : "Administrator password", NK_TEXT_LEFT, muted);
+            place(ctx, 16, row + 20, inner, 30);
             password_field(ctx, pass, &plen, sizeof(pass) - 1, &submit);
-            nk_layout_row_dynamic(ctx, 20, 1);
-            nk_label_colored(ctx, run.pid ? "Working..." : status, NK_TEXT_LEFT, nk_rgb(230, 140, 140));
-            nk_layout_row_dynamic(ctx, 30, 2);
-            if (nk_button_label(ctx, "Yes"))
-                submit = 1;
-            if (nk_button_label(ctx, "No") && !run.pid)
+
+            place(ctx, 16, h - 72, inner, 18);
+            nk_label_colored(ctx, run.pid ? "Working..." : status, NK_TEXT_LEFT,
+                             run.pid ? muted : nk_rgb(255, 99, 112));
+
+            place(ctx, w - 252, h - 46, 112, 32);
+            if (zicon_nk_button_label(ctx, "x", 16, "Cancel", NK_TEXT_CENTERED) && !run.pid)
                 done = 1;
+            struct nk_style_button keep = ctx->style.button;
+            ctx->style.button.normal = nk_style_item_color(nk_rgb(255, 205, 70));
+            ctx->style.button.hover = nk_style_item_color(nk_rgb(255, 218, 115));
+            ctx->style.button.active = nk_style_item_color(nk_rgb(225, 178, 50));
+            ctx->style.button.text_normal = ctx->style.button.text_hover =
+                ctx->style.button.text_active = card;
+            place(ctx, w - 128, h - 46, 112, 32);
+            if (zicon_nk_button_label(ctx, "check", 16, "Allow", NK_TEXT_CENTERED))
+                submit = 1;
+            ctx->style.button = keep;
+            nk_layout_space_end(ctx);
         }
         nk_end(&nh->ctx);
 

@@ -56,6 +56,8 @@ install: $(APP)
 	$(VHD_MAN) $(VHD) mkdir /lib/fonts || true
 	$(VHD_MAN) $(VHD) delete /lib/fonts/default.ttf || true
 	$(VHD_MAN) $(VHD) import assets/fonts/default.ttf /lib/fonts/default.ttf
+	$(VHD_MAN) $(VHD) delete /lib/fonts/clock.ttf || true
+	$(VHD_MAN) $(VHD) import assets/fonts/clock.ttf /lib/fonts/clock.ttf
 	$(VHD_MAN) $(VHD) import assets/bg/bg1.jpg /lib/harp/bg1.jpg
 	$(VHD_MAN) $(VHD) import assets/bg/bg2.jpg /lib/harp/bg2.jpg
 	$(VHD_MAN) $(VHD) import assets/bg/bg3.jpg /lib/harp/bg3.jpg
