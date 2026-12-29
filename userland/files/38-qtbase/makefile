@@ -28,7 +28,7 @@ $(WORK)/.plugin: $(WORK)/.src $(wildcard harp/*) makefile
 $(HOST)/.done: $(WORK)/.src
 	env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH cmake --fresh -G Ninja -S $(WORK) -B $(HOST)/build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$(HOST)/prefix \
 		-DQT_BUILD_EXAMPLES=OFF -DQT_BUILD_TESTS=OFF -DFEATURE_dbus=OFF -DFEATURE_sql=OFF \
-		-DFEATURE_network=OFF -DFEATURE_opengl=OFF -DFEATURE_xcb=OFF -DFEATURE_glib=OFF
+		-DFEATURE_network=OFF -DFEATURE_opengl=OFF -DINPUT_opengl=no -DFEATURE_xcb=OFF -DFEATURE_glib=OFF
 	env -u PKG_CONFIG_LIBDIR -u PKG_CONFIG_PATH cmake --build $(HOST)/build --parallel $(JOBS)
 	cmake --install $(HOST)/build
 	touch $@
