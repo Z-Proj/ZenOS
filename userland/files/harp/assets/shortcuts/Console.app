@@ -1,2 +1,0 @@
-/bin/console
-Console
