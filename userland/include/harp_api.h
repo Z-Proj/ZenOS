@@ -403,3 +403,48 @@ static inline void harp_rect_outline(harp_window_t *gw, int x, int y, int w, int
     harp_vline(gw, x, y, h, c);
     harp_vline(gw, x + w - 1, y, h, c);
 }
+#define WM_MSG_NOTIFY      10
+#define WM_MSG_NOTIFY_BODY 11
+#define WM_MSG_TRAY_SET    12
+#define WM_MSG_TRAY_REMOVE 13
+#define HARP_EVENT_TRAY    11
+
+static inline void harp_send_text(socket_file_t *sock, uint32_t type, uint32_t pid, const char *text, int x)
+{
+    wm_msg_t msg;
+    if (!sock)
+        return;
+    memset(&msg, 0, sizeof(msg));
+    msg.type = type;
+    msg.pid = pid;
+    msg.x = x;
+    strncpy(msg.title, text, sizeof(msg.title) - 1);
+    socket_write(sock, &msg, sizeof(msg));
+}
+
+static inline int harp_notify(const char *title, const char *body)
+{
+    socket_file_t *sock = NULL;
+    if (socket_exists(WM_SOCK))
+        socket_open(WM_SOCK, &sock);
+    if (!sock)
+        return -1;
+    uint32_t pid = (uint32_t)getpid() & 0xFFFFFFu;
+    harp_send_text(sock, WM_MSG_NOTIFY, pid, title, 0);
+    if (body && *body)
+        harp_send_text(sock, WM_MSG_NOTIFY_BODY, pid, body, 0);
+    socket_close(sock);
+    return 0;
+}
+
+static inline void harp_tray_set(harp_window_t *gw, const char *icon, uint32_t rgb)
+{
+    if (gw)
+        harp_send_text(gw->sock, WM_MSG_TRAY_SET, gw->pid, icon, (int)rgb);
+}
+
+static inline void harp_tray_remove(harp_window_t *gw)
+{
+    if (gw)
+        harp_send_text(gw->sock, WM_MSG_TRAY_REMOVE, gw->pid, "", 0);
+}
