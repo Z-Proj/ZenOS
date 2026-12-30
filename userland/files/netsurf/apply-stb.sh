@@ -4,7 +4,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$1"
 IMG="$SRC/content/handlers/image"
 cp "$HERE/stb/stbimg.c" "$HERE/stb/stbimg.h" "$IMG/"
-cp "$HERE/../harp/stb_image.h" "$IMG/stb_image.h"
+cp "$HERE/../../include/stb_image.h" "$IMG/stb_image.h"
 if ! grep -q stbimg.c "$IMG/Makefile"; then
     sed -i 's/^S_IMAGE_YES := image.c image_cache.c$/S_IMAGE_YES := image.c image_cache.c stbimg.c/' "$IMG/Makefile"
 fi

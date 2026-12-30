@@ -14,11 +14,11 @@
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_RESIZE_IMPLEMENTATION
 
-#include "../../include/harp_api.h"
-#include "../../include/qtfm_dialog.h"
+#include "harp_api.h"
+#include "qtfm_dialog.h"
 #include "stb_image.h"
 #include "stb_image_resize2.h"
-#include "../harp/stb_image_write.h"
+#include "stb_image_write.h"
 
 #define VIEW_W 640
 #define VIEW_H 480

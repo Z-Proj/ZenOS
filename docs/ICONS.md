@@ -1,7 +1,7 @@
 # ZenOS icon system (zicon)
 
 Icon set: Gentleface toolbar icons (MIT), styles `line-round` and `solid-round`, 16/32/48 px.
-Source assets live in `userland/files/harp/assets/ui/{png,svg}`.
+Source assets live in `https://github.com/Rishies2010/Harp` under `assets`.
 
 ## Pipeline
 

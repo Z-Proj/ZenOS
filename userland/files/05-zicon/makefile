@@ -19,8 +19,7 @@ OBJS = $(patsubst %.c,$(BUILD_DIR)/%.o,$(SRCS))
 COMMON_CPPFLAGS := \
 	--sysroot=$(MLIBC_SYSROOT) \
 	-isystem $(MLIBC_USR)/include \
-	-I ../../include \
-	-I ../harp
+	-I ../../include
 
 COMMON_CFLAGS := \
 	-m64 -O3 -fPIE \
