@@ -79,4 +79,4 @@ install: all
 	$(VHD_MAN) $(VHD) delete /etc/mpv/mpv.conf || true
 	$(VHD_MAN) $(VHD) import mpv.conf /etc/mpv/mpv.conf
 	$(VHD_MAN) $(VHD) delete /etc/mpv/subfont.ttf || true
-	$(VHD_MAN) $(VHD) import $(FILES)/harp/assets/fonts/default.ttf /etc/mpv/subfont.ttf
+	$(VHD_MAN) $(VHD) import $(FILES)/../temp/harp/assets/fonts/default.ttf /etc/mpv/subfont.ttf

@@ -22,7 +22,7 @@ NS_SVG ?= YES
 export NS_SVG
 export NS_DEPS_STAMP := $(DEPS_STAMP)
 export PATH := $(NS_WORK)/hosttools/bin:$(PATH)
-FONT_SANS := $(ROOT)/userland/files/harp/assets/fonts/default.ttf
+FONT_SANS := $(ROOT)/userland/temp/harp/assets/fonts/default.ttf
 FONT_MONO := $(ROOT)/userland/files/console/monospace.ttf
 
 export SYSROOT NS_PREFIX NS_WORK

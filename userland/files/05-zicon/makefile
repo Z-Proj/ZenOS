@@ -6,7 +6,7 @@ MLIBC_USR := $(MLIBC_SYSROOT)/usr
 VHD_MAN   ?= ../../../vhd_man
 VHD      ?= ../../../ZenOS.vhd
 PACKER   ?= zicon_pack.py
-ASSETS   ?= ../harp/assets/ui
+ASSETS   ?= ../../temp/harp/assets/ui
 AR       := $(shell command -v llvm-ar 2>/dev/null || command -v ar)
 
 ifeq ($(origin CC), default)

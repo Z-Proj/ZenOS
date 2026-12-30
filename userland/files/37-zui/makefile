@@ -11,7 +11,7 @@ endif
 LD := ld.lld
 
 CPPFLAGS = --sysroot=$(MLIBC_SYSROOT) -isystem $(MLIBC_USR)/include \
-	-I ../../include -I ../.. -I ../harp -I ../02-libfont \
+	-I ../../include -I ../.. -I ../02-libfont \
 	-I ../01-freetype/freetype/include
 CFLAGS = -m64 -O3 -fPIC -ffast-math -fomit-frame-pointer -fno-stack-protector \
 	-mno-red-zone -nostdlib -g0 -fno-unwind-tables -fno-asynchronous-unwind-tables
