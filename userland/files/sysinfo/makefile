@@ -47,6 +47,8 @@ install: $(APP)
 	$(VHD_MAN) $(VHD) mkdir /bin || true
 	$(VHD_MAN) $(VHD) delete $(INSTALL_PATH) || true
 	$(VHD_MAN) $(VHD) import $(APP).elf $(INSTALL_PATH)
+	$(VHD_MAN) $(VHD) mkdir /lib/logo || true
+	for f in assets/*.png; do [ ! -f "$$f" ] || { $(VHD_MAN) $(VHD) delete /lib/logo/$${f#assets/} || true; $(VHD_MAN) $(VHD) import $$f /lib/logo/$${f#assets/}; }; done
 
 clean:
 	rm -f $(OBJS) $(APP).elf

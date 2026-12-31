@@ -152,6 +152,10 @@ static const uint16_t ext_keycode_map[128] = {
     [0x1F] = INPUT_KEY_LEFTMETA,
     [0x27] = INPUT_KEY_RIGHTMETA,
     [0x2F] = INPUT_KEY_COMPOSE,
+    [0x21] = 114,
+    [0x23] = 113,
+    [0x32] = 115,
+    [0x7C] = 99,
 };
 
 static void input_fill_time(input_event_t *event)

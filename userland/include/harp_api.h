@@ -448,3 +448,20 @@ static inline void harp_tray_remove(harp_window_t *gw)
     if (gw)
         harp_send_text(gw->sock, WM_MSG_TRAY_REMOVE, gw->pid, "", 0);
 }
+
+#define WM_MSG_CLIP        14
+
+static inline int harp_copy(const char *text)
+{
+    socket_file_t *sock = NULL;
+    if (socket_exists(WM_SOCK))
+        socket_open(WM_SOCK, &sock);
+    if (!sock)
+        return -1;
+    uint32_t pid = (uint32_t)getpid() & 0xFFFFFFu;
+    size_t n = strlen(text);
+    for (size_t at = 0; at < n; at += 63)
+        harp_send_text(sock, WM_MSG_CLIP, pid, text + at, n - at > 63);
+    socket_close(sock);
+    return 0;
+}

@@ -1,3 +1,5 @@
+#include <pwd.h>
+#include <cpuid.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -5,67 +7,162 @@
 #include "../../userlib.h"
 #include "nk_harp.h"
 #include "zicon_nk.h"
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "stb_image.h"
 
-#define WIN_W 270
-#define WIN_H 200
+#define WIN_W 440
+#define WIN_H 560
+#define ROW 34
 
-static void info_row(struct nk_context *ctx, const char *icon, const char *key, const char *val)
+static void text_mid(struct nk_context *c, const struct nk_user_font *f, float x, float y, float w,
+                     const char *s, struct nk_color fg)
 {
-    nk_layout_row_template_begin(ctx, 24);
-    nk_layout_row_template_push_static(ctx, 30);
-    nk_layout_row_template_push_static(ctx, 100);
-    nk_layout_row_template_push_dynamic(ctx);
-    nk_layout_row_template_end(ctx);
-    zicon_nk_icon(ctx, icon, ZICON_NK_SMALL, nk_rgb(140, 145, 153));
-    nk_label(ctx, key, NK_TEXT_LEFT);
-    nk_label(ctx, val, NK_TEXT_LEFT);
+    float tw = f->width(f->userdata, f->height, s, (int)strlen(s));
+    nk_draw_text(nk_window_get_canvas(c), nk_rect(x + (w - tw) / 2, y, tw + 4, f->height + 4), s,
+                 (int)strlen(s), f, nk_rgba(0, 0, 0, 0), fg);
 }
 
-int main(int argc, char **argv)
+static void row(struct nk_context *c, const struct nk_user_font *f, float x, float *y, float w,
+                const char *key, const char *value)
 {
-    (void)argc; (void)argv;
-	if (!harp_online()) {
-        fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
-		return -1;
-	}
+    struct nk_command_buffer *cv = nk_window_get_canvas(c);
+    float vw = f->width(f->userdata, f->height, value, (int)strlen(value));
+    if (vw > w - 130)
+        vw = w - 130;
+    nk_fill_rect(cv, nk_rect(x, *y, w, ROW - 2), 8, nk_rgb(36, 39, 46));
+    nk_draw_text(cv, nk_rect(x + 14, *y + 8, 110, f->height + 4), key, (int)strlen(key), f,
+                 nk_rgba(0, 0, 0, 0), nk_rgb(154, 160, 168));
+    nk_draw_text(cv, nk_rect(x + w - 14 - vw, *y + 8, vw + 2, f->height + 4), value, (int)strlen(value), f,
+                 nk_rgba(0, 0, 0, 0), nk_rgb(242, 244, 246));
+    *y += ROW;
+}
+
+static zicon_t load_logo(const char *path)
+{
+    zicon_t logo = {0, 0, 0, NULL};
+    int w, h, n;
+    unsigned char *rgba = stbi_load(path, &w, &h, &n, 4);
+    if (!rgba)
+        return logo;
+    for (int i = 0; i < w * h; i++)
+    {
+        unsigned char t = rgba[i * 4];
+        rgba[i * 4] = rgba[i * 4 + 2];
+        rgba[i * 4 + 2] = t;
+    }
+    logo.w = w;
+    logo.h = h;
+    logo.px = (uint32_t *)rgba;
+    return logo;
+}
+
+static void cpu_name(char *out, size_t n)
+{
+    unsigned int regs[12] = {0};
+    for (unsigned int i = 0; i < 3; i++)
+        __get_cpuid(0x80000002u + i, &regs[i * 4], &regs[i * 4 + 1], &regs[i * 4 + 2], &regs[i * 4 + 3]);
+    char brand[49] = {0};
+    memcpy(brand, regs, 48);
+    const char *p = brand;
+    while (*p == ' ')
+        p++;
+    snprintf(out, n, "%s", *p ? p : "x86_64");
+}
+
+int main(void)
+{
+    if (!harp_online())
+    {
+        fputs("sysinfo: WM unreachable.\n", stderr);
+        return 1;
+    }
     utsname_t u;
     memset(&u, 0, sizeof(u));
     uname(&u);
-
     fb_info_t fb;
     memset(&fb, 0, sizeof(fb));
     zen_fbinfo(&fb);
 
-    char line_res[64];
-    snprintf(line_res, sizeof(line_res), "%llux%llux%u",
-             (unsigned long long)fb.width, (unsigned long long)fb.height, fb.bpp);
+    char display[48], cpu[64];
+    snprintf(display, sizeof(display), "%llu x %llu", (unsigned long long)fb.width, (unsigned long long)fb.height);
+    cpu_name(cpu, sizeof(cpu));
+    struct passwd *pw = getpwuid(getuid());
+    const char *user = pw ? pw->pw_name : "user";
+    const char *home = pw ? pw->pw_dir : "/";
+    const char *shell = pw ? pw->pw_shell : "/bin/sh";
 
-    nk_harp_t *nh = nk_harp_init("System Info", 140, 90, WIN_W, WIN_H,
-                                  "/lib/fonts/default.ttf");
-    if (!nh) return 1;
-    nk_harp_set_resizable(nh, 200, 160);
+    nk_harp_t *nh = nk_harp_init("About", 180, 60, WIN_W, WIN_H, "/lib/fonts/default.ttf");
+    if (!nh)
+        return 1;
+    nk_harp_set_resizable(nh, 380, 540);
 
-    while (!nh->close_req) {
+    zicon_t logos[2] = {load_logo("/lib/logo/zenos.png"), load_logo("/lib/logo/harp.png")};
+    static const char *const tabs[2] = {"ZenOS", "Harp"};
+    static const char *const tags[2] = {"A self-hosting 64-bit operating system", "The desktop environment of ZenOS"};
+    struct nk_context *c = &nh->ctx;
+    struct nk_user_font big = nh->nk_font;
+    big.height = 28;
+    c->style.window.padding = nk_vec2(0, 0);
+    int tab = 0;
+
+    while (!nh->close_req)
+    {
         nk_harp_feed_events(nh);
+        float w = nh->win->w, h = nh->win->h;
+        nk_window_set_bounds(c, "About", nk_rect(0, 0, w, h));
+        if (nk_begin(c, "About", nk_rect(0, 0, w, h), NK_WINDOW_NO_SCROLLBAR))
+        {
+            struct nk_command_buffer *cv = nk_window_get_canvas(c);
+            struct nk_rect bar = nk_rect(w / 2 - 110, 14, 220, 32);
+            nk_fill_rect(cv, nk_rect(0, 0, w, h), 0, nk_rgb(28, 30, 36));
+            nk_fill_rect(cv, bar, 10, nk_rgb(36, 39, 46));
+            for (int t = 0; t < 2; t++)
+            {
+                struct nk_rect b = nk_rect(bar.x + 3 + t * 107, bar.y + 3, 107, 26);
+                if (nk_input_is_mouse_click_in_rect(&c->input, NK_BUTTON_LEFT, b))
+                    tab = t;
+                if (t == tab)
+                    nk_fill_rect(cv, b, 8, nk_rgb(10, 132, 255));
+                text_mid(c, &nh->nk_font, b.x, b.y + 5, b.w, tabs[t], nk_rgb(242, 244, 246));
+            }
+            if (logos[tab].px)
+            {
+                struct nk_image img = nk_image_ptr(&logos[tab]);
+                nk_draw_image(cv, nk_rect(w / 2 - 56, 62, 112, 112), &img, nk_rgb(255, 255, 255));
+            }
+            else
+            {
+                nk_fill_circle(cv, nk_rect(w / 2 - 56, 62, 112, 112), nk_rgb(36, 39, 46));
+                text_mid(c, &big, 0, 104, w, tab ? "H" : "Z", nk_rgb(10, 132, 255));
+            }
+            text_mid(c, &big, 0, 184, w, tabs[tab], nk_rgb(255, 255, 255));
+            text_mid(c, &nh->nk_font, 0, 220, w, tags[tab], nk_rgb(154, 160, 168));
 
-        if (nk_begin(&nh->ctx, "System Info",
-            nk_rect(0, 0, nh->win->w, nh->win->h),
-            NK_WINDOW_BORDER | NK_WINDOW_NO_SCROLLBAR)) {
-
-            info_row(&nh->ctx, "gears", "System", u.sysname);
-
-            info_row(&nh->ctx, "id-card", "Host name", u.nodename);
-
-            info_row(&nh->ctx, "tag", "Release", u.release);
-
-            info_row(&nh->ctx, "tags", "Version", u.version);
-
-            info_row(&nh->ctx, "devices", "Machine", u.machine);
-
-            info_row(&nh->ctx, "monitor", "Display", line_res);
+            float x = 24, y = 254, rw = w - 48;
+            const struct nk_user_font *f = &nh->nk_font;
+            if (!tab)
+            {
+                row(c, f, x, &y, rw, "User", user);
+                row(c, f, x, &y, rw, "Device name", u.nodename);
+                row(c, f, x, &y, rw, "Release", u.release);
+                row(c, f, x, &y, rw, "Processor", cpu);
+                row(c, f, x, &y, rw, "Architecture", u.machine);
+                row(c, f, x, &y, rw, "Display", display);
+                row(c, f, x, &y, rw, "Home", home);
+                row(c, f, x, &y, rw, "Shell", shell);
+            }
+            else
+            {
+                row(c, f, x, &y, rw, "Version", "1.0");
+                row(c, f, x, &y, rw, "Window system", "Harp");
+                row(c, f, x, &y, rw, "Workspaces", "4");
+                row(c, f, x, &y, rw, "Shortcuts", "Super + /");
+                row(c, f, x, &y, rw, "License", "MIT");
+                row(c, f, x, &y, rw, "Source", "github.com/Rishies2010/Harp");
+            }
         }
-        nk_end(&nh->ctx);
-
+        nk_end(c);
         nk_harp_render(nh);
         nk_harp_flush(nh);
         zen_sleep_ms(20);
