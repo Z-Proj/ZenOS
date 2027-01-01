@@ -155,7 +155,7 @@ int main(void)
         return 1;
     nk_harp_set_resizable(nh, 380, 540);
 
-    zicon_t logos[2] = {load_logo("/lib/harp/harp1024.png"), load_logo("/lib/harp/zen1024.png")};
+    zicon_t logos[2] = {load_logo("/lib/harp/harp.png"), load_logo("/lib/harp/zen.png")};
     static const char *const tabs[2] = {"ZenOS", "Harp"};
     static const char *const tags[2] = {"About this System", "Compositing System"};
     struct nk_context *c = &nh->ctx;
