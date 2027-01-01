@@ -9,6 +9,10 @@ on:
   pull_request:
     branches: [ "main" ]
 
+concurrency:
+  group: userland-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   userland:
     runs-on: ubuntu-latest
@@ -75,7 +79,11 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
+        retry() { for i in 1 2 3 4 5; do "$@" && return 0; sleep $((i * 10)); done; return 1; }
         gh release view packages >/dev/null 2>&1 || \
-          gh release create packages --title "ZenOS packages" --notes "Rolling package repository used by zen. Source: ${{ github.server_url }}/${{ github.repository }}" --prerelease
-        find dist -type f ! -name index.txt -print0 | xargs -0 -n 8 gh release upload packages --clobber
-        gh release upload packages dist/index.txt --clobber
+          retry gh release create packages --title "ZenOS packages" --notes "Rolling package repository used by zen. Source: ${{ github.server_url }}/${{ github.repository }}" --prerelease
+        mapfile -d '' files < <(find dist -type f ! -name index.txt -print0)
+        for ((i = 0; i < ${#files[@]}; i += 8)); do
+          retry gh release upload packages "${files[@]:i:8}" --clobber
+        done
+        retry gh release upload packages dist/index.txt --clobber

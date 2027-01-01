@@ -1,7 +1,7 @@
 name: ZenOS Build Check
 
 permissions:
-  contents: write
+  contents: read
 
 on:
   push:

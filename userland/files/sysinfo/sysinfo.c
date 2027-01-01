@@ -155,7 +155,7 @@ int main(void)
         return 1;
     nk_harp_set_resizable(nh, 380, 540);
 
-    zicon_t logos[2] = {load_logo("/lib/harp/harp.png"), load_logo("/lib/harp/zen.png")};
+    zicon_t logos[2] = {load_logo("/lib/harp/zen.png"), load_logo("/lib/harp/harp.png")};
     static const char *const tabs[2] = {"ZenOS", "Harp"};
     static const char *const tags[2] = {"About this System", "Compositing System"};
     struct nk_context *c = &nh->ctx;
@@ -187,7 +187,7 @@ int main(void)
             if (logos[tab].px)
             {
                 struct nk_image img = nk_image_ptr(&logos[tab]);
-                nk_draw_image(cv, nk_rect(w / 2 - 56, 62, 112, 112), &img, nk_rgb(255, 255, 255));
+                nk_draw_image(cv, nk_rect(w / 2 - 75, 50, 150, 150), &img, nk_rgb(255, 255, 255));
             }
             else
             {

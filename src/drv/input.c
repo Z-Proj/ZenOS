@@ -412,6 +412,8 @@ uint16_t input_keycode_from_scancode(uint8_t scancode, int extended)
 {
     if (scancode == 0x83 && !extended)
         return INPUT_KEY_F7;
+    if (scancode == 0x84 && !extended)
+        return 99;
     if (scancode >= 128)
         return 0;
     return extended ? ext_keycode_map[scancode] : keycode_map[scancode];
