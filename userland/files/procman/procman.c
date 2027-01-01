@@ -805,6 +805,59 @@ static void handle_keys(nk_harp_t *nh)
     select_pid(procs[visible[row]].pid);
     scroll_to_selected = 1;
     nk_harp_request_redraw(nh);
+}int harp_configured_font_path(char *out, size_t size)
+{
+    if (!out || size == 0)
+        return 0;
+    out[0] = '\0';
+    char drive_root[512] = "";
+    if (drive_root[0] == '\0')
+    {
+        char cwd[256];
+        if (getcwd(cwd, sizeof(cwd)) && strncmp(cwd, "/mnt/drv", 8) == 0 &&
+            (cwd[8] == '/' || cwd[8] == '\0'))
+        {
+            char *slash = cwd + 8;
+            while (*slash && *slash != '/')
+                slash++;
+            size_t len = (size_t)(slash - cwd);
+            if (len < sizeof(drive_root))
+            {
+                memcpy(drive_root, cwd, len);
+                drive_root[len] = '\0';
+            }
+        }
+    }
+    char cfg_path[640] = "";
+    const char *home = getenv("HOME");
+    if (home && home[0])
+    {
+        snprintf(cfg_path, sizeof(cfg_path), "%s/.harp-appearance.cfg", home);
+        if (access(cfg_path, R_OK) != 0)
+            cfg_path[0] = '\0';
+    }
+    char name[256] = "";
+    FILE *fp = fopen(cfg_path, "r");
+    if (fp)
+    {
+        char line[320];
+        while (fgets(line, sizeof(line), fp))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            if (!strncmp(line, "font=", 5))
+            {
+                snprintf(name, sizeof(name), "%s", line + 5);
+                break;
+            }
+        }
+        fclose(fp);
+    }
+    const char *font = name[0] ? name : "default.ttf";
+    if (strchr(font, '/'))
+        snprintf(out, size, "%s", font);
+    else
+        snprintf(out, size, "%s/lib/fonts/%s", drive_root, font);
+    return 1;
 }
 
 int main(int argc, char **argv)
@@ -814,7 +867,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: WM unreachable.\n", argv[0]);
         return 1;
     }
-    nk_harp_t *nh = nk_harp_init("Process Manager", 100, 60, WIN_W, WIN_H, "/lib/fonts/default.ttf");
+    char font_path[640];
+    if (!harp_configured_font_path(font_path, sizeof(font_path)) || !font_path[0])
+        snprintf(font_path, sizeof(font_path), "/lib/fonts/default.ttf");
+    nk_harp_t *nh = nk_harp_init("Process Manager", 100, 60, WIN_W, WIN_H, font_path);
     if (!nh)
         return 1;
     nk_harp_set_resizable(nh, 600, 360);

@@ -57,6 +57,59 @@ static void draw_header(struct nk_context *ctx, const struct nk_user_font *big, 
         nk_draw_image(cv, nk_rect(28, 31, 32, 32), &img, accent);
     nk_draw_text(cv, nk_rect(86, 16, w - 100, big->height + 4), "Permission required", 19,
                  big, nk_rgba(0, 0, 0, 0), nk_rgb(255, 255, 255));
+}int harp_configured_font_path(char *out, size_t size)
+{
+    if (!out || size == 0)
+        return 0;
+    out[0] = '\0';
+    char drive_root[512] = "";
+    if (drive_root[0] == '\0')
+    {
+        char cwd[256];
+        if (getcwd(cwd, sizeof(cwd)) && strncmp(cwd, "/mnt/drv", 8) == 0 &&
+            (cwd[8] == '/' || cwd[8] == '\0'))
+        {
+            char *slash = cwd + 8;
+            while (*slash && *slash != '/')
+                slash++;
+            size_t len = (size_t)(slash - cwd);
+            if (len < sizeof(drive_root))
+            {
+                memcpy(drive_root, cwd, len);
+                drive_root[len] = '\0';
+            }
+        }
+    }
+    char cfg_path[640] = "";
+    const char *home = getenv("HOME");
+    if (home && home[0])
+    {
+        snprintf(cfg_path, sizeof(cfg_path), "%s/.harp-appearance.cfg", home);
+        if (access(cfg_path, R_OK) != 0)
+            cfg_path[0] = '\0';
+    }
+    char name[256] = "";
+    FILE *fp = fopen(cfg_path, "r");
+    if (fp)
+    {
+        char line[320];
+        while (fgets(line, sizeof(line), fp))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            if (!strncmp(line, "font=", 5))
+            {
+                snprintf(name, sizeof(name), "%s", line + 5);
+                break;
+            }
+        }
+        fclose(fp);
+    }
+    const char *font = name[0] ? name : "default.ttf";
+    if (strchr(font, '/'))
+        snprintf(out, size, "%s", font);
+    else
+        snprintf(out, size, "%s/lib/fonts/%s", drive_root, font);
+    return 1;
 }
 
 int main(int argc, char **argv)
@@ -103,7 +156,10 @@ int main(int argc, char **argv)
     zen_fbinfo(&fb);
     int x = fb.width > UAC_W ? (int)(fb.width - UAC_W) / 2 : 0;
     int y = (int)fb.height > height ? ((int)fb.height - height) / 2 : 0;
-    nk_harp_t *nh = nk_harp_init("Permission required", x, y, UAC_W, height, "/lib/fonts/default.ttf");
+        char font_path[640];
+    if (!harp_configured_font_path(font_path, sizeof(font_path)) || !font_path[0])
+        snprintf(font_path, sizeof(font_path), "/lib/fonts/default.ttf");
+    nk_harp_t *nh = nk_harp_init("Permission required", x, y, UAC_W, height, font_path);
     if (!nh)
         return ZRUN_CANCELLED;
     struct nk_user_font big = nh->nk_font;

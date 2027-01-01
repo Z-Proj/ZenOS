@@ -70,6 +70,61 @@ static void cpu_name(char *out, size_t n)
     snprintf(out, n, "%s", *p ? p : "x86_64");
 }
 
+int harp_configured_font_path(char *out, size_t size)
+{
+    if (!out || size == 0)
+        return 0;
+    out[0] = '\0';
+    char drive_root[512] = "";
+    if (drive_root[0] == '\0')
+    {
+        char cwd[256];
+        if (getcwd(cwd, sizeof(cwd)) && strncmp(cwd, "/mnt/drv", 8) == 0 &&
+            (cwd[8] == '/' || cwd[8] == '\0'))
+        {
+            char *slash = cwd + 8;
+            while (*slash && *slash != '/')
+                slash++;
+            size_t len = (size_t)(slash - cwd);
+            if (len < sizeof(drive_root))
+            {
+                memcpy(drive_root, cwd, len);
+                drive_root[len] = '\0';
+            }
+        }
+    }
+    char cfg_path[640] = "";
+    const char *home = getenv("HOME");
+    if (home && home[0])
+    {
+        snprintf(cfg_path, sizeof(cfg_path), "%s/.harp-appearance.cfg", home);
+        if (access(cfg_path, R_OK) != 0)
+            cfg_path[0] = '\0';
+    }
+    char name[256] = "";
+    FILE *fp = fopen(cfg_path, "r");
+    if (fp)
+    {
+        char line[320];
+        while (fgets(line, sizeof(line), fp))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            if (!strncmp(line, "font=", 5))
+            {
+                snprintf(name, sizeof(name), "%s", line + 5);
+                break;
+            }
+        }
+        fclose(fp);
+    }
+    const char *font = name[0] ? name : "default.ttf";
+    if (strchr(font, '/'))
+        snprintf(out, size, "%s", font);
+    else
+        snprintf(out, size, "%s/lib/fonts/%s", drive_root, font);
+    return 1;
+}
+
 int main(void)
 {
     if (!harp_online())
@@ -91,15 +146,18 @@ int main(void)
     const char *user = pw ? pw->pw_name : "user";
     const char *home = pw ? pw->pw_dir : "/";
     const char *shell = pw ? pw->pw_shell : "/bin/sh";
+    char font_path[640];
+    if (!harp_configured_font_path(font_path, sizeof(font_path)) || !font_path[0])
+        snprintf(font_path, sizeof(font_path), "/lib/fonts/default.ttf");
 
-    nk_harp_t *nh = nk_harp_init("About", 180, 60, WIN_W, WIN_H, "/lib/fonts/default.ttf");
+    nk_harp_t *nh = nk_harp_init("About", 180, 60, WIN_W, WIN_H, font_path);
     if (!nh)
         return 1;
     nk_harp_set_resizable(nh, 380, 540);
 
-    zicon_t logos[2] = {load_logo("/lib/logo/zenos.png"), load_logo("/lib/logo/harp.png")};
+    zicon_t logos[2] = {load_logo("/lib/harp/harp1024.png"), load_logo("/lib/harp/zen1024.png")};
     static const char *const tabs[2] = {"ZenOS", "Harp"};
-    static const char *const tags[2] = {"A self-hosting 64-bit operating system", "The desktop environment of ZenOS"};
+    static const char *const tags[2] = {"About this System", "Compositing System"};
     struct nk_context *c = &nh->ctx;
     struct nk_user_font big = nh->nk_font;
     big.height = 28;
@@ -133,8 +191,7 @@ int main(void)
             }
             else
             {
-                nk_fill_circle(cv, nk_rect(w / 2 - 56, 62, 112, 112), nk_rgb(36, 39, 46));
-                text_mid(c, &big, 0, 104, w, tab ? "H" : "Z", nk_rgb(10, 132, 255));
+                text_mid(c, &big, 0, 104, w, "(Logo Error)", nk_rgb(10, 132, 255));
             }
             text_mid(c, &big, 0, 184, w, tabs[tab], nk_rgb(255, 255, 255));
             text_mid(c, &nh->nk_font, 0, 220, w, tags[tab], nk_rgb(154, 160, 168));
@@ -154,11 +211,9 @@ int main(void)
             }
             else
             {
-                row(c, f, x, &y, rw, "Version", "1.0");
-                row(c, f, x, &y, rw, "Window system", "Harp");
-                row(c, f, x, &y, rw, "Workspaces", "4");
+                row(c, f, x, &y, rw, "Supports", "SDL2+GLES, Qt, Nuklear, FB");
+                row(c, f, x, &y, rw, "Workspaces", "Four");
                 row(c, f, x, &y, rw, "Shortcuts", "Super + /");
-                row(c, f, x, &y, rw, "License", "MIT");
                 row(c, f, x, &y, rw, "Source", "github.com/Rishies2010/Harp");
             }
         }

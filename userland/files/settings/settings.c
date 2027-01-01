@@ -43,6 +43,7 @@
 #include <unistd.h>
 
 #include "../../userlib.h"
+#include <dirent.h>
 #include "nk_harp.h"
 #include "zicon_nk.h"
 #include "stb_image.h"
@@ -54,9 +55,6 @@
 
 #define DRIVE_ROOT ""
 #define BOOT_PATH DRIVE_ROOT "/sys/init.run"
-#define HARP_DOCK_CFG DRIVE_ROOT "/lib/harp/harp.cfg"
-#define HARP_BG_CFG DRIVE_ROOT "/lib/harp/wallpaper.cfg"
-#define HARP_SND_CFG DRIVE_ROOT "/lib/harp/sound.cfg"
 #define HARP_BG_DEFAULT DRIVE_ROOT "/lib/harp/bg1.jpg"
 
 #define MAX_BOOT 40
@@ -120,6 +118,20 @@ static int parse_hex_color(const char *s, uint32_t *out)
 static struct nk_color u32_to_nkcolor(uint32_t c)
 {
     return nk_rgb((c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+}
+
+static const char *user_cfg(const char *user, const char *sys, int write)
+{
+    static char path[640];
+    const char *home = getenv("HOME");
+    if (home && home[0])
+    {
+        snprintf(path, sizeof(path), "%s/.harp-%s", home, user);
+        if (write || !access(path, R_OK))
+            return path;
+    }
+    snprintf(path, sizeof(path), "%s/lib/harp/%s", DRIVE_ROOT, sys);
+    return path;
 }
 
 static void ensure_lib_harp_dir(void)
@@ -403,7 +415,7 @@ static void generate_thumbnail(const char *path)
 static void load_wall(void)
 {
     strncpy(wall_path, HARP_BG_DEFAULT, sizeof(wall_path) - 1);
-    FILE *fp = fopen(HARP_BG_CFG, "r");
+    FILE *fp = fopen(user_cfg("wallpaper.cfg", "wallpaper.cfg", 0), "r");
     if (fp)
     {
         char line[128];
@@ -423,7 +435,7 @@ static void apply_wallpaper(nk_harp_t *nh)
 {
     wall_path[wall_path_len] = 0;
     ensure_lib_harp_dir();
-    FILE *fp = fopen(HARP_BG_CFG, "w");
+    FILE *fp = fopen(user_cfg("wallpaper.cfg", "wallpaper.cfg", 1), "w");
     if (!fp)
     {
         snprintf(wall_status, sizeof(wall_status), "Failed to save wallpaper config.");
@@ -526,7 +538,7 @@ static char dock_status[96] = "";
 static void load_dock(void)
 {
     dock_count = 0;
-    FILE *fp = fopen(HARP_DOCK_CFG, "r");
+    FILE *fp = fopen(user_cfg("dock.cfg", "harp.cfg", 0), "r");
     if (!fp)
     {
         snprintf(dock_status, sizeof(dock_status), "No dock config found yet.");
@@ -585,7 +597,7 @@ static void load_dock(void)
 static void save_dock(nk_harp_t *nh)
 {
     ensure_lib_harp_dir();
-    FILE *fp = fopen(HARP_DOCK_CFG, "w");
+    FILE *fp = fopen(user_cfg("dock.cfg", "harp.cfg", 1), "w");
     if (!fp)
     {
         snprintf(dock_status, sizeof(dock_status), "Save failed.");
@@ -789,7 +801,7 @@ static void load_sound(void)
         snd_volume = (int)cur;
     else
         snprintf(snd_status, sizeof(snd_status), "No sound device found");
-    FILE *fp = fopen(HARP_SND_CFG, "r");
+    FILE *fp = fopen(user_cfg("sound.cfg", "sound.cfg", 0), "r");
     if (!fp)
         return;
     char line[64];
@@ -805,7 +817,7 @@ static void load_sound(void)
 static void save_sound(void)
 {
     ensure_lib_harp_dir();
-    FILE *fp = fopen(HARP_SND_CFG, "w");
+    FILE *fp = fopen(user_cfg("sound.cfg", "sound.cfg", 1), "w");
     if (!fp)
     {
         snprintf(snd_status, sizeof(snd_status), "Could not save settings");
@@ -1019,11 +1031,100 @@ static void render_nav(nk_harp_t *nh)
     }
 }
 
+#define MAX_FONTS 32
+
+static char fonts[MAX_FONTS][128];
+static int font_count;
+static char look_font[128] = "default.ttf";
+static int look_blur = 1;
+static int look_loaded;
+
+static void load_look(void)
+{
+    look_loaded = 1;
+    DIR *dir = opendir(DRIVE_ROOT "/lib/fonts");
+    struct dirent *e;
+    while (dir && font_count < MAX_FONTS && (e = readdir(dir)))
+    {
+        const char *ext = strrchr(e->d_name, '.');
+        if (ext && !strcmp(ext, ".ttf") && strlen(e->d_name) < sizeof(fonts[0]))
+            strcpy(fonts[font_count++], e->d_name);
+    }
+    if (dir)
+        closedir(dir);
+    FILE *fp = fopen(user_cfg("appearance.cfg", "appearance.cfg", 0), "r");
+    if (!fp)
+        return;
+    char line[320];
+    while (fgets(line, sizeof(line), fp))
+    {
+        line[strcspn(line, "\r\n")] = '\0';
+        if (!strncmp(line, "font=", 5) && line[5])
+            snprintf(look_font, sizeof(look_font), "%s", line + 5);
+        else if (!strncmp(line, "blur=", 5))
+            look_blur = atoi(line + 5) != 0;
+    }
+    fclose(fp);
+}
+
+static void save_look(nk_harp_t *nh)
+{
+    ensure_lib_harp_dir();
+    FILE *fp = fopen(user_cfg("appearance.cfg", "appearance.cfg", 1), "w");
+    if (!fp)
+    {
+        snprintf(appearance_status, sizeof(appearance_status), "Could not save settings");
+        return;
+    }
+    fprintf(fp, "font=%s\nblur=%d\n", look_font, look_blur);
+    fclose(fp);
+    harp_reload_wallpaper(nh->win);
+    snprintf(appearance_status, sizeof(appearance_status), "Applied.");
+}
+
+static void render_look(nk_harp_t *nh)
+{
+    struct nk_context *ctx = &nh->ctx;
+    if (!look_loaded)
+        load_look();
+
+    nk_layout_row_dynamic(ctx, 26, 1);
+    int before = look_blur;
+    nk_checkbox_label(ctx, "Blur effects (turn off for opaque panels and less CPU use)", &look_blur);
+    if (look_blur != before)
+        save_look(nh);
+
+    nk_layout_row_dynamic(ctx, 18, 1);
+    nk_label(ctx, "Desktop font", NK_TEXT_LEFT);
+    if (font_count)
+    {
+        const char *items[MAX_FONTS];
+        int sel = 0;
+        for (int i = 0; i < font_count; i++)
+        {
+            items[i] = fonts[i];
+            if (!strcmp(look_font, fonts[i]))
+                sel = i;
+        }
+        nk_layout_row_static(ctx, 28, 260, 1);
+        int now = nk_combo(ctx, items, font_count, sel, 24, nk_vec2(260, 220));
+        if (now != sel)
+        {
+            snprintf(look_font, sizeof(look_font), "%s", fonts[now]);
+            save_look(nh);
+        }
+    }
+    nk_layout_row_dynamic(ctx, 8, 1);
+    nk_spacing(ctx, 1);
+}
+
 static void render_appearance(nk_harp_t *nh)
 {
     struct nk_context *ctx = &nh->ctx;
     static const char *sample[] = {"folder", "file-text", "image", "settings", "terminal", "globe",
                                    "gamepad", "calculator", "clock", "volume", "wifi", "power"};
+
+    render_look(nh);
 
     zicon_nk_label(ctx, "brush", ZICON_NK_SMALL, "Icon Style", NK_TEXT_LEFT, nk_rgb(230, 232, 235));
     nk_layout_row_dynamic(ctx, 16, 1);
@@ -1076,6 +1177,59 @@ static void blit_thumbnail(nk_harp_t *nh, struct nk_rect b)
             dst[dx] = src[x];
         }
     }
+}int harp_configured_font_path(char *out, size_t size)
+{
+    if (!out || size == 0)
+        return 0;
+    out[0] = '\0';
+    char drive_root[512] = "";
+    if (drive_root[0] == '\0')
+    {
+        char cwd[256];
+        if (getcwd(cwd, sizeof(cwd)) && strncmp(cwd, "/mnt/drv", 8) == 0 &&
+            (cwd[8] == '/' || cwd[8] == '\0'))
+        {
+            char *slash = cwd + 8;
+            while (*slash && *slash != '/')
+                slash++;
+            size_t len = (size_t)(slash - cwd);
+            if (len < sizeof(drive_root))
+            {
+                memcpy(drive_root, cwd, len);
+                drive_root[len] = '\0';
+            }
+        }
+    }
+    char cfg_path[640] = "";
+    const char *home = getenv("HOME");
+    if (home && home[0])
+    {
+        snprintf(cfg_path, sizeof(cfg_path), "%s/.harp-appearance.cfg", home);
+        if (access(cfg_path, R_OK) != 0)
+            cfg_path[0] = '\0';
+    }
+    char name[256] = "";
+    FILE *fp = fopen(cfg_path, "r");
+    if (fp)
+    {
+        char line[320];
+        while (fgets(line, sizeof(line), fp))
+        {
+            line[strcspn(line, "\r\n")] = '\0';
+            if (!strncmp(line, "font=", 5))
+            {
+                snprintf(name, sizeof(name), "%s", line + 5);
+                break;
+            }
+        }
+        fclose(fp);
+    }
+    const char *font = name[0] ? name : "default.ttf";
+    if (strchr(font, '/'))
+        snprintf(out, size, "%s", font);
+    else
+        snprintf(out, size, "%s/lib/fonts/%s", drive_root, font);
+    return 1;
 }
 
 int main(int argc, char **argv)
@@ -1090,9 +1244,11 @@ int main(int argc, char **argv)
     load_boot();
     load_dock();
     load_desktop();
-
+    char font_path[640];
+    if (!harp_configured_font_path(font_path, sizeof(font_path)) || !font_path[0])
+        snprintf(font_path, sizeof(font_path), "/lib/fonts/default.ttf");
     nk_harp_t *nh = nk_harp_init("Settings", 90, 50, WIN_W, WIN_H,
-                                 "/lib/fonts/default.ttf");
+                                 font_path);
     if (!nh)
         return 1;
     nk_harp_set_resizable(nh, 560, 400);
