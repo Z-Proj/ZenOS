@@ -436,6 +436,26 @@ static void nk_harp_draw_tip(nk_harp_t *nh)
                           NK_FONT_SIZE, 0xFFE6E8EB, 0xFF20232A);
 }
 
+static void nk_harp_clip_paste(nk_handle unused, struct nk_text_edit *edit)
+{
+    static char text[16384];
+    (void)unused;
+    size_t n = harp_paste(text, sizeof(text));
+    if (n)
+        nk_textedit_paste(edit, text, (int)n);
+}
+
+static void nk_harp_clip_copy(nk_handle unused, const char *text, int len)
+{
+    (void)unused;
+    if (len <= 0)
+        return;
+    char *copy = strndup(text, (size_t)len);
+    if (copy)
+        harp_copy(copy);
+    free(copy);
+}
+
 static void nk_harp_render_ex(nk_harp_t *nh, int full_clear)
 {
     nh->need_flush = 0;
@@ -651,6 +671,8 @@ nk_harp_t *nk_harp_init(const char *title, int x, int y, int w, int h,
     nh->nk_font.width = nk_harp_text_width;
 
     nk_init_default(&nh->ctx, &nh->nk_font);
+    nh->ctx.clip.paste = nk_harp_clip_paste;
+    nh->ctx.clip.copy = nk_harp_clip_copy;
     nk_style_default(&nh->ctx);
 
     struct nk_style *s = &nh->ctx.style;
@@ -925,7 +947,18 @@ void nk_harp_feed_events(nk_harp_t *nh)
         else if (ev.type == HARP_EVENT_KEY && ev.value != 0 && ev.key != 0)
         {
             int k = ev.key;
-            if (k == '\b')
+            if (ev.mods & HARP_MOD_CTRL)
+            {
+                if (ev.code == KEY_C)
+                    nk_input_key(&nh->ctx, NK_KEY_COPY, 1);
+                else if (ev.code == KEY_V)
+                    nk_input_key(&nh->ctx, NK_KEY_PASTE, 1);
+                else if (ev.code == KEY_X)
+                    nk_input_key(&nh->ctx, NK_KEY_CUT, 1);
+                else if (ev.code == KEY_A)
+                    nk_input_key(&nh->ctx, NK_KEY_TEXT_SELECT_ALL, 1);
+            }
+            else if (k == '\b')
                 nk_input_key(&nh->ctx, NK_KEY_BACKSPACE, 1);
             else if (k == '\n' || k == '\r')
                 nk_input_key(&nh->ctx, NK_KEY_ENTER, 1);

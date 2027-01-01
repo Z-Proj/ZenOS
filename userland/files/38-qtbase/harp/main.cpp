@@ -7,6 +7,8 @@
 #include <QtCore/QPointer>
 #include <QtCore/QTimer>
 #include <QtGui/qpa/qplatformbackingstore.h>
+#include <QtGui/qpa/qplatformclipboard.h>
+#include <QtCore/QMimeData>
 #include <QtGui/qpa/qplatformscreen.h>
 #include <QtGui/qpa/qplatformwindow.h>
 #include <QtGui/QPainter>
@@ -329,6 +331,39 @@ public:
 };
 #endif
 
+#ifndef QT_NO_CLIPBOARD
+class HarpClipboard : public QPlatformClipboard
+{
+public:
+    QMimeData *mimeData(QClipboard::Mode mode) override
+    {
+        if (mode != QClipboard::Clipboard)
+            return QPlatformClipboard::mimeData(mode);
+        static char text[65536];
+        const size_t n = harp_paste(text, sizeof(text));
+        data.setText(QString::fromUtf8(text, qsizetype(n)));
+        return &data;
+    }
+
+    void setMimeData(QMimeData *mime, QClipboard::Mode mode) override
+    {
+        if (mode != QClipboard::Clipboard) {
+            QPlatformClipboard::setMimeData(mime, mode);
+            return;
+        }
+        if (mime && mime->hasText())
+            harp_copy(mime->text().toUtf8().constData());
+        delete mime;
+        emitChanged(mode);
+    }
+
+    bool supportsMode(QClipboard::Mode mode) const override { return mode == QClipboard::Clipboard; }
+
+private:
+    QMimeData data;
+};
+#endif
+
 class HarpIntegration : public QPlatformIntegration
 {
 public:
@@ -375,6 +410,13 @@ public:
     QPlatformBackingStore *createPlatformBackingStore(QWindow *w) const override { return new HarpStore(w); }
     QAbstractEventDispatcher *createEventDispatcher() const override { return createUnixEventDispatcher(); }
     QPlatformFontDatabase *fontDatabase() const override { return &fonts; }
+#ifndef QT_NO_CLIPBOARD
+    QPlatformClipboard *clipboard() const override
+    {
+        static HarpClipboard shared;
+        return &shared;
+    }
+#endif
 
 #ifdef HARP_EGL
     QPlatformOpenGLContext *createPlatformOpenGLContext(QOpenGLContext *c) const override

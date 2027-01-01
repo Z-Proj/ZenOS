@@ -1,4 +1,4 @@
-#include <harp_api.h>
+#include "../../include/harp_api.h"
 
 int main(int argc, char **argv)
 {

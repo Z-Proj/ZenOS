@@ -400,6 +400,29 @@ static void hv_delete(_THIS)
     SDL_free(_this);
 }
 
+static int hv_clip_set(_THIS, const char *text)
+{
+    (void)_this;
+    harp_copy(text);
+    return 0;
+}
+
+static char *hv_clip_get(_THIS)
+{
+    (void)_this;
+    char *text = SDL_calloc(1, 65536);
+    if (text)
+        harp_paste(text, 65536);
+    return text;
+}
+
+static SDL_bool hv_clip_has(_THIS)
+{
+    char probe[2];
+    (void)_this;
+    return harp_paste(probe, sizeof(probe)) ? SDL_TRUE : SDL_FALSE;
+}
+
 static SDL_VideoDevice *hv_device(void)
 {
     SDL_VideoDevice *d = SDL_calloc(1, sizeof(*d));
@@ -428,6 +451,9 @@ static SDL_VideoDevice *hv_device(void)
     d->GL_DeleteContext = hv_gl_delete;
 #endif
     d->PumpEvents = hv_pump;
+    d->SetClipboardText = hv_clip_set;
+    d->GetClipboardText = hv_clip_get;
+    d->HasClipboardText = hv_clip_has;
     d->free = hv_delete;
     return d;
 }

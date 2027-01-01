@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <unistd.h>
+#include <fcntl.h>
 #include <linux/input.h>
 #include "../userlib.h"
 
@@ -451,8 +452,37 @@ static inline void harp_tray_remove(harp_window_t *gw)
 
 #define WM_MSG_CLIP        14
 
+#define HARP_CLIP_FILE "/tmp/harp.clip"
+
+static inline void harp_clip_store(const char *text)
+{
+    int fd = open(HARP_CLIP_FILE, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    if (fd < 0)
+        return;
+    size_t n = strlen(text), at = 0;
+    for (ssize_t put; at < n && (put = write(fd, text + at, n - at)) > 0;)
+        at += (size_t)put;
+    close(fd);
+}
+
+static inline size_t harp_paste(char *out, size_t cap)
+{
+    size_t n = 0;
+    int fd = open(HARP_CLIP_FILE, O_RDONLY);
+    if (fd >= 0)
+    {
+        for (ssize_t got; n + 1 < cap && (got = read(fd, out + n, cap - 1 - n)) > 0;)
+            n += (size_t)got;
+        close(fd);
+    }
+    if (cap)
+        out[n] = '\0';
+    return n;
+}
+
 static inline int harp_copy(const char *text)
 {
+    harp_clip_store(text);
     socket_file_t *sock = NULL;
     if (socket_exists(WM_SOCK))
         socket_open(WM_SOCK, &sock);

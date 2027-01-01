@@ -25,7 +25,7 @@ build() {
     echo "== $r"
     (cd "$r" && make clean >/dev/null 2>&1 || true
      make -j"$(nproc)" PREFIX="$PREFIX" BUILD=release COMPONENT_TYPE=lib-static NSSHARED="$WORK/buildsystem" "$@" install >"$WORK/$r.log" 2>&1) \
-        || { echo "failed: $r (see $WORK/$r.log)"; exit 1; }
+        || { tail -n 40 "$WORK/$r.log"; echo "failed: $r (see $WORK/$r.log)"; exit 1; }
 }
 for r in libwapcaplet libnslog libnsutils libparserutils libhubbub libcss libnsbmp libnsgif libnspsl; do
     build "$r"
