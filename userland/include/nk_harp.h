@@ -947,7 +947,7 @@ void nk_harp_feed_events(nk_harp_t *nh)
         else if (ev.type == HARP_EVENT_KEY && ev.value != 0 && ev.key != 0)
         {
             int k = ev.key;
-            if (ev.mods & HARP_MOD_CTRL)
+            if (ev.modifiers & HARP_MOD_CTRL)
             {
                 if (ev.code == KEY_C)
                     nk_input_key(&nh->ctx, NK_KEY_COPY, 1);

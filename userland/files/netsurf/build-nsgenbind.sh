@@ -12,6 +12,6 @@ cd "$WORK"
 [ -d nsgenbind ] || git clone -q --depth 1 https://github.com/netsurf-browser/nsgenbind
 cd nsgenbind
 make clean >/dev/null 2>&1 || true
-make -j"$(nproc)" PREFIX="$HOST" NSSHARED="$WORK/buildsystem" BUILD=release install >"$WORK/nsgenbind.log" 2>&1 \
+make -j"$(nproc)" PREFIX="$HOST" NSSHARED="$WORK/buildsystem" BUILD=release CC=cc BUILD_CC=cc install >"$WORK/nsgenbind.log" 2>&1 \
     || { tail -n 40 "$WORK/nsgenbind.log"; echo "failed: nsgenbind (see $WORK/nsgenbind.log)"; exit 1; }
 echo "done: $HOST/bin/nsgenbind"
